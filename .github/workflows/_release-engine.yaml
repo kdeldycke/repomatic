@@ -112,10 +112,11 @@ jobs:
           ref: ${{ matrix.commit }}
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
-          # The directory setup-uv uses when the cache is on. With the cache off, setup-uv only sets `UV_CACHE_DIR` to
-          # it, and restores or saves nothing. On the Windows x86 runners, the default uv cache is on `C:` and the venv
-          # on `D:`. uv cannot hardlink across drives, so it copies every file.
-          cache-local-path: ${{ runner.temp }}/setup-uv-cache
+          # Beside the checkout, on the drive and mount of the venv: uv cannot hardlink across drives or mounts.
+          # The default cache is on `C:` on the Windows x86 runners, and a container mounts the runner temporary
+          # directory apart from the workspace. With the cache off, setup-uv only sets `UV_CACHE_DIR` to this path,
+          # and restores or saves nothing.
+          cache-local-path: ${{ github.workspace }}/../setup-uv-cache
           enable-cache: false
           version: "0.13.6"
       # Persist the Nuitka compile caches across runs: ccache objects on gcc
