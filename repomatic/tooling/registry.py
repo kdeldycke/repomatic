@@ -2580,7 +2580,9 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             glob `[Ss]cripts` reports `cripts`. Accept the fragment by name to
             silence it: either an `extend-words` mapping it to itself
             (`alikes = "alikes"`), or an `extend-ignore-identifiers-re` entry
-            anchored on it (`"^alikes$"`).
+            anchored on it (`"^alikes$"`). The mapping accepts the fragment in
+            any case, and the pattern only the case it spells: start it with
+            `(?i)` to accept every case, as in `"(?i)^alikes$"`.
             """),
     ),
     "wrangler": ToolSpec(
