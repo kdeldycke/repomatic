@@ -320,6 +320,10 @@ jobs:
     steps:
       - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
+          # The job checks out no code, so the workdir is empty by design. The default `cache-dependency-glob` then
+          # matches no file, and the cache would never invalidate.
+          enable-cache: false
+          ignore-empty-workdir: true
           version: "0.13.6"
       - name: Install Python
         run: uv --no-progress venv --python "${PYTHON_VERSION}"
