@@ -9,6 +9,7 @@
 - `repomatic run nuitka` runs Nuitka from a `uv run --with` layer again, and no longer installs it into the project virtualenv.
 - `repomatic run nuitka` no longer writes `ccache.conf`, whose one setting the release workflow already exports as `CCACHE_COMPILERCHECK`.
 - Fix the `test-package-install` job of `tests.yaml` logging two `setup-uv` warnings: it sets `enable-cache: false` and `ignore-empty-workdir: true`. Edit an existing copy by hand: `repomatic init` keeps the job body.
+- Fix the `compile-binaries` job of `release.yaml` making uv copy every file it installs on a Windows x86 runner: the uv cache now sits on the drive of the venv.
 
 ## [`8.5.0` (2026-11-27)](https://github.com/kdeldycke/repomatic/compare/v8.4.0...v8.5.0)
 
