@@ -816,7 +816,8 @@ class WorkflowConfig:
     `paths:` filter (e.g., `install.sh`, `dotfiles/**`).
 
     Per-workflow overrides in `paths` ignore this list: when an entry exists
-    for a given filename, that entry is treated as the complete list.
+    for a given filename, that entry is treated as the complete list. To append
+    entries to one workflow only, use `extend_paths`.
     """
 
     ignore_paths: list[str] = field(default_factory=list)
@@ -834,8 +835,10 @@ class WorkflowConfig:
 
     When a workflow filename appears here, its `paths:` blocks (in `push`,
     `pull_request`, etc.) are replaced wholesale with the listed entries.
-    `source_paths`, `extra_paths`, and `ignore_paths` do **not** apply when
-    a per-workflow override is set: the list is treated as authoritative.
+    `source_paths`, `extra_paths`, `ignore_paths` and `extend_paths` do **not**
+    apply when a per-workflow override is set: the list is treated as
+    authoritative. An entry that upstream adds to the canonical list later never
+    reaches that workflow: to only add entries to it, use `extend_paths`.
 
     Override only takes effect on triggers that already have a `paths:`
     filter in the canonical workflow. Workflows without `paths:` upstream
@@ -846,6 +849,26 @@ class WorkflowConfig:
     ```toml
     [tool.repomatic.workflow.paths]
     "tests.yaml" = ["install.sh", "packages.toml", ".github/workflows/tests.yaml"]
+    ```
+    """
+
+    extend_paths: dict[str, list[str]] = field(default_factory=dict)
+    """Per-workflow entries to append to the `paths:` filter, keyed by filename.
+
+    The per-workflow counterpart of `extra_paths`. The entries of a workflow are
+    appended to its canonical list, after `source_paths`, `ignore_paths` and
+    `extra_paths` apply. The canonical list still applies, so an entry that
+    upstream adds to it later reaches the workflow on the next sync. A `paths`
+    override would miss that entry.
+
+    Ignored for a workflow that `paths` overrides: that list stays
+    authoritative.
+
+    Example:
+
+    ```toml
+    [tool.repomatic.workflow.extend-paths]
+    "docs.yaml" = ["recipes/**"]
     ```
     """
 

@@ -516,6 +516,11 @@ class PathsSpec:
     and the {attr}`ignore_paths` filter. Skipped for the workflows of
     {attr}`workflow_paths`."""
 
+    extend_paths: dict[str, list[str]] = field(default_factory=dict)
+    """Per-workflow entries keyed by filename, appended to the `paths:` list of
+    that workflow after {attr}`extra_paths`. Skipped for the workflows of
+    {attr}`workflow_paths`."""
+
     ignore_paths: list[str] = field(default_factory=list)
     """Removed from every workflow's `paths:` list by exact string match.
     Skipped for the workflows of {attr}`workflow_paths`."""
@@ -538,7 +543,8 @@ def _apply_paths_spec(
        *source_paths* entry, drop other {data}`UPSTREAM_SOURCE_PREFIX` paths
        and every {data}`UPSTREAM_ASSET_PREFIX` path.
     2. Strip *ignore_paths* entries (exact string match).
-    3. Append *extra_paths* (deduplicated, order-preserving).
+    3. Append *extra_paths*, then the *extend_paths* entries of *filename*
+       (deduplicated, order-preserving).
 
     :param paths: Original paths list from a canonical workflow trigger.
     :param filename: Workflow filename (e.g., `tests.yaml`) used to look up
@@ -555,7 +561,7 @@ def _apply_paths_spec(
         ignored = set(spec.ignore_paths)
         result = [p for p in result if p not in ignored]
 
-    for entry in spec.extra_paths:
+    for entry in (*spec.extra_paths, *spec.extend_paths.get(filename, ())):
         if entry not in result:
             result.append(entry)
 
@@ -571,8 +577,8 @@ def _adapt_trigger_paths(
 
     `paths` runs through the full {func}`_apply_paths_spec` pipeline.
     `paths-ignore` only receives source-path substitution; the global
-    `extra_paths`/`ignore_paths` knobs and per-workflow overrides target
-    `paths:` (the trigger gate), not exclusion lists.
+    `extra_paths`/`ignore_paths` knobs and the per-workflow extensions and
+    overrides target `paths:` (the trigger gate), not exclusion lists.
 
     :param trigger_config: Trigger configuration dict (e.g., push config).
     :param filename: Workflow filename for per-workflow override lookup.

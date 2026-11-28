@@ -1031,6 +1031,7 @@ def _write_workflows(
     paths_spec = PathsSpec(
         source_paths=tuple(run.source_paths or ()),
         extra_paths=list(config.workflow.extra_paths),
+        extend_paths={k: list(v) for k, v in config.workflow.extend_paths.items()},
         ignore_paths=list(config.workflow.ignore_paths),
         workflow_paths={k: list(v) for k, v in config.workflow.paths.items()},
     )

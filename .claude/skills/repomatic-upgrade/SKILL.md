@@ -182,9 +182,9 @@ Compare the hand-owned job bodies of header-only workflows like `tests.yaml` aga
 Header-only sync inherits the canonical `paths:` filter verbatim (after `repomatic/**` substitution). When the project's filesystem layout doesn't match, two outcomes are possible:
 
 - **Inherited entries that don't exist locally** (e.g., `tests/**`, `uv.lock` in a non-Python repo): the trigger never fires for them. Coverage is missing, not noisy. Recommend `[tool.repomatic.workflow.ignore-paths]` to drop them.
-- **Locally relevant paths not in the canonical filter** (e.g., `install.sh`, `dotfiles/**` in a config repo): the trigger silently skips PRs that should run CI. Recommend `[tool.repomatic.workflow.extra-paths]` to append them globally, or `[tool.repomatic.workflow.paths]` keyed by filename for a per-workflow wholesale replacement.
+- **Locally relevant paths not in the canonical filter** (e.g., `install.sh`, `dotfiles/**` in a config repo): the trigger silently skips PRs that should run CI. Recommend `[tool.repomatic.workflow.extra-paths]` to append them to every workflow, or `[tool.repomatic.workflow.extend-paths]` keyed by filename to append them to one workflow.
 
-`[tool.repomatic.workflow.paths]` replaces the whole `paths:` list of one workflow, and the other two knobs then do not apply to it.
+`[tool.repomatic.workflow.paths]` replaces the whole `paths:` list of one workflow, and the other knobs then do not apply to it. Its copy of the canonical list misses each entry that upstream adds later. When the copy holds the canonical list plus some entries, recommend `[tool.repomatic.workflow.extend-paths]` for those entries instead.
 
 #### Read the CI state
 

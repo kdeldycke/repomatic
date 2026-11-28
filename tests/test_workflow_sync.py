@@ -1453,6 +1453,28 @@ def test_downstream_triggers_name_no_upstream_asset(filename: str) -> None:
             id="extra-paths-appended",
         ),
         pytest.param(
+            {"paths": [UPSTREAM_SOURCE_GLOB, "pyproject.toml"]},
+            "docs.yaml",
+            PathsSpec(
+                source_paths=("my_pkg",),
+                extra_paths=["install.sh"],
+                # Appended after the global extras, and deduped like them.
+                extend_paths={"docs.yaml": ["recipes/**", "install.sh"]},
+            ),
+            {"paths": ["my_pkg/**", "pyproject.toml", "install.sh", "recipes/**"]},
+            id="extend-paths-appended-after-extra-paths",
+        ),
+        pytest.param(
+            {"paths": [UPSTREAM_SOURCE_GLOB, "pyproject.toml"]},
+            "lint.yaml",
+            PathsSpec(
+                source_paths=("my_pkg",),
+                extend_paths={"docs.yaml": ["recipes/**"]},
+            ),
+            {"paths": ["my_pkg/**", "pyproject.toml"]},
+            id="extend-paths-scoped-to-its-own-file",
+        ),
+        pytest.param(
             {"paths": [UPSTREAM_SOURCE_GLOB, "pyproject.toml", "uv.lock"]},
             "tests.yaml",
             PathsSpec(source_paths=("my_pkg",), ignore_paths=["uv.lock"]),
@@ -1465,6 +1487,7 @@ def test_downstream_triggers_name_no_upstream_asset(filename: str) -> None:
             PathsSpec(
                 source_paths=("my_pkg",),
                 extra_paths=["never-applied.sh"],
+                extend_paths={"tests.yaml": ["never-applied.toml"]},
                 ignore_paths=["pyproject.toml"],
                 workflow_paths={"tests.yaml": ["install.sh", "packages.toml"]},
             ),
@@ -1594,6 +1617,18 @@ def test_header_with_extra_paths_appends() -> None:
     assert header.count("dotfiles/**") >= 2
     # Universal canonical entries survive.
     assert "pyproject.toml" in header
+
+
+def test_header_with_extend_paths_appends_to_its_workflow_only() -> None:
+    """`extend_paths` reaches every paths block of its own workflow, and no other."""
+    spec = PathsSpec(extend_paths={"tests.yaml": ["recipes/**"]})
+    parsed = yaml.safe_load(generate_workflow_header("tests.yaml", paths_spec=spec))
+    for trigger in ("push", "pull_request"):
+        paths = parsed["on"][trigger]["paths"]
+        # The canonical list stays, and the entry follows it.
+        assert "pyproject.toml" in paths
+        assert paths[-1] == "recipes/**"
+    assert "recipes/**" not in generate_workflow_header("docs.yaml", paths_spec=spec)
 
 
 def test_header_with_ignore_paths_strips_canonical() -> None:

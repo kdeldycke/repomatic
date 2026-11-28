@@ -74,6 +74,9 @@ workflow.ignore-paths = ["uv.lock"]
 [tool.repomatic.labels.content-rules]
 "🛡️ security" = ["CVE", "vulnerability"]
 
+[tool.repomatic.workflow.extend-paths]
+"docs.yaml" = ["recipes/**"]
+
 [tool.repomatic.workflow.paths]
 "tests.yaml" = ["install.sh", "packages.toml", ".github/workflows/tests.yaml"]
 ```

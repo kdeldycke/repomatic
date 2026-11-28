@@ -18,6 +18,7 @@ Relevant [`[tool.repomatic]`](https://repomatic.net/configuration) options:
 - [`skills.location`](https://repomatic.net/configuration#skills-location)
 - [`subagents.location`](https://repomatic.net/configuration#subagents-location)
 - [`upstream-pin.sync`](https://repomatic.net/configuration#upstream-pin-sync)
+- [`workflow.extend-paths`](https://repomatic.net/configuration#workflow-extend-paths)
 - [`workflow.extra-paths`](https://repomatic.net/configuration#workflow-extra-paths)
 - [`workflow.ignore-paths`](https://repomatic.net/configuration#workflow-ignore-paths)
 - [`workflow.paths`](https://repomatic.net/configuration#workflow-paths)

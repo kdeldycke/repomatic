@@ -2758,12 +2758,16 @@ def test_init_workflow_paths_config_flows_to_generated_files(tmp_path: Path):
     """`[tool.repomatic.workflow]` paths knobs reach the generated workflows.
 
     End-to-end check that a `Config` carrying `extra_paths`, `ignore_paths`,
-    and per-workflow `paths` overrides is honored by `_write_workflows` when
-    rendering thin callers.
+    per-workflow `extend_paths` and per-workflow `paths` overrides is honored by
+    `_write_workflows` when rendering thin callers.
     """
     config = Config(
         workflow=WorkflowConfig(
             extra_paths=["repo-specific.sh"],
+            extend_paths={
+                "changelog.yaml": ["recipes/**"],
+                "docs.yaml": ["never-applied.toml"],
+            },
             ignore_paths=["uv.lock"],
             paths={"docs.yaml": ["only-this.json5"]},
         ),
@@ -2779,15 +2783,17 @@ def test_init_workflow_paths_config_flows_to_generated_files(tmp_path: Path):
         encoding="UTF-8",
     )
     assert "only-this.json5" in docs
-    # Override skips global knobs: extras don't leak to overridden workflows.
+    # Override skips the other knobs: extras don't leak to overridden workflows.
     assert "repo-specific.sh" not in docs
+    assert "never-applied.toml" not in docs
 
-    # changelog.yaml has push.paths in canonical and is not overridden, so
-    # global knobs apply.
+    # changelog.yaml has push.paths in canonical and is not overridden, so the
+    # global knobs and its own extension apply.
     changelog = (tmp_path / ".github" / "workflows" / "changelog.yaml").read_text(
         encoding="UTF-8",
     )
     assert "repo-specific.sh" in changelog
+    assert "recipes/**" in changelog
     assert "uv.lock" not in changelog
     # Untouched canonical entries survive.
     assert "changelog.md" in changelog
