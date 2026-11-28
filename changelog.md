@@ -8,6 +8,7 @@
 - Bump Nuitka from `4.3.5` to `4.4`, which gives its include directories stable paths, and stop writing `base_dir` into `ccache.conf`.
 - `repomatic run nuitka` runs Nuitka from a `uv run --with` layer again, and no longer installs it into the project virtualenv.
 - `repomatic run nuitka` no longer writes `ccache.conf`, whose one setting the release workflow already exports as `CCACHE_COMPILERCHECK`.
+- Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
 - Fix the `test-package-install` job of `tests.yaml` logging two `setup-uv` warnings: it sets `enable-cache: false` and `ignore-empty-workdir: true`. Edit an existing copy by hand: `repomatic init` keeps the job body.
 - Fix uv copying every file it installs into the venv in the `compile-binaries` job of `release.yaml`, on a Windows x86 runner and in a `manylinux` container: the uv cache now sits beside the checkout.
 

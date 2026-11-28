@@ -1419,6 +1419,11 @@ GATEWAY_TIMEOUT = (
             "stream error: stream ID 5; CANCEL; received from peer",
             id="stream-cancelled",
         ),
+        pytest.param(
+            'failed to get run: Get "https://api.github.com/repos/kiwi/orchard'
+            '/actions/runs/1": net/http: TLS handshake timeout',
+            id="tls-handshake-timeout",
+        ),
     ),
 )
 def test_watch_skips_a_poll_that_fails_transiently(stderr, caplog):

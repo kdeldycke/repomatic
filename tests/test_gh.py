@@ -375,6 +375,12 @@ def test_command_error_defaults_its_stderr_to_the_message():
             True,
             id="stream-cancelled",
         ),
+        pytest.param(
+            'failed to get run: Get "https://api.github.com/repos/kiwi/orchard'
+            '/actions/runs/1": net/http: TLS handshake timeout',
+            True,
+            id="tls-handshake-timeout",
+        ),
         pytest.param(_SERVER_ERROR_STDERR, True, id="graphql-server-error"),
         # GitHub's answer to a raw emoji in a query string, on every attempt.
         pytest.param(
@@ -385,7 +391,7 @@ def test_command_error_defaults_its_stderr_to_the_message():
     ),
 )
 def test_command_error_tells_a_transient_failure(stderr, transient):
-    """Only a server error, a rate limit or a cancelled stream may clear on resend."""
+    """A server error, a rate limit, a cancelled stream or a TLS timeout may clear."""
     assert GhCommandError(stderr).transient is transient
 
 
