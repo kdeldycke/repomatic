@@ -414,7 +414,7 @@ def _on_linux_x86_64():
     """
     with (
         patch("repomatic.tooling.registry.current_platform", return_value=UBUNTU),
-        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
     ):
         yield
 
@@ -467,7 +467,7 @@ def test_install_binary_missing_platform():
     )
     with (
         patch("repomatic.tooling.registry.current_platform", return_value=MACOS),
-        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
         pytest.raises(UnsupportedPlatformError, match="No binary for"),
     ):
         install_binary(spec)

@@ -29,6 +29,7 @@ from itertools import combinations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import extra_platforms
 import pytest
 import tomlrt
 import yaml
@@ -830,7 +831,7 @@ def test_with_overrides_pins_another_version_and_checksum():
     spec = TOOL_REGISTRY["shfmt"]
     with (
         patch("repomatic.tooling.registry.current_platform", return_value=UBUNTU),
-        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
     ):
         overridden = spec.with_overrides(version="9.9.9", checksum="b" * 64)
         resolved = overridden.resolve_binary()
@@ -970,9 +971,40 @@ def test_resolve_platform_exact_match():
     )
     with (
         patch("repomatic.tooling.registry.current_platform", return_value=MACOS),
-        patch("repomatic.tooling.registry.current_architecture", return_value=AARCH64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=AARCH64),
     ):
         assert spec.resolve_platform() == (MACOS, AARCH64)
+
+
+@pytest.mark.parametrize(
+    ("machine", "expected"),
+    (
+        # An x64 Python emulated on Windows for ARM, under `extra-platforms` `15`.
+        pytest.param(AARCH64, AARCH64, id="machine-architecture"),
+        pytest.param(None, X86_64, id="before-extra-platforms-15"),
+    ),
+)
+def test_resolve_platform_follows_the_machine(monkeypatch, machine, expected):
+    """A download matches the machine, where `extra-platforms` tells it apart."""
+    spec = BinarySpec(
+        urls={
+            (WINDOWS, AARCH64): "https://example.com/{version}/arm64",
+            (WINDOWS, X86_64): "https://example.com/{version}/x64",
+        },
+        checksums={(WINDOWS, AARCH64): "a" * 64, (WINDOWS, X86_64): "b" * 64},
+        archive_format=ArchiveFormat.RAW,
+    )
+    if machine:
+        monkeypatch.setattr(
+            extra_platforms, "machine_architecture", lambda: machine, raising=False
+        )
+    else:
+        monkeypatch.delattr(extra_platforms, "machine_architecture", raising=False)
+    with (
+        patch("repomatic.tooling.registry.current_platform", return_value=WINDOWS),
+        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+    ):
+        assert spec.resolve_platform() == (WINDOWS, expected)
 
 
 def test_resolve_platform_group_match():
@@ -987,7 +1019,7 @@ def test_resolve_platform_group_match():
     # is the behavior under test here, not a precondition of it.
     with (
         patch("repomatic.tooling.registry.current_platform", return_value=UBUNTU),
-        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
     ):
         assert spec.resolve_platform() == (LINUX, X86_64)
 
@@ -1001,7 +1033,7 @@ def test_resolve_platform_no_match():
     )
     with (
         patch("repomatic.tooling.registry.current_platform", return_value=MACOS),
-        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
         pytest.raises(RuntimeError, match="No binary"),
     ):
         spec.resolve_platform()
@@ -1032,7 +1064,7 @@ def test_resolve_platform_unknown_distro_falls_back_to_linux():
             "repomatic.tooling.registry.current_platform",
             return_value=UNKNOWN_PLATFORM,
         ),
-        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
         patch("repomatic.tooling.registry.sys.platform", "linux"),
     ):
         assert spec.resolve_platform() == (LINUX, X86_64)
@@ -1064,7 +1096,7 @@ def test_resolve_platform_unknown_distro_refuses_beyond_linux(
             "repomatic.tooling.registry.current_platform",
             return_value=UNKNOWN_PLATFORM,
         ),
-        patch("repomatic.tooling.registry.current_architecture", return_value=X86_64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
         patch("repomatic.tooling.registry.sys.platform", sys_platform),
         pytest.raises(UnsupportedPlatformError, match="No binary"),
     ):
@@ -1148,7 +1180,7 @@ def test_path_tools_env_skips_platform_without_binary(caplog):
     assert "shfmt" in spec.path_tools
     with (
         patch("repomatic.tooling.registry.current_platform", return_value=WINDOWS),
-        patch("repomatic.tooling.registry.current_architecture", return_value=AARCH64),
+        patch("repomatic.tooling.registry._machine_architecture", return_value=AARCH64),
         caplog.at_level(logging.WARNING),
     ):
         env = _path_tools_env(spec, skip_checksum=False, no_cache=False)

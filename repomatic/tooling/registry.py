@@ -72,6 +72,7 @@ from inspect import cleandoc
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
+import extra_platforms
 import tomlrt
 import yaml
 from click_extra import ColumnSpec, TableFormat, render_table
@@ -276,6 +277,18 @@ Resolution order in {meth}`BinarySpec.resolve_platform`:
 """
 
 
+def _machine_architecture() -> Architecture:
+    """The architecture a downloaded binary runs on: the one of the machine.
+
+    `extra-platforms` `15.0.0` makes `current_architecture()` describe the
+    interpreter, and adds `machine_architecture()`: an x64 Python emulated on
+    Windows for ARM must still fetch ARM64 tools. Older releases already read the
+    machine with `current_architecture()`.
+    """
+    detect = getattr(extra_platforms, "machine_architecture", current_architecture)
+    return detect()
+
+
 class ToolBackend(Enum):
     """How a registry tool is delivered and executed.
 
@@ -407,16 +420,22 @@ class BinarySpec:
     def resolve_platform(self) -> PlatformKey:
         """Match the current environment against registered platform keys.
 
-        Uses `current_platform()` and `current_architecture()` from
+        Uses `current_platform()` and the architecture of the machine from
         extra-platforms, inheriting its full detection heuristics, then falls
         back to the `LINUX` family when those heuristics name no distribution
         at all.
+
+        ```{todo}
+        Import `machine_architecture` from `extra_platforms` and drop the
+        `_machine_architecture()` fallback once the `extra-platforms` floor in
+        `pyproject.toml` reaches `15.0.0`.
+        ```
 
         :return: The matching {data}`PlatformKey`.
         :raises UnsupportedPlatformError: If no key matches the current
             environment.
         """
-        arch = current_architecture()
+        arch = _machine_architecture()
         plat = current_platform()
 
         # Pass 1: exact Platform match (highest priority).
