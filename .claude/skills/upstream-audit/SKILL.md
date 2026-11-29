@@ -40,7 +40,7 @@ The page uses five sections:
 
 Items are listed as markdown links: `` - [`#N` - Title](url) ``
 
-A merged, fixed or declined item is that link alone. Add prose only for what the thread lacks, like a workaround still in place.
+A merged, fixed or declined item is that link alone. Add prose only for what the thread lacks, like a workaround still in place. A comment on another person's thread also keeps one line that says what the comment reports.
 
 ### Scope selection
 
