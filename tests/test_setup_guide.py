@@ -202,10 +202,11 @@ FULLY_CONFIGURED = {
 """Secrets a fully-configured repository holds, beyond what `_invoke` sets.
 
 These tests run against this repository's own `pyproject.toml`, which declares
-`site.deploy = "cloudflare-pages"` while it dogfoods that lane, so the step
-asking for the Cloudflare credentials applies to them. A test asserting that
-everything passes has to supply them, or it asserts the state of this
-repository's secrets rather than the behaviour it means to cover.
+`site.deploy = "cloudflare-pages"` while it dogfoods that lane, and compiles
+binaries. So the Cloudflare and VirusTotal steps apply to them. A test of what
+closes the issue, or holds it open, passes this mapping and
+`--has-virustotal-key`. Without them the issue stays open whatever the test
+changes.
 """
 
 
@@ -222,7 +223,7 @@ def _invoke(args: list[str], env: dict[str, str] | None = None):
 def test_setup_guide_no_pat_opens_setup_issue():
     """When no PAT is configured, the setup issue opens."""
     with _offline_setup_guide() as (lifecycle, _bodies):
-        result = _invoke(["setup-guide"])
+        result = _invoke(["setup-guide", "--has-virustotal-key"], env=FULLY_CONFIGURED)
     assert result.exit_code == 0
     assert lifecycle.call_count == 1
     setup_kwargs = lifecycle.call_args_list[0][1]
@@ -232,12 +233,15 @@ def test_setup_guide_no_pat_opens_setup_issue():
 
 
 def test_setup_guide_pat_without_repo_keeps_issue_open():
-    """PAT without --repo cannot verify Dependabot or branch settings."""
+    """A PAT with no repository to read cannot verify the settings."""
     with _offline_setup_guide() as (lifecycle, _bodies):
-        result = _invoke(["setup-guide", "--has-pat"])
+        result = _invoke(
+            ["setup-guide", "--has-pat", "--has-virustotal-key"],
+            # `--repo` reads this variable, so leaving the flag out is not enough.
+            env={**FULLY_CONFIGURED, "GITHUB_REPOSITORY": ""},
+        )
     assert result.exit_code == 0
     assert lifecycle.call_count == 1
-    # Without --repo, dependabot and branch checks cannot run.
     assert lifecycle.call_args_list[0][1]["has_issues"] is True
 
 
@@ -322,7 +326,10 @@ def test_setup_guide_pat_missing_permission_keeps_issue_open():
         lifecycle,
         _bodies,
     ):
-        result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
+        result = _invoke(
+            ["setup-guide", "--has-pat", "--repo", REPO_SLUG, "--has-virustotal-key"],
+            env=FULLY_CONFIGURED,
+        )
     assert result.exit_code == 0
     assert lifecycle.call_count == 1
     assert lifecycle.call_args_list[0][1]["has_issues"] is True
@@ -475,68 +482,36 @@ def test_setup_guide_leaves_out_what_a_private_repository_cannot_do(
 
 
 @pytest.mark.parametrize(
-    ("fork_pr_ok", "sha_pinning_ok"),
+    ("seams", "has_issues"),
     (
+        pytest.param({}, False, id="all-on-control"),
         pytest.param(
-            CheckResult(False, "Fork PR approval is not required."), None, id="fork-pr"
+            {"fork_pr_ok": CheckResult(False, "Fork PR approval is not required.")},
+            True,
+            id="fork-pr",
         ),
         pytest.param(
-            None,
-            CheckResult(False, "SHA pinning is not required."),
+            {"sha_pinning_ok": CheckResult(False, "SHA pinning is not required.")},
+            True,
             id="sha-pinning",
         ),
+        pytest.param(
+            {"secret_scanning_ok": CheckResult(False, "Push protection is off.")},
+            True,
+            id="secret-scanning",
+        ),
     ),
 )
-def test_setup_guide_disabled_setting_keeps_issue_open(fork_pr_ok, sha_pinning_ok):
-    """A readable probe reporting the setting off holds the issue open.
+def test_setup_guide_disabled_setting_keeps_issue_open(seams, has_issues):
+    """A readable probe reporting a setting off holds the issue open.
 
     The counterpart to the unreadable case above: here the reader *can* act, so
-    the guide has to keep asking. The seam left at `None` keeps its passing
-    default, so each case turns exactly one setting off.
+    the guide has to keep asking. Every other step passes, so the one setting
+    turned off decides the outcome. The control closes the issue.
     """
-    with _offline_setup_guide(fork_pr_ok=fork_pr_ok, sha_pinning_ok=sha_pinning_ok) as (
-        lifecycle,
-        _bodies,
-    ):
-        _invoke([
-            "setup-guide",
-            "--has-pat",
-            "--repo",
-            REPO_SLUG,
-            "--has-virustotal-key",
-        ])
-    assert lifecycle.call_args_list[0][1]["has_issues"] is True
-
-
-@pytest.mark.parametrize(
-    ("secret_scanning_ok", "has_issues"),
-    (
-        pytest.param(
-            CheckResult(False, "Off on this repository: Push protection."),
-            True,
-            id="off",
-        ),
-        pytest.param(None, False, id="on-control"),
-    ),
-)
-def test_setup_guide_secret_scanning_gates_closure(secret_scanning_ok, has_issues):
-    """A public repository with Secret Protection off still has the step to do.
-
-    Every other step passes, so this setting alone decides whether the issue
-    closes.
-    """
-    with _offline_setup_guide(secret_scanning_ok=secret_scanning_ok) as (
-        lifecycle,
-        _bodies,
-    ):
+    with _offline_setup_guide(**seams) as (lifecycle, _bodies):
         _invoke(
-            [
-                "setup-guide",
-                "--has-pat",
-                "--repo",
-                REPO_SLUG,
-                "--has-virustotal-key",
-            ],
+            ["setup-guide", "--has-pat", "--repo", REPO_SLUG, "--has-virustotal-key"],
             env=FULLY_CONFIGURED,
         )
     assert lifecycle.call_args_list[0][1]["has_issues"] is has_issues
