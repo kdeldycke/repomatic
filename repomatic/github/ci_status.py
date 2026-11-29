@@ -493,6 +493,26 @@ class CIStatus:
         return [run for run in self.runs if run.blocking]
 
     @property
+    def blocking_on_tip(self) -> list[RunStatus]:
+        """Runs holding up a merge that no run still due on the tip can replace.
+
+        Right after a push, GitHub creates the runs of the tip one workflow at a
+        time, so the latest run of a workflow can still belong to an earlier
+        commit. Its failure gives way to the tip's own run of that workflow once
+        it appears. It holds as the verdict only once the tip has a run and every
+        run on the tip settled, or when the branch history named no tip.
+        """
+        tip_runs = self.runs_on_tip
+        tip_pending = not tip_runs or any(
+            run.running_jobs or run.waiting for run in tip_runs
+        )
+        return [
+            run
+            for run in self.blocking
+            if not self.tip_sha or run.head_sha == self.tip_sha or not tip_pending
+        ]
+
+    @property
     def runs_on_tip(self) -> list[RunStatus]:
         """Runs created for the tip commit itself.
 
@@ -916,7 +936,10 @@ def watch_ci_status(
     since that is the moment to act and never one to wait through, or where
     every run settled and the tip has a run of its own. Until then GitHub may
     still be creating the tip's runs, and a settled report would read as
-    green for a commit nothing has tested yet.
+    green for a commit nothing has tested yet. For the same reason, a run of
+    an earlier commit that blocks a merge ends the watch only once the tip's
+    own runs settled, as {attr}`CIStatus.blocking_on_tip` says: the push that
+    fixes a failure would otherwise end the watch on that failure.
 
     With *until_change*, it ends after the first poll reporting a change, so a
     watcher re-armed on the same state file wakes once per event: a run that
@@ -1008,7 +1031,7 @@ def watch_ci_status(
             yield status, changed
             if until_change and changed:
                 return
-            if status.blocking and not until_change:
+            if status.blocking_on_tip and not until_change:
                 return
             if (
                 status.settled

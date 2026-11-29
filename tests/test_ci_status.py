@@ -1288,6 +1288,59 @@ def test_watch_keeps_polling_until_the_tip_has_a_run():
     assert slept == [10]
 
 
+def test_watch_waits_through_a_failure_the_tip_can_replace():
+    """A red run of the commit before the tip gives way to the tip's own run."""
+    failed_before = _tests_run("failure", sha=PARENT_SHA)
+    polls = iter([
+        _status(failed_before),
+        _status(_tests_run("")),
+        _status(_tests_run("success")),
+    ])
+    slept: list[float] = []
+    with patch(
+        "repomatic.github.ci_status.read_ci_status", side_effect=lambda *a: next(polls)
+    ):
+        seen = list(
+            watch_ci_status(
+                ["tests.yaml"],
+                "main",
+                state=WatchState(),
+                interval=10,
+                sleep=slept.append,
+            )
+        )
+    assert len(seen) == 3
+    assert slept == [10, 10]
+    assert not seen[-1][0].blocking
+
+
+def test_watch_ends_on_a_failure_of_an_earlier_commit_once_the_tip_settled():
+    """A workflow the tip did not run keeps its red verdict once the tip is done."""
+    lint_on_tip = RunStatus(
+        workflow="🧹 Lint",
+        run_id=2,
+        head_sha=TIP_SHA,
+        status="completed",
+        conclusion="success",
+        jobs=(job("✅ lint", "success"),),
+    )
+    polls = iter([_status(_tests_run("failure", sha=PARENT_SHA), lint_on_tip)])
+    with patch(
+        "repomatic.github.ci_status.read_ci_status", side_effect=lambda *a: next(polls)
+    ):
+        seen = list(
+            watch_ci_status(
+                ["tests.yaml", "lint.yaml"],
+                "main",
+                state=WatchState(),
+                interval=10,
+                sleep=lambda delay: pytest.fail("slept after the tip settled"),
+            )
+        )
+    assert len(seen) == 1
+    assert [run.head_sha for run in seen[0][0].blocking_on_tip] == [PARENT_SHA]
+
+
 def test_watch_until_change_stops_at_the_first_new_verdict():
     """A re-armed watcher wakes once per event and never sleeps past it."""
     polls = iter([_status(_tests_run(""))])

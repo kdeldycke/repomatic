@@ -462,7 +462,9 @@ def prune_caches_cmd(
     default=False,
     help=(
         "Poll until a run blocks a merge, or until every run settled and the tip"
-        " has a run of its own. Each poll prints the runs whose verdict changed."
+        " has a run of its own. A run of an earlier commit that blocks a merge"
+        " ends the wait only once the runs of the tip settled. Each poll prints"
+        " the runs whose verdict changed."
         " A GitHub server error, a rate limit, a stream the server cancelled or a"
         " gh call that timed out skips the poll it hits, and"
         f" {FAILED_POLL_LIMIT} failed polls in a row end the wait. A run that"
@@ -561,9 +563,10 @@ def ci_status(
 
     --wait polls in-process, at --interval, and ends on the first poll where a
     run blocks a merge rather than at the end of the slowest matrix: that is
-    the moment to act. --until-change and --state-file turn it into a watch that
-    a scheduler re-arms, waking once per event. --failed-logs then fetches
-    the logs to read, one file per failed job.
+    the moment to act. A run of an earlier commit counts only once the runs of
+    the tip settled, since the tip can bring the fix. --until-change and
+    --state-file turn it into a watch that a scheduler re-arms, waking once per
+    event. --failed-logs then fetches the logs to read, one file per failed job.
     """
     names = list(workflows) or monitored_workflows(WORKFLOW_DIR)
     if not names:
