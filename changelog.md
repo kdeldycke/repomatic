@@ -12,6 +12,7 @@
 - `repomatic run nuitka` no longer writes `ccache.conf`, whose one setting the release workflow already exports as `CCACHE_COMPILERCHECK`.
 - The bundled `repomatic-upgrade` skill now recommends `workflow.extend-paths` for a `workflow.paths` copy that only adds entries to the canonical list.
 - The bundled `upstream-audit` skill now keeps a merged, fixed or declined item to its link, and adds prose only for what the thread lacks.
+- The bundled `repomatic-ship` skill now also reads how the pinned `repomatic` calls each API the release breaks.
 - The bundled `typos` template and its docs now say to start with `(?i)` a pattern that replaces an `extend-words` entry, so it matches every case.
 - Fix `gh` reads, `gh pr edit` and `gh pr create` failing on a GitHub `5xx` error such as `504`: they now retry.
 - Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
