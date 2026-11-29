@@ -92,6 +92,10 @@ A config field also surfaces in serialized command output (a non-string default 
 
 The suite is hermetic against the host's own `repomatic` configuration, and not against this repository's `[tool.repomatic]`: the `_isolate_user_config` fixture in `tests/conftest.py` says where the isolation stops. Pass an explicit `Config()` in any test asserting on default behaviour, and treat a test that breaks when you flip a `[tool.repomatic]` key as coupled rather than as a real regression.
 
+### Test docstrings reach the docs
+
+The docs build renders the docstrings of `tests/` and fails on a warning. A cross-reference to a name outside the test module needs its full path, like `` {func}`~repomatic.github.gh.gh_graphql` ``.
+
 ### Release-specific design rationale
 
 ```{note}
