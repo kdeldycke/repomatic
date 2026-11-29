@@ -33,12 +33,14 @@ Fetch this file as reference when building or auditing an upstream page:
 The page uses five sections:
 
 1. **Code contributed upstream** - PRs authored by the maintainer and merged into upstream projects. Organized by project, optionally grouped by theme within large projects.
-2. **Upstreamed from this project** - Issues the maintainer reported that upstream then fixed. Where the project carried a workaround meanwhile, the entry names it and says when it went away.
+2. **Upstreamed from this project** - Issues the maintainer reported that upstream then fixed.
 3. **Addressed by this project** - Issues that remain open or unfixed upstream; this project provides the solution. Grouped by feature area.
 4. **Declined by upstream** - PRs or issues rejected by upstream maintainers; this project provides the functionality regardless.
 5. **Open upstream** - PRs and issues still pending upstream.
 
 Items are listed as markdown links: `` - [`#N` - Title](url) ``
+
+A merged, fixed or declined item is that link alone. Add prose only for what the thread lacks, like a workaround still in place.
 
 ### Scope selection
 
