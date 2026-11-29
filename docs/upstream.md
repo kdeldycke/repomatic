@@ -99,26 +99,31 @@ repomatic lints awesome lists with it:
 
 ## Upstreamed from repomatic
 
-Issues found while building repomatic and resolved upstream. Where repomatic carried a workaround in the meantime, the entry says what it was and when it went away.
+Issues found while building repomatic and resolved upstream.
 
-- [`bump-my-version#331`](https://github.com/callowayproject/bump-my-version/issues/331) - `1.1.1` broke the `replace` command on `[[tool.bumpversion.files]]` entries that do not apply. repomatic held `bump-my-version` at `1.1.0` until a later release fixed it.
-- [`lychee#1930`](https://github.com/lycheeverse/lychee/issues/1930) - `lychee` read its configuration only from its own file, so repomatic translated `[tool.lychee]` into that file. Since `0.24.0` ([`lychee#2104`](https://github.com/lycheeverse/lychee/pull/2104)), `lychee` reads the section from `pyproject.toml` itself, and repomatic no longer translates it.
-- [`markdown-it-py#445`](https://github.com/executablebooks/markdown-it-py/issues/445) / [`markdown-it-py#446`](https://github.com/executablebooks/markdown-it-py/pull/446) / [`markdown-it-py#460`](https://github.com/executablebooks/markdown-it-py/pull/460) - Image `alt` text lost its backslash escapes and entities, the cause of `mdformat#599` and `MyST-Parser#1210`. `4.3.0` carries both fixes.
-- [`mdformat-myst#45`](https://github.com/executablebooks/mdformat-myst/issues/45) / [`mdformat-myst#46`](https://github.com/executablebooks/mdformat-myst/pull/46) - `mdformat-myst` depended on `mdformat-frontmatter`, which made it incompatible with `mdformat` `1.0.0`. `#46` replaced that dependency with `mdformat-front-matters`. repomatic ran `mdformat-myst` from its `master` branch, then from a fork, until a release carried the change.
-- [`mdformat-pelican#3`](https://github.com/gaige/mdformat-pelican/issues/3) / [`mdformat-pelican#4`](https://github.com/gaige/mdformat-pelican/pull/4) - `mdformat-pelican` and `mdformat-gfm` could not run together, also reported as [`mdformat-gfm#38`](https://github.com/hukkin/mdformat-gfm/issues/38). repomatic depended on a personal fork that carried the fix, then on unreleased upstream, then on the release that shipped it.
-- [`mdformat-web#5`](https://github.com/hukkin/mdformat-web/pull/5) - The HTML formatter added an extra doctype to `html` code blocks. repomatic ran a patched `mdformat-web` from June 2023 until `0.2.0` shipped the fix.
-- [`MyST-Parser#1151`](https://github.com/executablebooks/MyST-Parser/issues/1151) / [`MyST-Parser#1158`](https://github.com/executablebooks/MyST-Parser/pull/1158) / [`MyST-Parser#1207`](https://github.com/executablebooks/MyST-Parser/pull/1207) - A cross-reference to an explicit target emitted a false-positive `myst.xref_missing` warning. `5.2.0` carries both fixes.
-- [`MyST-Parser#1210`](https://github.com/executablebooks/MyST-Parser/issues/1210) / [`MyST-Parser#1211`](https://github.com/executablebooks/MyST-Parser/pull/1211) - Image `alt` text lost its backslash escapes in a page that Sphinx builds. `5.2.0` carries the fix.
-- [`Nuitka#3879`](https://github.com/Nuitka/Nuitka/issues/3879) / [`Nuitka#4024`](https://github.com/Nuitka/Nuitka/issues/4024) - `--main-entry-point` crashed without a positional main program, then built a binary that failed at startup when the entry point carried the name of its package. repomatic compiled each entry point from its file path, with `--python-flag=-m` for a `__main__.py`, and skipped every src-layout project, until `4.3` fixed both.
-- [`Nuitka#3994`](https://github.com/Nuitka/Nuitka/issues/3994) - A symlink inside an `--include-data-dir` tree shipped dangling, and crashed the macOS code signing. The tool runner staged a copy of the directory with no symlinks until `4.3`, which ships the content of such a link.
-- [`Nuitka#3996`](https://github.com/Nuitka/Nuitka/issues/3996) - Nuitka passed its own install location to the compiler as absolute `-I` paths, so ccache missed every file once that location moved. `repomatic run nuitka` wrote `base_dir` into `ccache.conf`, and installed Nuitka into the project virtualenv, until `4.4`, which links the include directories into the build directory under stable names ([Nuitka/Nuitka@381a18f17](https://github.com/Nuitka/Nuitka/commit/381a18f17ecef962c05cbf5d456ec84f04cb78e6)).
-- [`Nuitka#3998`](https://github.com/Nuitka/Nuitka/issues/3998) - `enableCcache` replaced a user-set `CCACHE_SLOPPINESS` with its own value. Since `4.3` Nuitka adds its value to the user's.
-- [`Nuitka#4025`](https://github.com/Nuitka/Nuitka/issues/4025) - `--project` refused to build over a `py.typed` and over a dependency's package data, until `4.3`.
-- [`Nuitka#4087`](https://github.com/Nuitka/Nuitka/issues/4087) - In `4.3`, a commit that added or removed one kind of local variable made every C file miss `ccache`. repomatic had no workaround, and `4.3.1` fixed it.
-- [`Nuitka#4136`](https://github.com/Nuitka/Nuitka/issues/4136) - The launcher Nuitka wrote for `--main-entry-point` had no `__name__ == "__main__"` guard, so each multiprocessing worker ran the CLI again. The tool runner loaded a Nuitka user plugin that added the guard, until `4.3.3` fixed the launcher.
-- [`tomlrt#171`](https://github.com/dimbleby/tomlrt/issues/171) - `Table.section()` dropped standalone comments and inline-array padding from the source document. repomatic rebuilt each section with a helper to keep them, and removed the helper once `tomlrt` `2.2.4` fixed the clone path.
-- [`uv#12906`](https://github.com/astral-sh/uv/issues/12906) - uv installed an x86_64 Python on arm64 Windows. `tests.yaml` forced a native ARM64 interpreter on that runner until uv `0.13.0` preferred the native one ([`uv#22100`](https://github.com/astral-sh/uv/pull/22100)).
-- [`zizmor#1664`](https://github.com/zizmorcore/zizmor/issues/1664) - The `template-injection` audit failed on a multiline YAML block. repomatic turned the audit off until `zizmor` `1.23.0` fixed it, then turned it back on.
+<!-- typos:off -->
+
+- [`bump-my-version#331` - v1.1.1 regression: `replace` command fails on unapplicable `[[tool.bumpversion.files]]` directive](https://github.com/callowayproject/bump-my-version/issues/331)
+
+<!-- typos:on -->
+
+- [`lychee#1930` - Support for `pyproject.toml` (and `cargo.toml`)](https://github.com/lycheeverse/lychee/issues/1930)
+- [`markdown-it-py#445` - Image `alt` text loses backslash escapes and entities](https://github.com/executablebooks/markdown-it-py/issues/445) / [`markdown-it-py#446`](https://github.com/executablebooks/markdown-it-py/pull/446) / [`markdown-it-py#460`](https://github.com/executablebooks/markdown-it-py/pull/460)
+- [`mdformat-myst#45` - `mdformat_myst` not compatible with `mdformat` 1.0.0 because of `mdformat_frontmatter`](https://github.com/executablebooks/mdformat-myst/issues/45) / [`mdformat-myst#46`](https://github.com/executablebooks/mdformat-myst/pull/46)
+- [`mdformat-pelican#3` - `mdformat-pelican` conflicts with `mdformat-gfm`](https://github.com/gaige/mdformat-pelican/issues/3) / [`mdformat-pelican#4`](https://github.com/gaige/mdformat-pelican/pull/4) / [`mdformat-gfm#38`](https://github.com/hukkin/mdformat-gfm/issues/38)
+- [`mdformat-web#5` - Use `html.parser` to avoid adding an extra doctype](https://github.com/hukkin/mdformat-web/pull/5)
+- [`MyST-Parser#1151` - Cross-reference to an explicit target emits a false-positive `myst.xref_missing` warning](https://github.com/executablebooks/MyST-Parser/issues/1151) / [`MyST-Parser#1158`](https://github.com/executablebooks/MyST-Parser/pull/1158) / [`MyST-Parser#1207`](https://github.com/executablebooks/MyST-Parser/pull/1207)
+- [`MyST-Parser#1210` - Image `alt` text loses backslash escapes](https://github.com/executablebooks/MyST-Parser/issues/1210) / [`MyST-Parser#1211`](https://github.com/executablebooks/MyST-Parser/pull/1211)
+- [`Nuitka#3879` - `--main-entry-point` doesn't populate the `_main_module` and `_main_paths` internal state](https://github.com/Nuitka/Nuitka/issues/3879) / [`Nuitka#4024`](https://github.com/Nuitka/Nuitka/issues/4024)
+- [`Nuitka#3994` - `--include-data-dir` package dangling symlinks: silent on Linux, `FileNotFoundError` in macOS signing](https://github.com/Nuitka/Nuitka/issues/3994)
+- [`Nuitka#3996` - `ccache` never hits across CI machines](https://github.com/Nuitka/Nuitka/issues/3996)
+- [`Nuitka#3998` - `enableCcache` overwrites a user-set `CCACHE_SLOPPINESS`, unlike `CCACHE_DIR` which is honored](https://github.com/Nuitka/Nuitka/issues/3998)
+- [`Nuitka#4025` - `--project` refuses to build over a `py.typed` and over a dependency's package data](https://github.com/Nuitka/Nuitka/issues/4025)
+- [`Nuitka#4087` - One new local variable makes every C file miss `ccache` since `4.3`](https://github.com/Nuitka/Nuitka/issues/4087)
+- [`Nuitka#4136` - `--main-entry-point` launcher runs the entry point again in every multiprocessing worker](https://github.com/Nuitka/Nuitka/issues/4136)
+- [`tomlrt#171` - `Table.section()` drops standalone comments and inline-array bracket-pad from the source `Document`](https://github.com/dimbleby/tomlrt/issues/171)
+- [`uv#12906` - uv installs x86_64 Python on arm64 Windows](https://github.com/astral-sh/uv/issues/12906)
+- [`zizmor#1664` - `template-injection` audit fails on multiline YAML block](https://github.com/zizmorcore/zizmor/issues/1664)
 
 Also reported while building repomatic, and closed upstream:
 
@@ -252,7 +257,7 @@ A dependency can stand in for a feature that a preferred library lacks:
 Pull requests and features that upstream maintainers rejected.
 
 - [`mypy#13294` - Auto-detect minimal Python for `--python-version` option](https://github.com/python/mypy/issues/13294): repomatic derives `--python-version` from `requires-python` when it runs `mypy`.
-- [`pyupgrade#688` - Auto-detect minimal Python version](https://github.com/asottile/pyupgrade/issues/688): repomatic computed the minimal Python version from `requires-python` while it still ran `pyupgrade`.
+- [`pyupgrade#688` - Auto-detect minimal Python version](https://github.com/asottile/pyupgrade/issues/688)
 - [`sh#1268` - Support configuration in `[tool.shfmt]` section of `pyproject.toml`](https://github.com/mvdan/sh/issues/1268): `shfmt` reads its style from `.editorconfig` only, so repomatic has no `[tool.shfmt]` section.
 
 ## Open upstream
