@@ -61,6 +61,7 @@ from .requirements import (
     read_project,
     requirement_arrays,
 )
+from .sources import tracked_git_overrides
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -433,12 +434,13 @@ def _remedy(kind: SourceKind, package: str, floor: str | None) -> str:
         )
     if kind is SourceKind.GIT:
         return (
-            "Pair the override with a `.dev` version floor naming the awaited"
-            " release, and `sync-dep-sources` takes the swap from there; drop"
-            " the override; or, when upstream has named no awaited release to"
-            " floor against and the published metadata resolves to something"
-            " tested, add it to `[tool.repomatic] lint-deps.allow` with the"
-            " reason it is safe."
+            "Track the upstream branch with a `branch` key, not a `rev` or"
+            " `tag` pin, and pair it with a `.dev` version floor naming the"
+            " awaited release: `sync-dep-sources` takes the swap from there."
+            " Or drop the override; or, when upstream has named no awaited"
+            " release to floor against and the published metadata resolves to"
+            " something tested, add it to `[tool.repomatic] lint-deps.allow`"
+            " with the reason it is safe."
         )
     if kind is SourceKind.DIRECT_REFERENCE:
         return (
@@ -521,6 +523,9 @@ def scan_pyproject(
         if entry.get("name")
     }
     findings: list[DepFinding] = []
+    # The overrides `sync-dep-sources` swaps: a `rev` or `tag` pin is outside
+    # the managed idiom, even when a `.dev` floor names the awaited release.
+    tracked = tracked_git_overrides(doc)
 
     for key, value in (uv.get("sources") or {}).items():
         name = canonicalize_name(str(key))
@@ -553,7 +558,7 @@ def scan_pyproject(
                     detail,
                     allow,
                     declarations=declared_requirements(doc, name),
-                    floor=dev_floor(doc, name),
+                    floor=dev_floor(doc, name) if key in tracked else None,
                 )
             )
 

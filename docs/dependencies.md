@@ -141,7 +141,7 @@ Everything blocks, including a source on a package declared only in `[dependency
 
 A floor inside the cooldown warns too when only an array outside the published metadata declares it, like a dependency group. The release still installs, and only a resolution of that array that skips `[tool.uv] exclude-newer-package` finds nothing. The same floor in `[project].dependencies` or an extra blocks, because those reach the published metadata. A package with a floor in both kinds of array is reported through the one that ships. The finding names the array that declares the floor.
 
-The report says which of these applies to each finding, because the remedies differ. A git source paired with a `.dev` floor is the managed `sync-dep-sources` idiom described at the end of [§ `exclude-newer-package` cooldown overrides](#exclude-newer-package-cooldown-overrides): the swap PR opens on its own once the awaited release ships, so the fix is to wait rather than to edit anything.
+The report says which of these applies to each finding, because the remedies differ. A git source tracking a `branch`, paired with a `.dev` floor, is the managed `sync-dep-sources` idiom described at the end of [§ `exclude-newer-package` cooldown overrides](#exclude-newer-package-cooldown-overrides): the swap PR opens on its own once the awaited release ships, so the fix is to wait rather than to edit anything. A `rev` or `tag` pin is outside the idiom, whatever its floor, so it waits on an edit.
 
 ### Where it runs
 

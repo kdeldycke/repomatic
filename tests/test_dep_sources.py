@@ -1237,6 +1237,40 @@ def test_release_readiness_flips_the_pr_opening(tmp_path: Path) -> None:
     assert f"[`cherry`](https://x/repo/blob/deadbeef/{declaration})" in linked
 
 
+@pytest.mark.parametrize(
+    ("source", "tracked"),
+    (
+        pytest.param('{ git = "https://x/mango", branch = "main" }', True, id="branch"),
+        pytest.param('{ git = "https://x/mango", rev = "abc123" }', False, id="rev"),
+        pytest.param('{ git = "https://x/mango", tag = "v2.1" }', False, id="tag"),
+        pytest.param('{ git = "https://x/mango" }', False, id="no-branch"),
+    ),
+)
+def test_only_a_branch_track_waits_on_the_release(
+    tmp_path: Path, source: str, tracked: bool
+) -> None:
+    """A git source with a `.dev` floor clears on the release only on a branch.
+
+    `sync-dep-sources` swaps a branch track alone, so any other git source
+    waits on an edit, whatever floor declares the awaited release.
+    """
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        SHIPPABLE_PYPROJECT.replace(
+            'test = [ "mango>=2" ]', 'test = [ "mango>=2.1.dev0" ]'
+        )
+        + f"[tool.uv.sources]\nmango = {source}\n",
+        encoding="UTF-8",
+    )
+    (finding,) = scan_project(pyproject, tmp_path / "uv.lock", "1 week")
+    assert finding.kind is SourceKind.GIT
+    assert finding.awaits_release is tracked
+    assert ("already watches" in finding.remedy) is tracked
+    assert set(tracked_git_overrides(read_project(pyproject))) == (
+        {"mango"} if tracked else set()
+    )
+
+
 @pytest.mark.parametrize("branch", (COOLDOWN_PR_BRANCH, SWAP_PR_BRANCH))
 def test_countdown_links_a_job_that_still_exists(branch: str) -> None:
     """Each countdown link points at a job that still opens pull requests.
