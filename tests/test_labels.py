@@ -380,7 +380,7 @@ def _invoke_apply_labels(tmp_path, event, changed_files=(), *args, edit_error=No
     get_github_event.cache_clear()
     calls: list[list[str]] = []
 
-    def fake_gh(gh_args):
+    def fake_gh(gh_args, **_kwargs):
         calls.append(list(gh_args))
         if gh_args[:3] == ["api", "--paginate", "--slurp"]:
             return json.dumps([[{"filename": name} for name in changed_files]])

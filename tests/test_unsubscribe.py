@@ -219,7 +219,7 @@ def _dispatch_gh(
     """
     detail_map = details or {}
 
-    def _run(args):
+    def _run(args, **_kwargs):
         if args[:3] == ["api", "--paginate", "--slurp"]:
             if fail_notifications:
                 raise RuntimeError("notifications unavailable")

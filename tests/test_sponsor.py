@@ -90,7 +90,7 @@ def test_sponsor_label_labels_a_sponsor_issue(tmp_path, monkeypatch):
     )
     calls: list[list[str]] = []
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         calls.append(list(args))
         if args[:2] == ["api", "graphql"]:
             return _page("papaya")
@@ -157,7 +157,7 @@ def test_sponsor_label_stops_short_of_labelling(
     event = tmp_path / "event.json"
     event.write_text(json.dumps({"issue": issue}), encoding="UTF-8")
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         if args[:2] == ["api", "graphql"]:
             return _page(sponsor)
         if edit_error:

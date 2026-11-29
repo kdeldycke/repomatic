@@ -146,7 +146,7 @@ def test_sync_dev_release_live(unreleased_changelog):
         )
 
     assert result is True
-    assert mock_gh.call_args_list[0] == call(_list_call())
+    assert mock_gh.call_args_list[0] == call(_list_call(), idempotent=True)
     # A release the list does not show is created, never edited first.
     mock_edit.assert_not_called()
     create_call = mock_gh.call_args_list[1]
@@ -338,7 +338,7 @@ def test_cleanup_dev_releases_deletes_all_dev_tags():
 
     # Should delete both dev releases, not the regular ones.
     assert mock_gh.call_count == 3
-    assert mock_gh.call_args_list[0] == call(_list_call())
+    assert mock_gh.call_args_list[0] == call(_list_call(), idempotent=True)
     assert mock_gh.call_args_list[1] == call(_delete_call("v6.2.0.dev0"))
     assert mock_gh.call_args_list[2] == call(_delete_call("v6.1.1.dev1"))
 

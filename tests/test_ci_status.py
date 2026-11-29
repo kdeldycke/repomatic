@@ -578,7 +578,7 @@ def _gh(history=(), runs_by_sha=None, listing=(), details=None, catalog=()):
     runs_by_sha = runs_by_sha or {}
     details = details or {}
 
-    def dispatch(args):
+    def dispatch(args, **_kwargs):
         if args[0] == "api":
             if "/commits?" in args[1]:
                 return json.dumps([{"sha": sha} for sha in history])
@@ -925,7 +925,7 @@ def _fork_gh(pulls, *args, error="gh: Not Found (HTTP 404)", **kwargs):
     """
     serve = _gh(*args, **kwargs)
 
-    def dispatch(args):
+    def dispatch(args, **_kwargs):
         if args[0] == "api" and "/commits?sha=kiwi&" in args[1]:
             raise GhCommandError(error)
         if args[:2] == ["api", "--paginate"] and "/pulls?" in args[-1]:

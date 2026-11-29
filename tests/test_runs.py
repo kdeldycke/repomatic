@@ -55,7 +55,7 @@ def _dispatch(listings: dict[str, str], cancel_error: str = ""):
         `GhCommandError` with this message.
     """
 
-    def run(args):
+    def run(args, **_kwargs):
         if args[-1].endswith("/cancel"):
             if cancel_error:
                 raise GhCommandError(cancel_error)

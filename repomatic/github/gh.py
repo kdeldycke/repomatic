@@ -519,7 +519,9 @@ def parse_create_output(output: str, kind: str) -> tuple[int, str]:
     return int(tail), url
 
 
-def gh_json(args: Sequence[str], *, soft: bool = False) -> Any | None:
+def gh_json(
+    args: Sequence[str], *, soft: bool = False, idempotent: bool = True
+) -> Any | None:
     """Run a `gh` command that prints JSON, and return the parsed value.
 
     The one entry point for every `gh` call whose output is JSON: an API read
@@ -529,12 +531,15 @@ def gh_json(args: Sequence[str], *, soft: bool = False) -> Any | None:
     :param soft: Return `None` when the command fails or prints something that
         is not JSON, and log the cause at debug level. A caller sets it when a
         failed read only means "nothing to report", as a lint probe does.
+    :param idempotent: Retry a server error, see {func}`run_gh_command`. A read
+        is safe to send twice, so this is the default. A command that changes
+        something passes `False`.
     :return: The parsed JSON value, or `None` on a failure when *soft* is set.
     :raises GhCommandError: When the command fails and *soft* is not set.
     :raises GhOutputError: When the output is not JSON and *soft* is not set.
     """
     try:
-        output = run_gh_command(list(args))
+        output = run_gh_command(list(args), idempotent=idempotent)
     except RuntimeError as error:
         if not soft:
             raise
@@ -616,8 +621,10 @@ def gh_graphql(
         holds a `data` object.
     :raises GhOutputError: When the output is not JSON.
     """
+    # A mutation can have run before the server failed, so only a query retries.
+    is_query = not query.lstrip().startswith("mutation")
     try:
-        response = gh_json(_graphql_args(query, variables))
+        response = gh_json(_graphql_args(query, variables), idempotent=is_query)
     except GhCommandError as error:
         if not partial:
             raise

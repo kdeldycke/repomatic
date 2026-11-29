@@ -111,7 +111,7 @@ def test_fetch_job_timings_samples_dated_successful_runs() -> None:
         ]
     }
 
-    def gh(args):
+    def gh(args, **_kwargs):
         if args[0] == "api":
             return json.dumps({"workflow_runs": [{"id": 8}, {"id": 9}]})
         return json.dumps(jobs)

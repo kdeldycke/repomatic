@@ -185,7 +185,7 @@ def _locking_calls(threads, **kwargs):
     kwargs.setdefault("dry_run", False)
     calls: list[list[str]] = []
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         calls.append(list(args))
         if args[:2] == ["search", "issues"]:
             return json.dumps(threads)
@@ -288,7 +288,7 @@ def test_dry_run_reports_without_writing():
 def test_lock_threads_command_prints_a_row_per_thread(threads, expected):
     """The command tables what a run would lock, or says no thread qualifies."""
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         if args[:2] == ["search", "issues"]:
             return json.dumps(threads)
         return ""

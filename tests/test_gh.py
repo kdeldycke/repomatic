@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import logging
 import sys
@@ -41,6 +42,7 @@ from repomatic.github.gh import (
     run_gh_command,
 )
 from repomatic.tooling.registry import BinaryInstallError
+from tests.conftest import PACKAGE_DIR
 
 
 @pytest.fixture(autouse=True)
@@ -655,6 +657,75 @@ def test_server_error_is_not_retried_by_default(stderr):
         assert excinfo.value.transient is True
         assert mock_run.call_count == 1
         mock_sleep.assert_not_called()
+
+
+@pytest.mark.parametrize("stderr", _SERVER_ERRORS)
+def test_json_read_clears_on_retry(stderr):
+    """A read runs again after a failure on GitHub's side."""
+    with (
+        patch("repomatic.github.gh.run") as mock_run,
+        patch("repomatic.github.gh._TRANSIENT_SERVER_BACKOFF_SECONDS", (5, 15)),
+        patch("repomatic.github.gh.sleep"),
+        patch.dict("os.environ", _CLEAN_ENV, clear=True),
+    ):
+        mock_run.side_effect = [
+            _make_result(returncode=1, stderr=stderr),
+            _make_result(stdout='["retry ok"]'),
+        ]
+        assert gh_json(["release", "list"]) == ["retry ok"]
+        assert mock_run.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("query", "attempts"),
+    (
+        pytest.param("query { viewer { login } }", 3, id="query"),
+        pytest.param("\nmutation { updateSubscription }", 1, id="mutation"),
+    ),
+)
+def test_graphql_retries_a_query_and_sends_a_mutation_once(query, attempts):
+    """A mutation can have run before the server failed."""
+    with (
+        patch("repomatic.github.gh.run") as mock_run,
+        patch("repomatic.github.gh._TRANSIENT_SERVER_BACKOFF_SECONDS", (5, 15)),
+        patch("repomatic.github.gh.sleep"),
+        patch.dict("os.environ", _CLEAN_ENV, clear=True),
+    ):
+        mock_run.return_value = _make_result(
+            returncode=1, stderr="gh: Server Error (HTTP 502)"
+        )
+        with pytest.raises(GhCommandError):
+            gh_graphql(query)
+        assert mock_run.call_count == attempts
+
+
+def test_no_literal_gh_json_call_writes():
+    """`gh_json` retries a server error by default, so a write must opt out.
+
+    Reads each literal argument list in the package. A list built elsewhere is
+    not checked, and {func}`gh_graphql` clears the retry for a mutation itself.
+    """
+    methods = {"DELETE", "PATCH", "POST", "PUT"}
+    fields = {"--field", "--input", "--raw-field", "-F", "-f"}
+    offenders = []
+    for path in PACKAGE_DIR.rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="UTF-8"))):
+            if not (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", None) == "gh_json"
+                and node.args
+                and isinstance(node.args[0], ast.List)
+            ):
+                continue
+            words = {
+                item.value
+                for item in node.args[0].elts
+                if isinstance(item, ast.Constant)
+            }
+            writes = words & methods or (words & fields and "GET" not in words)
+            if writes and not any(k.arg == "idempotent" for k in node.keywords):
+                offenders.append(f"{path.name}:{node.lineno}")
+    assert not offenders, f"gh_json calls that write and would retry: {offenders}"
 
 
 def test_bad_credentials_raises_without_waiting():

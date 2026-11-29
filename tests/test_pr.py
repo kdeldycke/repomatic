@@ -796,7 +796,7 @@ def test_list_automation_prs_keeps_the_automation_branches_only():
         },
     ]
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         if args[:2] == ["pr", "list"]:
             return json.dumps(listing)
         return json.dumps({"behind_by": 2})
@@ -813,7 +813,7 @@ def test_release_pr_reads_the_open_pull_request_and_its_lag():
     ):
         assert release_pr("main") is None
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         if args[:2] == ["pr", "view"]:
             return json.dumps({
                 "number": 9,

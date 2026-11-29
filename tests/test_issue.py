@@ -173,7 +173,7 @@ def test_list_issues_finds_an_open_issue_the_search_misses():
     indexed = _issue(10, "2025-01-01")
     unindexed = _issue(42, "2025-06-01")
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         if "--search" in args:
             return json.dumps([indexed])
         return json.dumps([unindexed, indexed])
@@ -192,7 +192,7 @@ def test_lifecycle_trims_oversized_body_before_writing():
     """
     bodies: list[str] = []
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         if args[:2] == ["issue", "list"]:
             return "[]"
         if args[:2] == ["issue", "create"]:
@@ -227,7 +227,7 @@ def test_lifecycle_returns_the_issue_it_keeps(listing, expected_number, expected
     """
     calls: list[list[str]] = []
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         calls.append(list(args))
         if args[:2] == ["issue", "list"]:
             return json.dumps(listing)
@@ -323,7 +323,7 @@ def test_locked_closed_issue_is_reopened_and_updated():
     listing = json.dumps([_issue(42, "2025-01-01", state="CLOSED")])
     calls: list[list[str]] = []
 
-    def fake_gh(args):
+    def fake_gh(args, **_kwargs):
         calls.append(list(args))
         if args[:2] == ["issue", "list"]:
             return listing
