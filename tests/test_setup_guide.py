@@ -73,6 +73,7 @@ def _offline_setup_guide(
     immutable_ok: CheckResult | None = None,
     fork_pr_ok: CheckResult | None = None,
     sha_pinning_ok: CheckResult | None = None,
+    secret_scanning_ok: CheckResult | None = None,
     pypi_ok: CheckResult | None = None,
     pages_ok: CheckResult | None = None,
     owner_type: str = "User",
@@ -94,6 +95,7 @@ def _offline_setup_guide(
     :param immutable_ok: Return of the immutable-releases check.
     :param fork_pr_ok: Return of the fork-PR approval-policy check.
     :param sha_pinning_ok: Return of the SHA-pinning-required check.
+    :param secret_scanning_ok: Return of the secret scanning check.
     :param pypi_ok: Return of the PyPI Trusted Publisher check.
     :param pages_ok: Return of the Pages deployment-source check.
     :param owner_type: Owner `type` of the repository object the context reads.
@@ -115,6 +117,8 @@ def _offline_setup_guide(
         fork_pr_ok = CheckResult(True, "Fork PR approval is required.")
     if sha_pinning_ok is None:
         sha_pinning_ok = CheckResult(True, "SHA pinning required: enabled.")
+    if secret_scanning_ok is None:
+        secret_scanning_ok = CheckResult(True, "Push protection is enabled.")
     if pypi_ok is None:
         pypi_ok = CheckResult(True, "Trusted publisher is configured.")
     if pages_ok is None:
@@ -157,6 +161,12 @@ def _offline_setup_guide(
             patch(
                 "repomatic.setup_guide.check_sha_pinning_required",
                 return_value=sha_pinning_ok,
+            )
+        )
+        enter(
+            patch(
+                "repomatic.setup_guide.check_secret_scanning",
+                return_value=secret_scanning_ok,
             )
         )
         enter(
@@ -461,6 +471,7 @@ def test_setup_guide_leaves_out_what_a_private_repository_cannot_do(
     (body,) = bodies
     assert ("Protect the main branch" in body) is has_issues
     assert ("Require approval for fork PR workflows" in body) is not private
+    assert ("Enable Secret Protection and push protection" in body) is not private
 
 
 @pytest.mark.parametrize(
@@ -495,6 +506,40 @@ def test_setup_guide_disabled_setting_keeps_issue_open(fork_pr_ok, sha_pinning_o
             "--has-virustotal-key",
         ])
     assert lifecycle.call_args_list[0][1]["has_issues"] is True
+
+
+@pytest.mark.parametrize(
+    ("secret_scanning_ok", "has_issues"),
+    (
+        pytest.param(
+            CheckResult(False, "Off on this repository: Push protection."),
+            True,
+            id="off",
+        ),
+        pytest.param(None, False, id="on-control"),
+    ),
+)
+def test_setup_guide_secret_scanning_gates_closure(secret_scanning_ok, has_issues):
+    """A public repository with Secret Protection off still has the step to do.
+
+    Every other step passes, so this setting alone decides whether the issue
+    closes.
+    """
+    with _offline_setup_guide(secret_scanning_ok=secret_scanning_ok) as (
+        lifecycle,
+        _bodies,
+    ):
+        _invoke(
+            [
+                "setup-guide",
+                "--has-pat",
+                "--repo",
+                REPO_SLUG,
+                "--has-virustotal-key",
+            ],
+            env=FULLY_CONFIGURED,
+        )
+    assert lifecycle.call_args_list[0][1]["has_issues"] is has_issues
 
 
 GATE_EXEMPT_STEPS = {

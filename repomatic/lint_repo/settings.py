@@ -18,7 +18,8 @@
 
 The Actions policies and the immutable releases setting each read one endpoint,
 through a {class}`RepoSettingProbe`. The rulesets and the branch protection
-rules decide how the default branch is protected. The PyPI Trusted Publisher
+rules decide how the default branch is protected. The Secret Protection settings
+come with the repository object the context reads. The PyPI Trusted Publisher
 entry, the repository secrets and the `REPOMATIC_PAT` permissions complete the
 list.
 
@@ -160,6 +161,13 @@ IMMUTABLE_RELEASES: Final = RepoSettingProbe(
 )
 """The immutable releases setting, read by {func}`check_immutable_releases`."""
 
+SECRET_SCANNING_SETTINGS: Final = {
+    "secret_scanning": "Secret Protection",
+    "secret_scanning_push_protection": "Push protection",
+}
+"""The `security_and_analysis` fields {func}`check_secret_scanning` reads, each
+with the name the GitHub settings page gives it."""
+
 BRANCH_PROTECTION_RULES_QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -239,6 +247,43 @@ def check_sha_pinning_required(ctx: LintContext) -> CheckResult:
     ```
     """
     return SHA_PINNING_REQUIRED.check(ctx.slug)
+
+
+def check_secret_scanning(ctx: LintContext) -> CheckResult:
+    """Check that Secret Protection and push protection are on.
+
+    Secret Protection is what the settings page calls secret scanning. Push
+    protection blocks a push holding a supported secret. The `lint-secrets` job
+    runs after the push, when a public repository has already published that
+    secret.
+
+    ```{note}
+    GitHub puts the `security_and_analysis` block on the repository object only
+    for a caller with admin permissions. Without the block, the check reports
+    an indeterminate result rather than a negative one.
+    ```
+
+    :return: A `CheckResult`. `passed` is `None` when a setting could not be
+        read.
+    """
+    analysis = (ctx.repo_object or {}).get("security_and_analysis") or {}
+    statuses = {
+        name: (analysis.get(field) or {}).get("status")
+        for field, name in SECRET_SCANNING_SETTINGS.items()
+    }
+
+    disabled = [name for name, status in statuses.items() if status == "disabled"]
+    if disabled:
+        return CheckResult(
+            False,
+            f"Off on this repository: {' and '.join(disabled)}. Turn on under"
+            f" https://github.com/{ctx.slug}/settings/security_analysis",
+        )
+    if all(status == "enabled" for status in statuses.values()):
+        return CheckResult(True, "Secret Protection and push protection are on.")
+    return CheckResult(
+        None, "Secret Protection check: skipped (the settings could not be read)."
+    )
 
 
 def check_tag_protection_rules(ctx: LintContext) -> CheckResult:

@@ -99,6 +99,7 @@ from repomatic.lint_repo.settings import (
     check_pat_permissions,
     check_pat_scope,
     check_pypi_trusted_publisher,
+    check_secret_scanning,
     check_sha_pinning_required,
     check_tag_protection_rules,
 )
@@ -305,6 +306,7 @@ def test_is_private(repo_object, is_private):
     assert _offline(repo="owner/repo", repo_object=repo_object).is_private is is_private
 
 
+@pytest.mark.parametrize("name", ("fork-pr-approval-policy", "secret-scanning"))
 @pytest.mark.parametrize(
     ("repo_object", "applies"),
     (
@@ -312,14 +314,15 @@ def test_is_private(repo_object, is_private):
         pytest.param({"private": False}, True, id="public"),
     ),
 )
-def test_fork_pr_approval_policy_skips_a_private_repository(repo_object, applies):
-    """GitHub has no fork PR approval policy for a private repository.
+def test_public_only_check_skips_a_private_repository(name, repo_object, applies):
+    """A check of a setting a private repository cannot have stays out of it.
 
-    Its endpoint answers `422 Fork PR approval is not allowed for private
-    repositories`, which the check would report as a token problem.
+    The fork PR approval endpoint answers `422 Fork PR approval is not allowed
+    for private repositories`, which the check would report as a token problem.
+    Secret Protection on a private repository needs a paid license.
     """
     ctx = _offline(repo="owner/repo", repo_object=repo_object)
-    assert _roster_check("fork-pr-approval-policy").applies(ctx) is applies
+    assert _roster_check(name).applies(ctx) is applies
 
 
 def test_names_match():
@@ -4371,6 +4374,51 @@ def test_check_fork_pr_approval_policy(response, passed, fragment):
     """The approval policy passes, fails or skips by the set its value is in."""
     with patch("repomatic.lint_repo.settings.gh_json", return_value=response):
         result = check_fork_pr_approval_policy(SETTINGS_CONTEXT)
+    assert result.passed is passed
+    assert fragment in result.message
+
+
+def _security_settings(scanning: str, push: str) -> dict[str, object]:
+    """A repository object carrying the two secret scanning settings."""
+    return {
+        "security_and_analysis": {
+            "secret_scanning": {"status": scanning},
+            "secret_scanning_push_protection": {"status": push},
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("repo_object", "passed", "fragment"),
+    (
+        pytest.param(
+            _security_settings("enabled", "enabled"),
+            True,
+            "are on",
+            id="both-on",
+        ),
+        pytest.param(
+            _security_settings("enabled", "disabled"),
+            False,
+            "repository: Push protection. Turn on under"
+            " https://github.com/owner/repo/settings/security_analysis",
+            id="push-protection-off",
+        ),
+        pytest.param(
+            _security_settings("disabled", "disabled"),
+            False,
+            "repository: Secret Protection and Push protection.",
+            id="both-off",
+        ),
+        # GitHub leaves the block out for a caller without admin permissions.
+        pytest.param({"private": False}, None, "skipped", id="block-absent"),
+        pytest.param(None, None, "skipped", id="unreadable-repository"),
+    ),
+)
+def test_check_secret_scanning(repo_object, passed, fragment):
+    """Only a setting read as disabled fails; one not read at all skips."""
+    ctx = _offline(repo="owner/repo", repo_object=repo_object)
+    result = check_secret_scanning(ctx)
     assert result.passed is passed
     assert fragment in result.message
 

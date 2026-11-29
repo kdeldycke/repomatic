@@ -6,6 +6,7 @@
 > This version is **not released yet** and is under active development.
 
 - Add `workflow.extend-paths`, which appends entries to the `paths:` filter of one workflow and, unlike a `workflow.paths` override, keeps its canonical list.
+- `lint-repo` and `setup-guide` now ask a public repository to turn on Secret Protection and push protection.
 - Bump Nuitka from `4.3.5` to `4.4`, which gives its include directories stable paths, and stop writing `base_dir` into `ccache.conf`.
 - `repomatic run nuitka` runs Nuitka from a `uv run --with` layer again, and no longer installs it into the project virtualenv.
 - `repomatic run nuitka` no longer writes `ccache.conf`, whose one setting the release workflow already exports as `CCACHE_COMPILERCHECK`.

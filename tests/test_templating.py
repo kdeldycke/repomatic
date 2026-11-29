@@ -69,6 +69,7 @@ PROGRAMMATIC_TEMPLATES = frozenset({
     "setup-guide-notifications-pat",
     "setup-guide-pages-source",
     "setup-guide-pypi-trusted-publisher",
+    "setup-guide-secret-scanning",
     "setup-guide-sha-pinning-required",
     "setup-guide-token",
     "setup-guide-verify",

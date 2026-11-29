@@ -248,9 +248,10 @@ class LintContext:
         """The repository object of the GitHub REST API, read once.
 
         One ``GET /repos/{repo}`` answers the description, the website field, the
-        topics, the fork flag and the owner type, which four checks and the
-        setup guide read. `None` when no repository is named or the read
-        failed, which each reader reports as skipped rather than failed.
+        topics, the fork flag, the owner type and the security settings, which
+        five checks and the setup guide read. `None` when no repository is named
+        or the read failed, which each reader reports as skipped rather than
+        failed.
         """
         if not self.repo:
             return None

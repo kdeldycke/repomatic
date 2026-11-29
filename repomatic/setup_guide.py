@@ -42,6 +42,7 @@ from .lint_repo.settings import (
     check_fork_pr_approval_policy,
     check_immutable_releases,
     check_pypi_trusted_publisher,
+    check_secret_scanning,
     check_sha_pinning_required,
 )
 from .lint_repo.site import check_pages_deployment_source
@@ -372,6 +373,17 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         probe=lambda ctx: _probe_setting(ctx, check_sha_pinning_required),
         tolerates_unknown=True,
         explains_unverifiable=True,
+    ),
+    SetupStep(
+        placeholder="step_secret_scanning",
+        title="Enable Secret Protection and push protection",
+        template="setup-guide-secret-scanning",
+        probe=lambda ctx: _probe_setting(ctx, check_secret_scanning),
+        # A private repository needs a paid license for both.
+        applies=lambda ctx: not ctx.is_private,
+        # No `CANNOT_VERIFY` note: GitHub leaves the settings out of its answer
+        # instead of a `403`, so no probe can name a missing permission.
+        tolerates_unknown=True,
     ),
     SetupStep(
         placeholder="step_pypi_trusted_publisher",

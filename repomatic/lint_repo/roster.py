@@ -60,6 +60,7 @@ from .settings import (
     check_pat_permissions,
     check_pat_scope,
     check_pypi_trusted_publisher,
+    check_secret_scanning,
     check_sha_pinning_required,
     check_tag_protection_rules,
     check_virustotal_secret,
@@ -556,6 +557,18 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " silenced inline ([details](security.md#supply-chain-security))"
         ),
         applies=lambda ctx: bool(ctx.repo),
+    ),
+    RepoCheck(
+        "secret-scanning",
+        check_secret_scanning,
+        summary="Secret Protection and push protection on, for a public repository",
+        description=(
+            "Warns when a public repository has Secret Protection or push protection"
+            " off. Push protection blocks a push holding a supported secret, while"
+            " the `lint-secrets` job only finds one after the push. A private"
+            " repository needs a paid license for both, so the check leaves it out"
+        ),
+        applies=lambda ctx: bool(ctx.repo) and not ctx.is_private,
     ),
     RepoCheck(
         # Gated on `is_package`, not on `package_name`: a uv virtual project
