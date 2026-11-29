@@ -703,7 +703,8 @@ def test_no_literal_gh_json_call_writes():
     """`gh_json` retries a server error by default, so a write must opt out.
 
     Reads each literal argument list in the package. A list built elsewhere is
-    not checked, and {func}`gh_graphql` clears the retry for a mutation itself.
+    not checked, and {func}`~repomatic.github.gh.gh_graphql` clears the retry
+    for a mutation itself.
     """
     methods = {"DELETE", "PATCH", "POST", "PUT"}
     fields = {"--field", "--input", "--raw-field", "-F", "-f"}
