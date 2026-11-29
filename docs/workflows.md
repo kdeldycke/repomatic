@@ -94,7 +94,7 @@ This workflow runs on every push to `main` and on a **weekly schedule** so quiet
 - Leaves out the fork PR approval step and the Secret Protection step on a private repository: GitHub has no such policy there, and Secret Protection needs a paid license. On a private repository whose plan has no rulesets, like GitHub Free, it also leaves out the branch protection step: the `branch-ruleset-on-default` check of `lint-repo` still warns that the branch is open to deletion and force pushes
 - Automatically closes the issue once the secret is configured and all permissions are verified
 - **Skipped if**:
-  - upstream `kdeldycke/repomatic` repo, `workflow_call` events
+  - the event is not a push or a `workflow_dispatch`, like the weekly schedule
   - `setup-guide = false` in `[tool.repomatic]`
 
 ### 🖥️ Sync runner images (`sync-runner-images`)
