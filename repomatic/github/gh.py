@@ -57,8 +57,11 @@ if TYPE_CHECKING:
     from subprocess import CompletedProcess
     from typing import Any
 
-_HTTP_STATUS_RE = re.compile(r"HTTP (\d{3})")
-"""The HTTP status `gh api` writes into its error output, like `HTTP 404`."""
+_HTTP_STATUS_RE = re.compile(r"(?:HTTP|non-200 OK status code:) (\d{3})")
+"""The HTTP status `gh` writes into its error output.
+
+`gh api` and the REST calls write it as `HTTP 404`. A GraphQL call of another
+command, like `gh pr edit`, writes `non-200 OK status code: 504` instead."""
 
 _RATE_LIMIT_MARKER = "rate limit"
 """What the message of a `403` holds when GitHub refused it for a spent quota.
@@ -148,10 +151,11 @@ throttled token is not a wrong one, and swapping credentials against an
 abuse-detection refusal would only spread the burst across two identities."""
 
 _TRANSIENT_SERVER_BACKOFF_SECONDS = (5, 15)
-"""Sleep durations between bounded same-token retries on a GraphQL server error.
+"""Sleep durations between bounded same-token retries on a server error.
 
-Shorter than the throttle schedule: a server error names no window to wait out.
-Only an idempotent command uses this schedule. An empty tuple disables it."""
+A server error is a `5xx` status or a GraphQL server error. The schedule is
+shorter than the throttle one: a server error names no window to wait out. Only
+an idempotent command uses this schedule. An empty tuple disables it."""
 
 _CALL_TIMEOUT_SECONDS = 300
 """Seconds one `gh` call may run before it is stopped.
@@ -199,8 +203,7 @@ class GhCommandError(RuntimeError):
         Defaults to *message*, which is the error output when no annotation
         was added to it.
         """
-        match = _HTTP_STATUS_RE.search(self.stderr)
-        self.status: int | None = int(match[1]) if match else None
+        self.status: int | None = _http_status(self.stderr)
         """The HTTP status of the failed API call.
 
         `None` when the error output names none: a network error, a `gh`
@@ -246,6 +249,12 @@ class GhOutputError(RuntimeError):
     Kept apart from {class}`GhCommandError`: a caller may treat a command that
     could not run as fatal and an unreadable answer as a soft miss.
     """
+
+
+def _http_status(stderr: str) -> int | None:
+    """The HTTP status *stderr* names, or `None` if it names none."""
+    match = _HTTP_STATUS_RE.search(stderr)
+    return int(match[1]) if match else None
 
 
 def _matched_marker(stderr: str, markers: tuple[str, ...]) -> str | None:
@@ -394,9 +403,10 @@ def run_gh_command(
     token cannot clear on a retry. A secondary rate-limit refusal gets the
     same treatment on its own, longer schedule (see
     `_TRANSIENT_THROTTLE_BACKOFF_SECONDS`), since it lifts on its own
-    within the minute. A GraphQL server error is retried on a third schedule
-    (see `_TRANSIENT_SERVER_BACKOFF_SECONDS`), for an *idempotent* command
-    only. If 401s persist, the command is
+    within the minute. A server error, which is a `5xx` status or a GraphQL
+    server error, is retried on a third schedule (see
+    `_TRANSIENT_SERVER_BACKOFF_SECONDS`), for an *idempotent* command only.
+    If 401s persist, the command is
     then retried with `GITHUB_TOKEN` if available and different, letting
     CI jobs degrade gracefully to the standard Actions token instead of
     failing outright on a stale PAT.  When every retry path is exhausted,
@@ -412,8 +422,8 @@ def run_gh_command(
     :param transfer: The command moves release assets, so its duration grows
         with their size.
     :param idempotent: The command has the same effect when it runs twice, like
-        `gh pr edit`. Only such a command retries a GraphQL server error, since
-        the failed attempt may have changed something before it failed.
+        `gh pr edit`. Only such a command retries a server error, since the
+        failed attempt may have changed something before it failed.
     :return: The stdout output from the command.
     :raises GhCommandError: If the command fails (after retries and fallback,
         if attempted).
@@ -430,9 +440,8 @@ def run_gh_command(
     # Bounded same-token retry, before the cross-token fallback. Catches
     # transient GitHub failures a re-run with the same credential clears:
     # auth flaps, within seconds, secondary rate limits, within the minute,
-    # and, for an idempotent command, GraphQL server errors, each paying its
-    # own schedule. Scoped to those marker families: anything else must not
-    # pay the wait.
+    # and, for an idempotent command, server errors, each paying its own
+    # schedule. Scoped to those failures: anything else must not pay the wait.
     auth_delays = iter(_TRANSIENT_AUTH_BACKOFF_SECONDS)
     throttle_delays = iter(_TRANSIENT_THROTTLE_BACKOFF_SECONDS)
     server_delays = iter(_TRANSIENT_SERVER_BACKOFF_SECONDS if idempotent else ())
@@ -446,6 +455,9 @@ def run_gh_command(
         elif marker := _matched_marker(process.stderr, _TRANSIENT_SERVER_MARKERS):
             delay = next(server_delays, None)
             failure = f"hit a GraphQL server error ({marker})"
+        elif (status := _http_status(process.stderr)) and status >= 500:
+            delay = next(server_delays, None)
+            failure = f"returned {status}"
         else:
             break
         if delay is None:

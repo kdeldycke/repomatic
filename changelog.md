@@ -13,6 +13,7 @@
 - The bundled `repomatic-upgrade` skill now recommends `workflow.extend-paths` for a `workflow.paths` copy that only adds entries to the canonical list.
 - The bundled `upstream-audit` skill now keeps a merged, fixed or declined item to its link, and adds prose only for what the thread lacks.
 - The bundled `typos` template and its docs now say to start with `(?i)` a pattern that replaces an `extend-words` entry, so it matches every case.
+- Fix idempotent `gh` calls, like `gh pr edit`, failing on a GitHub `5xx` error such as `504`: they now retry.
 - Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
 - Fix `ci-status --wait` ending on a failure of an earlier commit while the tip's own runs are still due: it now waits for them to settle.
 - Fix the `test-package-install` job of `tests.yaml` logging two `setup-uv` warnings: it sets `enable-cache: false` and `ignore-empty-workdir: true`. Edit an existing copy by hand: `repomatic init` keeps the job body.

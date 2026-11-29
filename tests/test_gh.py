@@ -80,6 +80,17 @@ _SERVER_ERROR_STDERR = (
     " when reporting this issue."
 )
 
+# Every way `gh` reports a failure on GitHub's side. The second is what
+# `gh pr edit` printed when GitHub's gateway timed out, cut before its HTML.
+_SERVER_ERRORS = (
+    pytest.param(_SERVER_ERROR_STDERR, id="graphql-error"),
+    pytest.param(
+        'non-200 OK status code: 504 Gateway Timeout body: "<!DOCTYPE html>"',
+        id="graphql-504",
+    ),
+    pytest.param("gh: Server Error (HTTP 502)", id="rest-502"),
+)
+
 
 # -- api_headers -------------------------------------------------------------
 
@@ -382,6 +393,9 @@ def test_command_error_defaults_its_stderr_to_the_message():
             id="tls-handshake-timeout",
         ),
         pytest.param(_SERVER_ERROR_STDERR, True, id="graphql-server-error"),
+        pytest.param(
+            "non-200 OK status code: 504 Gateway Timeout", True, id="graphql-504"
+        ),
         # GitHub's answer to a raw emoji in a query string, on every attempt.
         pytest.param(
             "stream error: stream ID 1; PROTOCOL_ERROR; received from peer",
@@ -608,8 +622,9 @@ def test_secondary_limit_retry_exhausts_then_raises():
             assert call.kwargs["env"]["GH_TOKEN"] == "pat-value"
 
 
-def test_server_error_clears_on_retry_of_an_idempotent_command():
-    """An idempotent command sends the query again after a GraphQL server error."""
+@pytest.mark.parametrize("stderr", _SERVER_ERRORS)
+def test_server_error_clears_on_retry_of_an_idempotent_command(stderr):
+    """An idempotent command runs again after a failure on GitHub's side."""
     with (
         patch("repomatic.github.gh.run") as mock_run,
         patch("repomatic.github.gh._TRANSIENT_SERVER_BACKOFF_SECONDS", (5, 15)),
@@ -617,7 +632,7 @@ def test_server_error_clears_on_retry_of_an_idempotent_command():
         patch.dict("os.environ", _CLEAN_ENV, clear=True),
     ):
         mock_run.side_effect = [
-            _make_result(returncode=1, stderr=_SERVER_ERROR_STDERR),
+            _make_result(returncode=1, stderr=stderr),
             _make_result(stdout="retry ok\n"),
         ]
         assert run_gh_command(["pr", "edit", "7"], idempotent=True) == "retry ok\n"
@@ -625,7 +640,8 @@ def test_server_error_clears_on_retry_of_an_idempotent_command():
         mock_sleep.assert_called_once_with(5)
 
 
-def test_server_error_is_not_retried_by_default():
+@pytest.mark.parametrize("stderr", _SERVER_ERRORS)
+def test_server_error_is_not_retried_by_default(stderr):
     """A command not marked idempotent may have run, so it is not sent again."""
     with (
         patch("repomatic.github.gh.run") as mock_run,
@@ -633,8 +649,8 @@ def test_server_error_is_not_retried_by_default():
         patch("repomatic.github.gh.sleep") as mock_sleep,
         patch.dict("os.environ", _CLEAN_ENV, clear=True),
     ):
-        mock_run.return_value = _make_result(returncode=1, stderr=_SERVER_ERROR_STDERR)
-        with pytest.raises(GhCommandError, match="Something went wrong") as excinfo:
+        mock_run.return_value = _make_result(returncode=1, stderr=stderr)
+        with pytest.raises(GhCommandError) as excinfo:
             run_gh_command(["issue", "create"])
         assert excinfo.value.transient is True
         assert mock_run.call_count == 1
