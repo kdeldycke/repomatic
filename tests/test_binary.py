@@ -27,10 +27,10 @@ from extra_platforms import (
     ALL_ARCHITECTURES,
     ALL_IDS,
     FREEBSD,
+    GENERIC_LINUX,
     LINUX,
     MACOS,
     UBUNTU,
-    UNKNOWN_PLATFORM,
     WINDOWS,
     X86_64,
 )
@@ -237,7 +237,7 @@ def test_macos_compiles_without_ccache_at_its_floor(
         pytest.param(MACOS, X86_64, "macos-x64", id="macos-intel"),
         pytest.param(WINDOWS, X86_64, "windows-x64", id="windows"),
         pytest.param(UBUNTU, AARCH64, "linux-arm64", id="linux-distribution"),
-        pytest.param(UNKNOWN_PLATFORM, X86_64, "linux-x64", id="unnamed-linux"),
+        pytest.param(GENERIC_LINUX, X86_64, "linux-x64", id="unnamed-linux"),
         pytest.param(FREEBSD, X86_64, None, id="no-target"),
     ),
 )

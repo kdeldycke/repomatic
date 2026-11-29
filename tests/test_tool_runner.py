@@ -38,10 +38,10 @@ from click_extra.testing import CliRunner
 from extra_platforms import (
     AARCH64,
     ALL_PLATFORMS,
+    GENERIC_LINUX,
     LINUX,
     MACOS,
     UBUNTU,
-    UNKNOWN_PLATFORM,
     WINDOWS,
     X86_64,
     Architecture,
@@ -80,7 +80,6 @@ from repomatic.tooling.registry import (
     ToolBackend,
     ToolInstallError,
     ToolSpec,
-    UnsupportedPlatformError,
     _fix_myst_directives,
     _unescape_colon_fence,
     _yaml_block_to_field_list,
@@ -1007,18 +1006,26 @@ def test_resolve_platform_follows_the_machine(monkeypatch, machine, expected):
         assert spec.resolve_platform() == (WINDOWS, expected)
 
 
-def test_resolve_platform_group_match():
+@pytest.mark.parametrize(
+    "platform",
+    (
+        UBUNTU,
+        # A distribution extra-platforms does not recognize.
+        GENERIC_LINUX,
+    ),
+)
+def test_resolve_platform_group_match(platform):
     """Group membership matches when no exact Platform key exists."""
     spec = BinarySpec(
         urls={(LINUX, X86_64): "https://example.com/{version}/linux"},
         checksums={(LINUX, X86_64): "a" * 64},
         archive_format=ArchiveFormat.RAW,
     )
-    # Simulate an Ubuntu system (member of LINUX group). Spelled out rather
-    # than borrowed from `_on_linux_x86_64`, since the group-membership pass
-    # is the behavior under test here, not a precondition of it.
+    # Simulate a member of the LINUX group. Spelled out rather than borrowed
+    # from `_on_linux_x86_64`, since the group-membership pass is the behavior
+    # under test here, not a precondition of it.
     with (
-        patch("repomatic.tooling.registry.current_platform", return_value=UBUNTU),
+        patch("repomatic.tooling.registry.current_platform", return_value=platform),
         patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
     ):
         assert spec.resolve_platform() == (LINUX, X86_64)
@@ -1039,76 +1046,11 @@ def test_resolve_platform_no_match():
         spec.resolve_platform()
 
 
-def test_resolve_platform_unknown_distro_falls_back_to_linux():
-    """An unidentified distribution still reaches the family-wide `LINUX` key.
-
-    extra-platforms returns `UNKNOWN_PLATFORM` for any distribution it has yet
-    to learn, and that sentinel belongs to no group, so the group pass misses.
-    The manylinux_2_28 build container (AlmaLinux) is the motivating case: it
-    broke every `repomatic run` binary on a distro identity that never entered
-    the choice of binary.
-    """
-    spec = BinarySpec(
-        urls={
-            (LINUX, X86_64): "https://example.com/{version}/linux",
-            (MACOS, X86_64): "https://example.com/{version}/macos",
-        },
-        checksums={
-            (LINUX, X86_64): "a" * 64,
-            (MACOS, X86_64): "b" * 64,
-        },
-        archive_format=ArchiveFormat.RAW,
-    )
-    with (
-        patch(
-            "repomatic.tooling.registry.current_platform",
-            return_value=UNKNOWN_PLATFORM,
-        ),
-        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
-        patch("repomatic.tooling.registry.sys.platform", "linux"),
-    ):
-        assert spec.resolve_platform() == (LINUX, X86_64)
-
-
-@pytest.mark.parametrize(
-    ("urls", "sys_platform"),
-    (
-        # `sys.platform` proves the family, never the distribution, so a key
-        # naming one distro must not absorb another's binary.
-        ({(UBUNTU, X86_64): "https://example.com/deb"}, "linux"),
-        # Only Linux gets a fallback: no other family can be unidentified.
-        ({(LINUX, X86_64): "https://example.com/nix"}, "aix"),
-        # The fallback never crosses architectures.
-        ({(LINUX, AARCH64): "https://example.com/arm"}, "linux"),
-    ),
-)
-def test_resolve_platform_unknown_distro_refuses_beyond_linux(
-    urls: dict, sys_platform: str
-):
-    """The fallback widens to the Linux family and no further."""
-    spec = BinarySpec(
-        urls=urls,
-        checksums=dict.fromkeys(urls, "a" * 64),
-        archive_format=ArchiveFormat.RAW,
-    )
-    with (
-        patch(
-            "repomatic.tooling.registry.current_platform",
-            return_value=UNKNOWN_PLATFORM,
-        ),
-        patch("repomatic.tooling.registry._machine_architecture", return_value=X86_64),
-        patch("repomatic.tooling.registry.sys.platform", sys_platform),
-        pytest.raises(UnsupportedPlatformError, match="No binary"),
-    ):
-        spec.resolve_platform()
-
-
 def test_linux_binaries_are_keyed_on_the_family_group():
     """Every tool shipping a Linux binary keys it on the `LINUX` group.
 
-    The pass-3 fallback only rescues a family-wide key, so a tool keyed on a
-    specific distribution instead would still fail inside the manylinux build
-    container.
+    A tool keyed on one distribution has no binary on any other, like the
+    AlmaLinux of the manylinux build container.
     """
     offenders = {
         name

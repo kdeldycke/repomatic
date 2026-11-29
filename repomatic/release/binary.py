@@ -34,7 +34,6 @@ from extra_platforms import (
     AARCH64,
     LINUX,
     MACOS,
-    UNKNOWN_PLATFORM,
     WINDOWS,
     X86_64,
     Group,
@@ -437,8 +436,7 @@ def current_build_target() -> BuildTarget | None:
     """The build target of the machine this runs on.
 
     Matches the running platform and architecture against
-    {data}`NUITKA_BUILD_TARGETS`. A Linux distribution extra-platforms cannot
-    name still matches the Linux targets, as the tool registry treats it.
+    {data}`NUITKA_BUILD_TARGETS`.
 
     :return: The target, or `None` when no target builds on this machine.
     """
@@ -448,10 +446,7 @@ def current_build_target() -> BuildTarget | None:
             continue
         if platform == target.platform:
             return target
-        if isinstance(target.platform, Group) and (
-            platform in target.platform
-            or (platform is UNKNOWN_PLATFORM and target.platform is LINUX)
-        ):
+        if isinstance(target.platform, Group) and platform in target.platform:
             return target
     return None
 
