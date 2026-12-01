@@ -692,6 +692,33 @@ def test_branch_deletion_is_idempotent(git_workdir):
     delete_branch("tmp-delete")
 
 
+def test_fetch_remote_branch_raises_when_the_remote_cannot_be_read(
+    git_workdir, tmp_path
+):
+    """An unreachable remote is an error, not a missing branch."""
+    run_git("remote", "set-url", "origin", str(tmp_path / "gone.git"), cwd=git_workdir)
+
+    with pytest.raises(GitError) as excinfo:
+        fetch_remote_branch("main")
+
+    assert str(excinfo.value).startswith("git fetch ")
+    assert excinfo.value.stderr.strip() in str(excinfo.value)
+
+
+def test_fetch_remote_branch_raises_when_an_existing_branch_fails(git_workdir):
+    """A branch the remote holds is never reported missing, whatever failed."""
+    # Without its remote-tracking ref, the fetch has to write one, behind a lock.
+    run_git("update-ref", "-d", "refs/remotes/origin/main", cwd=git_workdir)
+    lock = git_workdir / ".git" / "refs" / "remotes" / "origin" / "main.lock"
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    lock.write_text("", encoding="UTF-8")
+
+    with pytest.raises(GitError) as excinfo:
+        fetch_remote_branch("main")
+
+    assert "main.lock" in str(excinfo.value)
+
+
 def test_is_ancestor_reads_both_directions(git_workdir):
     base = head_sha()
     (git_workdir / "fruits.txt").write_text("papaya\n", encoding="UTF-8")

@@ -652,19 +652,36 @@ def fetch_remote_branch(branch: str, remote: str = "origin") -> str | None:
     Writing the remote-tracking ref is what later lets a push take a
     `--force-with-lease` on it.
 
+    A failed fetch alone does not say the branch is missing: a network error or
+    a refused credential fails it the same way. `git ls-remote --exit-code`
+    exits with status `2` only when no ref matches, so that probe decides, and
+    it reads no localized message.
+
     :return: The remote branch tip, or `None` when the branch does not exist
         on the remote.
+    :raises GitError: When the fetch fails and the branch exists, or when the
+        remote cannot be asked. The error carries the stderr of the fetch.
     """
-    fetched = _git(
-        "fetch",
-        "--force",
-        remote,
-        f"refs/heads/{branch}:refs/remotes/{remote}/{branch}",
-        check=False,
-    )
+    refspec = f"refs/heads/{branch}:refs/remotes/{remote}/{branch}"
+    fetched = _git("fetch", "--force", remote, refspec, check=False)
     if fetched.returncode:
-        logging.debug(f"No {branch!r} branch on {remote}: {fetched.stderr.strip()}")
-        return None
+        listed = _git(
+            "ls-remote",
+            "--exit-code",
+            "--heads",
+            remote,
+            f"refs/heads/{branch}",
+            check=False,
+        )
+        if listed.returncode == 2:
+            logging.debug(f"No {branch!r} branch on {remote}.")
+            return None
+        raise GitError(
+            fetched.returncode,
+            fetched.args,
+            output=fetched.stdout,
+            stderr=fetched.stderr,
+        )
     return _git("rev-parse", f"refs/remotes/{remote}/{branch}").stdout.strip()
 
 
