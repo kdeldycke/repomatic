@@ -38,7 +38,7 @@ from typing import NamedTuple
 from ..metadata.core import Metadata
 from .gh import gh_json, parse_create_output, run_gh_command
 from .pr_body import fit_github_body, generate_pr_metadata_block, temp_body_file
-from .threads import repo_args, run_unlocking
+from .threads import add_labels, repo_args, run_unlocking
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -165,7 +165,14 @@ def create_issue(
     repository: str | None = None,
     assignees: Sequence[str] = (),
 ) -> int:
-    """Create a new issue.
+    """Create a new issue, then label and assign it.
+
+    `gh issue create` fails whole when one of its labels does not exist, which
+    is the case on a new repository until its labels first sync. It also fails
+    on an assignee GitHub refuses, like `github-actions[bot]`. So the issue is
+    created bare, and {func}`~repomatic.github.threads.add_labels` adds the
+    labels and the assignees in two later calls: a refusal then costs only
+    that call, with a warning, and never the issue.
 
     :param body_file: Path to the file containing the issue body, already
         trimmed to GitHub's size limit (see
@@ -178,7 +185,7 @@ def create_issue(
     :return: The created issue number.
     :raises RuntimeError: When the output carries no parsable issue URL.
     """
-    args = [
+    output = run_gh_command([
         "issue",
         "create",
         *repo_args(repository),
@@ -186,15 +193,11 @@ def create_issue(
         title,
         "--body-file",
         str(body_file),
-    ]
-    for label in labels:
-        args.extend(["--label", label])
-    for assignee in assignees:
-        args.extend(["--assignee", assignee])
-
-    output = run_gh_command(args)
+    ])
     issue_number, _url = parse_create_output(output, "issue")
     logging.info(f"Created issue #{issue_number}")
+    add_labels(issue_number, labels, repository=repository)
+    add_labels(issue_number, (), assignees=assignees, repository=repository)
     return issue_number
 
 

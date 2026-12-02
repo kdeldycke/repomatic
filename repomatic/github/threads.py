@@ -51,7 +51,7 @@ which applies it on creation, and {func}`lock_stale_threads` spares it by
 default, so it lives at this lower layer. The value is one of the labels
 `repomatic/data/labels.toml` declares, so renaming it there means renaming it
 here: an issue labelled with a name the registry does not carry is created
-unlabelled, silently.
+unlabelled, with a warning in the log.
 """
 
 LOCKED_CONVERSATION_MARKER = "is locked"

@@ -213,7 +213,7 @@ def test_lifecycle_trims_oversized_body_before_writing():
 @pytest.mark.parametrize(
     ("listing", "expected_number", "expected_verbs"),
     (
-        pytest.param([], 7, ["list", "list", "create"], id="created"),
+        pytest.param([], 7, ["list", "list", "create", "edit"], id="created"),
         pytest.param(
             [_issue(42, "2025-01-01")], 42, ["list", "list", "edit"], id="updated"
         ),
@@ -246,9 +246,9 @@ def test_lifecycle_returns_the_issue_it_keeps(listing, expected_number, expected
 
     assert number == expected_number
     assert [call[1] for call in calls] == expected_verbs
-    created = [call for call in calls if call[1] == "create"]
-    for call in created:
-        assert call[call.index("--assignee") + 1] == "kevin"
+    if "create" in expected_verbs:
+        assign = calls[-1]
+        assert assign[assign.index("--add-assignee") + 1] == "kevin"
 
 
 def test_lifecycle_returns_nothing_when_no_issue_is_needed():
@@ -378,8 +378,33 @@ def test_create_issue_reads_the_number_off_the_url_line(tmp_path, output, expect
     """The issue number comes from the URL line, whatever gh printed above it."""
     body_file = tmp_path / "body.md"
     body_file.write_text("Papaya crate is empty.", encoding="UTF-8")
-    with patch("repomatic.github.issue.run_gh_command", return_value=output):
+    with patch_every_gh(return_value=output):
         assert create_issue(body_file, ["🍈 fruit"], "Papaya") == expected
+
+
+def test_create_issue_survives_a_label_the_repository_lacks(tmp_path):
+    """A label not synced yet costs the label, never the issue.
+
+    `gh issue create` fails whole on a missing label, which a new repository
+    hits before its labels first sync. The assignee still lands, from a call of
+    its own.
+    """
+    body_file = tmp_path / "body.md"
+    body_file.write_text("Papaya crate is empty.", encoding="UTF-8")
+
+    def fake_gh(args, **_kwargs):
+        if "--label" in args or "--add-label" in args:
+            raise RuntimeError("could not add label: '🤖 ci' not found")
+        return "https://github.com/user/repo/issues/7\n"
+
+    with patch_every_gh(side_effect=fake_gh) as mock_gh:
+        number = create_issue(body_file, ["🤖 ci"], "Papaya", assignees=("kevin",))
+
+    assert number == 7
+    edits = [call.args[0] for call in mock_gh.call_args_list][1:]
+    assert [edit[1] for edit in edits] == ["edit", "edit"]
+    assert edits[0][edits[0].index("--add-label") + 1] == "🤖 ci"
+    assert edits[1][edits[1].index("--add-assignee") + 1] == "kevin"
 
 
 @pytest.mark.parametrize(
