@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.6"
+          version: "0.13.9"
       - name: Run repomatic show-metadata
         id: metadata
         run: >
@@ -87,7 +87,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.6"
+          version: "0.13.9"
       # No `needs: metadata` here, so the job reads the pin its cache is keyed on
       # itself: `tool_versions` names the version the registry pins for each tool.
       - name: Read the tool pins
@@ -125,7 +125,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
-          version: "0.13.6"
+          version: "0.13.9"
       - name: Apply labels
         # Content rules run on issues and pull requests alike; file rules need
         # a diff, so the command adds them on pull requests by itself.
