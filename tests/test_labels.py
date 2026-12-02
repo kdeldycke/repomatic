@@ -265,6 +265,34 @@ def test_default_rule_labels_exist_in_the_label_registry():
     assert {DOCUMENTATION_LABEL, FIX_LINK_LABEL, BOT_ISSUE_LABEL} <= defined
 
 
+GITHUB_DEFAULT_LABELS = frozenset({
+    "bug",
+    "documentation",
+    "duplicate",
+    "enhancement",
+    "good first issue",
+    "help wanted",
+    "invalid",
+    "question",
+    "wontfix",
+})
+"""The labels GitHub creates in every new repository."""
+
+
+def test_no_label_renames_two_github_default_labels():
+    """A new repository holds every GitHub default label at once.
+
+    labelmaker refuses a rename when two sources of its `rename-from` exist, so
+    a label renaming two defaults fails the first label sync of every new
+    repository.
+    """
+    registry = tomlrt.loads(get_data_content("labels.toml"))
+    for profile in registry["profiles"].values():
+        for label in profile["labels"]:
+            sources = GITHUB_DEFAULT_LABELS.intersection(label.get("rename-from", ()))
+            assert len(sources) <= 1, f"{label['name']} renames {sorted(sources)}."
+
+
 @pytest.mark.parametrize(
     ("text", "expected"),
     (

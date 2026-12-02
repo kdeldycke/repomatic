@@ -89,7 +89,9 @@ description = "A sponsor is involved"
 name = "🚫 wont do/fix"
 color = "cfd3d7"
 description = "This will not be worked on"
-rename-from = ["invalid", "wontfix"]
+# GitHub creates both `invalid` and `wontfix` in every new repository, and
+# labelmaker refuses a rename with two sources present: `invalid` stays as is.
+rename-from = ["wontfix"]
 
 # Additional labels for awesome-* repositories.
 [profiles.awesome]
