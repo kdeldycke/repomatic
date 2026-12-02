@@ -52,7 +52,7 @@ COMPILE_CACHE_CAP: Final[int] = 2048 * MEBIBYTE
 """Size past which {func}`prepare_compile_cache` resets the compile cache.
 
 Nuitka's internal clcache prunes by age alone and has no size cap (ccache
-prunes itself at 5 GiB), so a restore-then-save cycle can still grow the
+prunes itself at 5 GB), so a restore-then-save cycle can still grow the
 cache. Past this size, the cache starts a fresh lineage.
 """
 
