@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import subprocess
 
 import pytest
@@ -29,8 +30,10 @@ from repomatic.cli.main import repomatic
 from repomatic.git_ops import (
     COMMIT_IDENTITY_EMAIL,
     COMMIT_IDENTITY_NAME,
+    FULL_SHA_PATTERN,
     GitError,
     LeaseRejected,
+    ObjectFormat,
     WorkTreeState,
     changed_paths,
     checkout,
@@ -87,11 +90,75 @@ def git_workdir(tmp_path, monkeypatch, hermetic_git):
 
 
 @pytest.fixture
-def shallow_clone(tmp_path, monkeypatch, hermetic_git):
-    """The SHAs of a depth-1 clone's remote history, the clone being the cwd."""
-    clone, shas = make_shallow_clone(tmp_path)
+def shallow_clone(monkeypatch, hermetic_git, git_repository):
+    """The SHAs of a depth-1 clone's remote history, the clone being the cwd.
+
+    Runs once per object format, through {func}`~tests.conftest.git_repository`.
+    """
+    clone, shas = make_shallow_clone(git_repository)
     monkeypatch.chdir(clone)
     return shas
+
+
+# --- Object formats ---
+
+
+def test_object_format_names_the_shas_of_its_repository(
+    hermetic_git, git_repository, git_object_format
+):
+    """A format's null SHA and pattern take the length of the SHAs git gives."""
+    seed_commit(git_repository, "fruits.txt", "apple\n", "Add apple")
+    head = run_git("rev-parse", "HEAD", cwd=git_repository).strip()
+    tree = run_git("rev-parse", "HEAD^{tree}", cwd=git_repository).strip()
+    object_format = ObjectFormat(git_object_format)
+
+    assert len(head) == len(tree) == object_format.hex_length
+    assert object_format.null_sha == "0" * len(head)
+    assert ObjectFormat.is_null(object_format.null_sha)
+    assert not ObjectFormat.is_null(head)
+    assert re.fullmatch(FULL_SHA_PATTERN, head)
+    assert re.fullmatch(FULL_SHA_PATTERN, tree)
+
+
+@pytest.mark.parametrize(
+    ("sha", "expected"),
+    (
+        pytest.param("0" * 40, True, id="sha1-null"),
+        pytest.param("0" * 64, True, id="sha256-null"),
+        pytest.param("", False, id="empty"),
+        pytest.param("0" * 7, False, id="short"),
+        pytest.param("0" * 50, False, id="no-format"),
+        pytest.param("0" * 39 + "1", False, id="sha1-commit"),
+        pytest.param("0" * 63 + "1", False, id="sha256-commit"),
+    ),
+)
+def test_is_null_takes_the_null_sha_of_each_format(sha, expected):
+    """Only 40 or 64 zeros are null, whatever the format of the repository."""
+    assert ObjectFormat.is_null(sha) is expected
+
+
+@pytest.mark.parametrize(
+    ("sha", "matches"),
+    (
+        pytest.param("a" * 40, True, id="sha1"),
+        pytest.param("a" * 64, True, id="sha256"),
+        pytest.param("a" * 39, False, id="short"),
+        pytest.param("a" * 50, False, id="no-format"),
+        pytest.param("a" * 65, False, id="too-long"),
+        pytest.param("A" * 40, False, id="uppercase"),
+    ),
+)
+def test_full_sha_pattern_matches_each_format_length(sha, matches):
+    """A full SHA has the length of a format, in the lowercase git prints."""
+    assert bool(re.fullmatch(FULL_SHA_PATTERN, sha)) is matches
+
+
+def test_full_sha_pattern_takes_a_whole_sha256_sha():
+    """An unanchored search takes all 64 characters of a SHA-256 SHA."""
+    sha = "b" * 64
+    match = re.search(FULL_SHA_PATTERN, f"papaya@{sha} # v1.0.0")
+    assert match is not None
+    assert match.group() == sha
 
 
 # --- Errors and reads ---

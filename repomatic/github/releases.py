@@ -423,7 +423,7 @@ def release_review_steps(repo_url: str | None, version: str) -> tuple[str, str]:
 
 
 def resolve_tag_to_sha(repo_url: str, tag: str) -> str | None:
-    """Resolve a release tag to its 40-character commit SHA.
+    """Resolve a release tag to its full commit SHA.
 
     Reads the tag's git reference. An annotated tag points at an intermediate
     tag object, dereferenced one hop to the commit it targets; a lightweight

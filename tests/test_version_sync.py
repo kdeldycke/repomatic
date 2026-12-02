@@ -29,10 +29,12 @@ from click.testing import CliRunner
 
 from repomatic.cli.main import repomatic
 from repomatic.deps import pins as vs
+from repomatic.git_ops import FULL_SHA_PATTERN
 from repomatic.github.releases import GitHubRelease, GitHubReleasesUnavailable
 from repomatic.pypi import PyPIRelease
 from repomatic.release.self_pin import cooldown_exemption
 from repomatic.tooling.registry import TOOL_REGISTRY
+from tests.conftest import run_git, seed_commit
 
 TODAY = date(2026, 6, 27)
 
@@ -371,6 +373,39 @@ def test_apply_action_pins_skips_unchanged_sha():
     )
     assert changes == []
     assert new_content == content
+
+
+def test_action_pins_take_the_sha_length_of_each_object_format(
+    hermetic_git, git_repository
+):
+    """A pin is found and moved whatever the object format of the action.
+
+    The SHA of a pin is a commit of the action's repository: 40 hex characters
+    in a SHA-1 repository, 64 in a SHA-256 one.
+    """
+    seed_commit(git_repository, "fruits.txt", "apple\n", "Add apple")
+    old = run_git("rev-parse", "HEAD", cwd=git_repository).strip()
+    seed_commit(git_repository, "fruits.txt", "banana\n", "Add banana")
+    new = run_git("rev-parse", "HEAD", cwd=git_repository).strip()
+    content = (
+        f"      - uses: papaya/harvest@{old} # v4.0.0\n"
+        f"      - uses: astral-sh/setup-uv@{old} # v10.4.0\n"
+        "        with:\n"
+        '          version: "0.13.9"\n'
+    )
+
+    assert vs.find_action_pins(content) == [
+        vs.ActionPin("papaya/harvest", old, "v4.0.0"),
+        vs.ActionPin("astral-sh/setup-uv", old, "v10.4.0"),
+    ]
+    assert vs.WorkflowLiteral(
+        vs.Ecosystem.PYPI, "uv", "0.13.9"
+    ) in vs.find_workflow_literals(content)
+    new_content, changes = vs.apply_action_pins(
+        content, {"papaya/harvest": (new, "v5.0.0")}
+    )
+    assert changes == [("papaya/harvest", "v4.0.0", "v5.0.0")]
+    assert f"      - uses: papaya/harvest@{new} # v5.0.0\n" in new_content
 
 
 # ---------------------------------------------------------------------------
@@ -1319,7 +1354,7 @@ def test_every_simple_action_pin_is_discoverable():
     silently skip an action. Subpath refs (reusable workflows) and local `./`
     refs are excluded by design and asserted absent.
     """
-    sha_uses = re.compile(r"uses:\s*(?P<ref>[\w./-]+)@(?P<sha>[0-9a-f]{40})")
+    sha_uses = re.compile(rf"uses:\s*(?P<ref>[\w./-]+)@(?P<sha>{FULL_SHA_PATTERN})")
     files = _github_yaml_files()
     assert files, "no workflow/action files found"
     for path in files:

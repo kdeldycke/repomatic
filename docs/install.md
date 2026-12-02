@@ -82,6 +82,12 @@ $ uvx --from "repomatic @ git+https://github.com/kdeldycke/repomatic" -- repomat
 
 `````
 
+```{todo}
+Once the `setup-uv` pin of the workflows reaches a uv release that ships [astral-sh/uv#22533](https://github.com/astral-sh/uv/pull/22533), run the [`test-package-install`](workflows.md#package-install-test-package-install) job in a SHA-256 repository, then delete this item.
+
+Until then, uv installs from a git repository only when the repository uses the default object format of the local Git ([astral-sh/uv#16007](https://github.com/astral-sh/uv/issues/16007)). uv `0.13.9` creates its cache database in that default format, so a fetch over `file://` from a SHA-256 repository fails with `fatal: mismatched algorithms: client sha1; server sha256`, with or without a commit in the URL. Its `GitOid` type also [takes exactly 40 hex characters](https://github.com/astral-sh/uv/blob/6b2d39dcc390293d51c9c0d2bbcd650f4bcbfdce/crates/uv-git-types/src/oid.rs#L59). This stops the *Development version* command above, the git installs of `test-package-install`, and the recipe of [§ Trying an unreleased fix from downstream](contributing.md#trying-an-unreleased-fix-from-downstream). Once Git 3.0 makes SHA-256 the default, a fetch from a SHA-1 repository fails in turn: under `GIT_DEFAULT_HASH=sha256`, uv `0.13.9` reports `fatal: couldn't find remote ref`.
+```
+
 ## Installation methods
 
 `repomatic` is available on a couple of package managers:

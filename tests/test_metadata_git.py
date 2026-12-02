@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from repomatic.git_ops import NULL_SHA, Commit, GitError, head_sha
+from repomatic.git_ops import Commit, GitError, head_sha
 from repomatic.github.event import WorkflowEvent
 from repomatic.metadata.core import Metadata
 from repomatic.metadata.git import commit_matrix, version_at
@@ -59,12 +59,14 @@ def _push_event(tmp_path, monkeypatch, before: str, after: str) -> None:
 
 
 @pytest.fixture
-def shallow_push(tmp_path, monkeypatch, hermetic_git):
+def shallow_push(tmp_path, monkeypatch, hermetic_git, git_repository):
     """A push of the last three commits of a remote, received as a depth-1 clone.
+
+    Runs once per object format, through {func}`~tests.conftest.git_repository`.
 
     :return: The SHAs of the remote's commits, oldest first.
     """
-    clone, shas = make_shallow_clone(tmp_path)
+    clone, shas = make_shallow_clone(git_repository)
     monkeypatch.chdir(clone)
     _push_event(tmp_path, monkeypatch, shas[1], shas[-1])
     return shas
@@ -86,9 +88,17 @@ def test_push_range_resolves_in_a_shallow_clone(shallow_push, changed_files_firs
     assert metadata.changed_files == ("fruits.txt",)
 
 
-def test_push_creating_a_branch_has_no_range_start(shallow_push, tmp_path, monkeypatch):
-    """The null SHA starts no range: the changed files are unknown."""
-    _push_event(tmp_path, monkeypatch, NULL_SHA, shallow_push[-1])
+@pytest.mark.parametrize("null_sha", ("0" * 40, "0" * 64), ids=("40-zeros", "64-zeros"))
+def test_push_creating_a_branch_has_no_range_start(
+    shallow_push, tmp_path, monkeypatch, null_sha
+):
+    """A null SHA of either length starts no range: the changed files are unknown.
+
+    GitHub sends a null SHA as the `before` commit of a push that creates a
+    branch or a tag. The length it sends for a SHA-256 repository is not
+    verified, so both lengths count in a repository of either object format.
+    """
+    _push_event(tmp_path, monkeypatch, null_sha, shallow_push[-1])
 
     metadata = Metadata()
     assert metadata.changed_files is None

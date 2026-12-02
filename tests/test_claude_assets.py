@@ -78,7 +78,13 @@ from repomatic.frontmatter import split_frontmatter
 from repomatic.release.self_pin import cooldown_exemption
 from repomatic.upstream import UPSTREAM_PACKAGE
 
-from .conftest import PROJECT_ROOT, WORKFLOWS_DIR, docs_heading_slug
+from .conftest import (
+    PROJECT_ROOT,
+    WORKFLOWS_DIR,
+    docs_heading_slug,
+    run_git,
+    seed_commit,
+)
 
 CODE_FENCE_RE = re.compile(r"^[ \t]*(?P<marker>`{3,}(?!.*`)|~{3,})(?P<info>.*)$")
 """Opening or closing line of a fenced block, with its info string.
@@ -434,6 +440,49 @@ def test_context_commands_stand_alone(asset_id: str, body: str) -> None:
         f"{asset_id}:{adjacent[0]} runs a `!` command right under another line, "
         "which the formatter joins with it. Leave a blank line between them."
     )
+
+
+PIN_COMMAND_RE = re.compile(
+    r"^!`grep -rhoE '(?P<pattern>[^']+)' \.github/workflows", re.MULTILINE
+)
+"""The `!` command a skill reads the version of the repomatic pin with.
+
+It greps the `uses:` refs that pin `kdeldycke/repomatic` to a commit SHA, then
+keeps the version of their trailing comment.
+"""
+
+PIN_READING_ASSETS = [
+    (asset_id, body)
+    for asset_id, body in bundled_assets()
+    if PIN_COMMAND_RE.search(body)
+]
+"""The bundled assets that read the repomatic pin, as `(asset id, body)` pairs."""
+
+
+@pytest.mark.parametrize(
+    ("asset_id", "body"),
+    PIN_READING_ASSETS,
+    ids=[asset_id for asset_id, _body in PIN_READING_ASSETS],
+)
+def test_pin_command_reads_each_object_format(
+    hermetic_git, git_repository, asset_id: str, body: str
+) -> None:
+    """The pin command of a skill reads a SHA of either object format.
+
+    The SHA of a pin is a commit of the upstream repository: 40 hex characters
+    in a SHA-1 repository, 64 in a SHA-256 one. Python reads the `grep -E`
+    pattern the way POSIX extended syntax does for every construct it holds.
+    """
+    seed_commit(git_repository, "fruits.txt", "apple\n", "Add apple")
+    sha = run_git("rev-parse", "HEAD", cwd=git_repository).strip()
+    ref = f"kdeldycke/repomatic/.github/workflows/tests.yaml@{sha} # v8.5.0"
+    match = PIN_COMMAND_RE.search(body)
+    assert match is not None
+    found = re.search(match["pattern"], f"    uses: {ref}\n")
+    assert found is not None, (
+        f"{asset_id} reads no pin from a {len(sha)}-character SHA: {ref}"
+    )
+    assert found.group() == ref
 
 
 @bundled_asset

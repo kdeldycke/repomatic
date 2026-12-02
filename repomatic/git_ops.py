@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import logging
 import subprocess
+from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
@@ -87,11 +88,61 @@ depends on the size of the repository.
 ```
 """
 
-NULL_SHA = "0" * 40
-"""The null SHA used by Git to represent a non-existent commit.
 
-GitHub sends this value as the `before` SHA of a push that creates a branch or
-a tag, since there is no previous commit to compare against.
+class ObjectFormat(StrEnum):
+    """The hash function that names the objects of a git repository.
+
+    The value is the name `git init --object-format` takes. A `sha1`
+    repository names each commit, tree and blob with 40 hex characters, and a
+    `sha256` repository with 64. Git 3.0 will make `sha256` the default of a
+    new repository and keep `sha1`, so a SHA from git or from GitHub can have
+    either length.
+    """
+
+    SHA1 = "sha1"
+    SHA256 = "sha256"
+
+    @property
+    def hex_length(self) -> int:
+        """The number of hex characters in a full SHA of this format."""
+        return 64 if self is ObjectFormat.SHA256 else 40
+
+    @property
+    def null_sha(self) -> str:
+        """The all-zero SHA, which names no object of this format."""
+        return "0" * self.hex_length
+
+    @classmethod
+    def is_null(cls, sha: str) -> bool:
+        """Whether *sha* is the null SHA of any format.
+
+        GitHub sends a null SHA as the `before` commit of a push that creates a
+        branch or a tag, since no commit comes before it. The null SHA of each
+        format counts in a repository of either format: no object has an
+        all-zero name, and the length GitHub sends for a `sha256` repository
+        is not verified.
+
+        :param sha: A full SHA.
+        :return: `True` when *sha* is 40 or 64 zeros.
+        """
+        return any(sha == object_format.null_sha for object_format in cls)
+
+
+FULL_SHA_PATTERN = (
+    "(?:"
+    + "|".join(
+        f"[0-9a-f]{{{length}}}"
+        for length in sorted(
+            (object_format.hex_length for object_format in ObjectFormat),
+            reverse=True,
+        )
+    )
+    + ")"
+)
+"""Regex fragment that matches a full SHA of any {class}`ObjectFormat`.
+
+The longest format comes first, so an unanchored search takes all 64
+characters of a `sha256` SHA, not only its first 40.
 """
 
 VERSION_TAG_GLOB = "v[0-9]*.[0-9]*.[0-9]*"
@@ -159,7 +210,7 @@ class Commit(NamedTuple):
     """
 
     hash: str
-    """The commit's full 40-character SHA-1 hash."""
+    """The commit's full SHA, of the length its {class}`ObjectFormat` gives."""
 
     msg: str
     """The commit message, stripped of surrounding whitespace."""

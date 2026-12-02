@@ -53,7 +53,7 @@ from repomatic.config import (
     publish_config,
 )
 from repomatic.file_inventory import FileInventory
-from repomatic.git_ops import NULL_SHA
+from repomatic.git_ops import FULL_SHA_PATTERN
 from repomatic.github.event import WorkflowEvent
 from repomatic.github.outputs import MAX_STEP_OUTPUT_BYTES
 from repomatic.matrix.axes import (
@@ -534,7 +534,7 @@ expected: dict[str, Any] = {
     # The event's own commit when it carries no release commit: `GITHUB_SHA`
     # in CI, absent locally. A SHA rather than a version, which the optional
     # matcher takes all the same.
-    "release_commit": OptionalVersionString(regex(r"[0-9a-f]{40}")),
+    "release_commit": OptionalVersionString(regex(FULL_SHA_PATTERN)),
     "build_targets": [
         {
             "target": "linux-arm64",
@@ -1746,19 +1746,6 @@ def test_manpages_asset_name(tmp_path, monkeypatch, configured, package, expecte
     metadata = metadata_from_pyproject(tmp_path, monkeypatch, "\n".join(lines) + "\n")
     monkeypatch.chdir(tmp_path)
     assert metadata.manpages_asset_name == expected
-
-
-def test_null_sha_constant():
-    """Test that NULL_SHA is a valid 40-character string of zeros.
-
-    This constant is used to detect when GitHub sends a null SHA as the "before"
-    commit when a tag is created (since there is no previous commit).
-    """
-    assert isinstance(NULL_SHA, str)
-    assert len(NULL_SHA) == 40
-    assert NULL_SHA == "0" * 40
-    # Verify it's truthy (important for the fix: we can't just check `if not sha`).
-    assert bool(NULL_SHA) is True
 
 
 def test_is_bot_false_by_default(monkeypatch):

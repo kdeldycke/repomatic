@@ -22,7 +22,7 @@ When the harness leaves these `!` lines unexpanded, as pi does, run them first.
 
 !`[ -f repomatic/__init__.py ] && echo "CANONICAL_REPO" || echo "DOWNSTREAM"`
 
-!`grep -rhoE 'kdeldycke/repomatic/[^@ ]+@[0-9a-f]{40} # v[0-9.]+' .github/workflows 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' | sort -u | sed 's/^/WORKFLOW_PIN=/'`
+!`grep -rhoE 'kdeldycke/repomatic/[^@ ]+@([0-9a-f]{40}|[0-9a-f]{64}) # v[0-9.]+' .github/workflows 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+$' | sort -u | sed 's/^/WORKFLOW_PIN=/'`
 
 ## Instructions
 

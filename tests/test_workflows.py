@@ -37,6 +37,7 @@ from repomatic.components import (
 )
 from repomatic.config import SITE_DEPLOY_TARGETS
 from repomatic.deps.pins import find_workflow_literals
+from repomatic.git_ops import FULL_SHA_PATTERN
 from repomatic.github.workflow_files import workflow_triggers
 from repomatic.github.workflow_sync import COOLDOWN_DOCS_URL, cooldown_env_block
 from repomatic.matrix.axes import (
@@ -1369,9 +1370,11 @@ def iter_all_actions():
 
 # Regex to match action references with pinned versions.
 # Accepts: vX.Y.Z, vX.Y, X.Y.Z (some actions don't use v prefix),
-# or a full 40-character SHA (commit hash pinning).
+# or a full commit SHA of either object format (commit hash pinning).
 # Rejects: vX (major-only).
-ACTION_VERSION_PATTERN = re.compile(r"^[^/]+/[^@]+@(v?\d+\.\d+(\.\d+)?|[0-9a-f]{40})$")
+ACTION_VERSION_PATTERN = re.compile(
+    rf"^[^/]+/[^@]+@(v?\d+\.\d+(\.\d+)?|{FULL_SHA_PATTERN})$"
+)
 
 
 @pytest.mark.parametrize(
@@ -2481,7 +2484,7 @@ def test_cooldown_override_is_declared(workflow: str) -> None:
 # Pinned uv toolchain
 # ---------------------------------------------------------------------------
 
-SETUP_UV_STEP_RE = re.compile(r"uses:[^\S\n]*astral-sh/setup-uv@[0-9a-f]{40}")
+SETUP_UV_STEP_RE = re.compile(rf"uses:[^\S\n]*astral-sh/setup-uv@{FULL_SHA_PATTERN}")
 
 UV_PINNED_FILES = sorted([
     *WORKFLOWS_DIR.glob("*.yaml"),

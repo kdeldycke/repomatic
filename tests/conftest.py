@@ -352,31 +352,92 @@ def seed_commit(workdir, filename: str, content: str, message: str) -> None:
     )
 
 
+GIT_OBJECT_FORMATS = ("sha1", "sha256")
+"""The object formats of a git repository, the current default first.
+
+A SHA-256 repository names each commit, tree and blob with 64 hex characters
+instead of 40. Git 3.0 will make it the default for a new repository.
+"""
+
+
+@pytest.fixture(params=GIT_OBJECT_FORMATS)
+def git_object_format(request: pytest.FixtureRequest) -> str:
+    """Each object format of {data}`GIT_OBJECT_FORMATS`, one test run per format."""
+    return str(request.param)
+
+
+@pytest.fixture
+def git_repository(git_object_format: str, tmp_path: Path) -> Path:
+    """An empty git repository in the object format of {func}`git_object_format`.
+
+    A test that requests it runs once per format, so the code under test meets
+    SHAs of both lengths. The repository sets a commit author and turns off
+    commit and tag signing, so a commit works whatever the user's git
+    configuration holds. A git release that cannot create the format skips
+    the test.
+
+    The developer's own git configuration still applies to `git init`. A test
+    that must not see it requests {func}`hermetic_git` before this fixture.
+
+    ```{todo}
+    Delete this fixture, {func}`git_object_format` and
+    {data}`GIT_OBJECT_FORMATS` once a click-extra release ships them in
+    `click_extra.pytest`, which
+    [kdeldycke/click-extra@62828ce](https://github.com/kdeldycke/click-extra/commit/62828ce75b6102c34385083cbd66a2bc95f54e48)
+    adds with the same contract.
+    ```
+    """
+    path = tmp_path / "repository"
+    result = run(
+        [
+            "git",
+            "init",
+            "--quiet",
+            "--initial-branch=main",
+            f"--object-format={git_object_format}",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="UTF-8",
+        check=False,
+    )
+    if result.returncode:
+        pytest.skip(
+            f"git cannot create a {git_object_format} repository:"
+            f" {result.stderr.strip()}"
+        )
+    for key, value in (
+        ("user.name", "Orchard Keeper"),
+        ("user.email", "orchard@example.com"),
+        ("commit.gpgsign", "false"),
+        ("tag.gpgsign", "false"),
+    ):
+        run_git("config", key, value, cwd=path)
+    return path
+
+
 SHALLOW_HISTORY = ("apple", "banana", "cherry", "date", "elderberry")
-"""Content of the successive commits {func}`make_shallow_clone` pushes."""
+"""Content of the successive commits {func}`make_shallow_clone` makes."""
 
 
-def make_shallow_clone(tmp_path: Path) -> tuple[Path, list[str]]:
-    """Clone a remote holding one commit per {data}`SHALLOW_HISTORY` entry.
+def make_shallow_clone(origin: Path) -> tuple[Path, list[str]]:
+    """Commit each {data}`SHALLOW_HISTORY` entry to *origin*, then clone it.
 
-    The clone is one commit deep. The remote serves any commit it can reach by
+    The clone is one commit deep. *origin* serves any commit it can reach by
     SHA, as GitHub does, so a commit outside the clone can be fetched alone.
 
-    :return: The clone, and the SHAs of the remote's commits, oldest first.
+    :param origin: An empty repository, like the one {func}`git_repository`
+        makes. Its object format sets the length of every SHA.
+    :return: The clone, and the SHAs of the commits of *origin*, oldest first.
     """
-    remote = tmp_path / "remote.git"
-    run_git("init", "--bare", "--initial-branch=main", str(remote), cwd=tmp_path)
-    run_git("config", "uploadpack.allowReachableSHA1InWant", "true", cwd=remote)
-    seed = tmp_path / "seed"
-    run_git("clone", str(remote), str(seed), cwd=tmp_path)
-    run_git("checkout", "-B", "main", cwd=seed)
+    run_git("config", "uploadpack.allowReachableSHA1InWant", "true", cwd=origin)
     shas = []
     for fruit in SHALLOW_HISTORY:
-        seed_commit(seed, "fruits.txt", f"{fruit}\n", f"Add {fruit}")
-        shas.append(run_git("rev-parse", "HEAD", cwd=seed).strip())
-    run_git("push", "origin", "main", cwd=seed)
-    clone = tmp_path / "clone"
-    run_git("clone", "--depth=1", remote.as_uri(), str(clone), cwd=tmp_path)
+        seed_commit(origin, "fruits.txt", f"{fruit}\n", f"Add {fruit}")
+        shas.append(run_git("rev-parse", "HEAD", cwd=origin).strip())
+    clone = origin.parent / "clone"
+    run_git("clone", "--depth=1", origin.as_uri(), str(clone), cwd=origin.parent)
     return clone, shas
 
 

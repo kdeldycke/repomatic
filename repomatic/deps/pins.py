@@ -44,6 +44,7 @@ from typing import NamedTuple
 from click_extra import parse_friendly_duration
 from packaging.specifiers import InvalidSpecifier, SpecifierSet
 
+from ..git_ops import FULL_SHA_PATTERN
 from ..github.gh import api_headers
 from ..github.releases import (
     GitHubReleasesUnavailable,
@@ -90,13 +91,16 @@ The GitHub/PyPI/npm counterpart to
 ACTION_PIN_RE = re.compile(
     r"(?P<prefix>uses:\s*)"
     r"(?P<slug>[\w.-]+/[\w.-]+)"
-    r"@(?P<sha>[0-9a-f]{40})"
+    rf"@(?P<sha>{FULL_SHA_PATTERN})"
     r"(?P<gap>\s*#\s*)"
     r"(?P<ref>v?\d[\w.-]*)"
 )
 """Match a SHA-pinned GitHub Action `uses:` reference with its version comment.
 
-The `slug/slug@<40-hex>` shape only matches `owner/repo` actions, so local
+The SHA is a full one of either {class}`~repomatic.git_ops.ObjectFormat`: an
+action repository whose format is `sha256` gives a 64-character pin.
+
+The `slug/slug@<sha>` shape only matches `owner/repo` actions, so local
 `./…` refs and reusable-workflow refs carrying a subpath
 (`owner/repo/.github/workflows/x.yaml@…`) are skipped automatically.
 """
@@ -201,7 +205,7 @@ character class holds no dot, which is what stops it eating into the version.
 
 # The uv build `astral-sh/setup-uv` installs, as a `version:` input on the step.
 _SETUP_UV_VERSION_RE = re.compile(
-    r"uses:[^\S\n]*astral-sh/setup-uv@[0-9a-f]{40}[^\n]*\n"
+    rf"uses:[^\S\n]*astral-sh/setup-uv@{FULL_SHA_PATTERN}[^\n]*\n"
     # Intervening `with:` line, sibling inputs and their comments. Lazy, so the
     # match stops at this step's own `version:` rather than a later step's.
     r"(?:[^\S\n]+(?:with:|#[^\n]*|[a-z][a-z0-9-]*:[^\n]*)\n)*?"
@@ -292,7 +296,7 @@ class ActionPin(NamedTuple):
     """The `owner/repo` action slug."""
 
     sha: str
-    """The currently pinned 40-character commit SHA."""
+    """The currently pinned full commit SHA."""
 
     ref: str
     """The version in the trailing `# vX.Y.Z` comment."""
@@ -311,7 +315,7 @@ class UpstreamRefPin(NamedTuple):
     """The bare version in the trailing `# vX.Y.Z` comment, or in the tag ref."""
 
     sha: str | None
-    """The pinned 40-character commit SHA, or `None` for a bare tag pin."""
+    """The pinned full commit SHA, or `None` for a bare tag pin."""
 
 
 class Ecosystem(StrEnum):

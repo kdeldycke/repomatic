@@ -31,10 +31,10 @@ from pathlib import Path
 import tomlrt
 
 from ..git_ops import (
-    NULL_SHA,
     SHORT_SHA_LENGTH,
     Commit,
     GitError,
+    ObjectFormat,
     deepen_until_related,
     diff_names,
     fetch_commit,
@@ -204,14 +204,14 @@ class GitMetadata:
         needs that commit's tree, not the history in between.
 
         Returns `None` when the range is unknown: outside CI, on a push that
-        creates a branch or a tag (its start is
-        {data}`~repomatic.git_ops.NULL_SHA`), or when git cannot produce an
-        end of the range.
+        creates a branch or a tag (its start is a null SHA, see
+        {meth}`~repomatic.git_ops.ObjectFormat.is_null`), or when git cannot
+        produce an end of the range.
         """
         if not self.commit_range:
             return None
         start, end = self.commit_range
-        if not start or not end or start == NULL_SHA:
+        if not start or not end or ObjectFormat.is_null(start):
             return None
         try:
             if not (fetch_commit(start) and fetch_commit(end)):
@@ -457,11 +457,11 @@ class GitMetadata:
             return None
         start, end = self.commit_range
 
-        # Treat the null SHA as no start commit. GitHub sends this value when a
-        # branch or a tag is created, since there is no previous commit.
-        if start == NULL_SHA:
+        # Treat a null SHA as no start commit. GitHub sends one when a branch or
+        # a tag is created, since there is no previous commit.
+        if start and ObjectFormat.is_null(start):
             logging.info(
-                f"Start commit is null SHA ({NULL_SHA}), treating as no start commit."
+                f"Start commit is null SHA ({start}), treating as no start commit."
             )
             start = None
 

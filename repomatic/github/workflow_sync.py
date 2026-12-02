@@ -196,8 +196,7 @@ def _pin_ref(version: str, commit_sha: str | None) -> str:
     lanes) so the pin format lives in one place.
 
     :param version: Version reference (e.g., `v5.11.0` or `main`).
-    :param commit_sha: Full 40-character commit SHA, or `None` for an unpinned
-        ref.
+    :param commit_sha: Full commit SHA, or `None` for an unpinned ref.
     :return: The ref suffix to place after `@`.
     """
     return f"{commit_sha} # {version}" if commit_sha else version
@@ -726,7 +725,7 @@ def generate_thin_caller(
     :param filename: Canonical workflow filename (e.g., `release.yaml`).
     :param repo: Upstream repository (default: `kdeldycke/repomatic`).
     :param version: Version reference (default: `main`).
-    :param commit_sha: Full 40-character commit SHA for the version tag.
+    :param commit_sha: Full commit SHA for the version tag.
         When provided, produces `@sha # version`. When `None`, produces
         `@version`.
     :param paths_spec: Full paths-adaptation spec; defaults to no adaptation.
@@ -889,7 +888,7 @@ def render_thin_caller_for_target(
     :param target: Destination path, read when it already exists.
     :param repo: Upstream repository for the `uses:` refs.
     :param version: Version reference for the `uses:` refs.
-    :param commit_sha: Full 40-character commit SHA for SHA-pinned refs.
+    :param commit_sha: Full commit SHA for SHA-pinned refs.
     :param paths_spec: Full paths-adaptation spec; defaults to no adaptation.
     :param config: The target repository's configuration, see
         {func}`generate_thin_caller`.
@@ -1039,7 +1038,7 @@ def _render_publish_pypi_job(
 
     :param repo: Upstream repository owning the composite action.
     :param version: Version reference for the action ref.
-    :param commit_sha: Optional 40-character SHA for pin-style refs (renders
+    :param commit_sha: Optional full commit SHA for pin-style refs (renders
         as `@sha # version`).
     :return: YAML lines (without trailing blank).
     :raises RuntimeError: If the canonical `release.yaml` no longer exposes a
@@ -1273,8 +1272,8 @@ def _generate_release_caller(
 
     :param repo: Upstream repository owning the reusable workflows and action.
     :param version: Version reference for the pinned refs.
-    :param commit_sha: Optional 40-character SHA for pin-style refs (renders as
-        `@sha # version`).
+    :param commit_sha: Optional full commit SHA for pin-style refs (renders
+        as `@sha # version`).
     :param existing: The parsed downstream `release.yaml`, read before
         generating so its extra `needs:` edges survive; `None` when creating it.
     :param config: The downstream repository's configuration, whose

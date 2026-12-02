@@ -8,6 +8,7 @@
 - **Breaking:** Replace mypy with ty `1.0.0` in the `lint-types` job, `repomatic run` and `repomatic init`, which drops `run mypy`, `init mypy` and the `mypy_params` metadata key. Rewrite each `# type: ignore[code]` as `# ty: ignore[rule]`: ty skips mypy codes.
 - The `lint-types` job now turns each type error into an annotation on the line it names.
 - Add `workflow.extend-paths`, which appends entries to the `paths:` filter of one workflow and, unlike a `workflow.paths` override, keeps its canonical list.
+- Support SHA-256 Git repositories: `show-metadata` takes 64 zeros as no start commit, and `sync-action-pins` and the bundled skills read 64-character pins.
 - `lint-repo` and `setup-guide` now ask a public repository to turn on Secret Protection and push protection.
 - `lint-repo` now flags a job that calls a reusable workflow without its own `permissions:` block, not only under a top-level `permissions: {}`.
 - `lint-repo` and `setup-guide` now recommend that a public awesome list restrict pull requests to collaborators, so outsiders suggest links through its `new-link` issue form.
