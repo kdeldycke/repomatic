@@ -27,6 +27,7 @@
 - Fix thin callers aborting at startup on a new repository, whose default token is read-only: each caller job now grants its reusable workflow's scopes.
 - Fix the setup guide and the other issues CI opens failing on a new repository, whose labels do not exist yet: labels and assignees are now added after creation.
 - Fix `repomatic init` wrapping its first-push next step over two lines: it now prints on one line, like the other steps.
+- Fix `repomatic init` crashing on a local comment with a `tomlrt` older than `2.2.10`, which is now the floor.
 - Keep `run` downloading the tool binaries of the machine under `extra-platforms` `15.0.0`, not of an emulated Python.
 
 ## [`8.5.0` (2026-11-27)](https://github.com/kdeldycke/repomatic/compare/v8.4.0...v8.5.0)

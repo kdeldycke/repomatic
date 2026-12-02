@@ -104,10 +104,10 @@ dependencies = [
   # Python 3.12 and later, and its build fails there on a missing cython_sources
   # attribute.
   "pyyaml>=6.0.1",
-  # tomlrt 2.2.4 made Document(table) keep a section's comments and spacing,
-  # which NativeFormat.serialize (tooling/registry.py) relies on to turn a
-  # [tool.X] section into a native config file.
-  "tomlrt>=2.2.4",
+  # tomlrt 2.2.10 opened the comments view of a detached table, which
+  # _carry_comments (init/tool_config.py) writes while it grafts a section
+  # before attaching it. Below that, repomatic init crashes on a local comment.
+  "tomlrt>=2.2.10",
   # wcmatch 10.0 fixed globbing inconsistencies with symlinks; our metadata
   # globbing uses iglob() with FOLLOW for symlink-aware file discovery.
   "wcmatch>=10",
