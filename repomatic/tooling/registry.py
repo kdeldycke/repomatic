@@ -1343,27 +1343,27 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "3e5b3bf3ff21c4beecfef424fd429d6937c5e04fe5d332ad69d45806349ce20c",
+        ): "df2dc6a7c8c0d094512e96e03318154d7412d7b405bc34dcf09a4508357cfdee",
         (
             LINUX,
             X86_64,
-        ): "fc1cb7c6664d6fa315144f58bd03096ee5d035e641538840a80262d59203d5dd",
+        ): "5409e32eb17b47e0d1d9bbf213b749eba1f9c35d8b18fbd2ee55971157918a57",
         (
             MACOS,
             AARCH64,
-        ): "16c2a522889a679768bafe463523aded030c51f17004cf5c579750422443fcc4",
+        ): "7c046458c6505ebb043f2e3402f17fbe185bf311e288ed51ed80cc38b102c6f5",
         (
             MACOS,
             X86_64,
-        ): "81fe7e521e010117fe6ef85f96ec4609e316059e630850084ac49a2e5a7b665a",
+        ): "3613b6c703fdbbdb6353a350f245de8910dd81cf5af292b7df39054ea003a739",
         (
             WINDOWS,
             AARCH64,
-        ): "361f0cd899096988c9da346d8cd16947ef8d7f75b324cd0e1c0ac8554bab4764",
+        ): "eb4dd23f78c449218ba0d014ec0220c2abb7992b40ef112306785c806a1c537e",
         (
             WINDOWS,
             X86_64,
-        ): "4328e7468693a259474b8d6810899fafa4af3ef7ceec446d1b98553c8f7b3ace",
+        ): "12ecf4622bd324046a4e2f0f469fb7c79254d77280277082a187183fa591b48a",
     },
     "gh": {
         (
@@ -1564,7 +1564,7 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 
 VERSIONS: dict[str, str] = {
     "actionlint": "1.7.12",
-    "biome": "2.6.8",
+    "biome": "2.6.9",
     "gh": "2.105.0",
     "gitleaks": "8.30.1",
     "labelmaker": "0.6.5",
@@ -1711,7 +1711,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         ),
         default_paths="json_files",
         display_name="Biome",
-        version="2.6.8",
+        version="2.6.9",
         source_url="https://github.com/biomejs/biome",
         tag_pattern=r"^@biomejs/biome@(?P<version>.+)$",
         config_docs_url="https://biomejs.dev/reference/configuration/",
@@ -2311,7 +2311,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "pyproject-fmt": ToolSpec(
         name="pyproject-fmt",
         default_paths="pyproject_files",
-        version="2.31.1",
+        version="2.31.2",
         source_url="https://github.com/tox-dev/pyproject-fmt",
         config_docs_url="https://pyproject-fmt.readthedocs.io/en/latest/",
         cli_docs_url="https://pyproject-fmt.readthedocs.io/en/latest/",
@@ -2341,7 +2341,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "ruff": ToolSpec(
         name="ruff",
         display_name="Ruff",
-        version="0.17.5",
+        version="0.17.6",
         source_url="https://github.com/astral-sh/ruff",
         config_docs_url="https://docs.astral.sh/ruff/configuration/",
         cli_docs_url="https://docs.astral.sh/ruff/configuration/#command-line-interface",
@@ -2588,7 +2588,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "wrangler": ToolSpec(
         name="wrangler",
         display_name="Wrangler",
-        version="4.165.0",
+        version="4.168.0",
         npm=NpmSpec(),
         source_url="https://github.com/cloudflare/workers-sdk",
         # The monorepo tags each package of it, like `wrangler@4.150.0`: the
@@ -2648,7 +2648,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "zizmor": ToolSpec(
         name="zizmor",
         default_args=(".",),
-        version="1.32.0",
+        version="1.33.1",
         source_url="https://github.com/zizmorcore/zizmor",
         config_docs_url="https://docs.zizmor.sh/configuration/",
         cli_docs_url="https://docs.zizmor.sh/usage/",
