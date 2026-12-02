@@ -1616,6 +1616,37 @@ def ruff_params(metadata: Metadata) -> list[str]:
     return ["--config", f"target-version = 'py{major}{minor}'"]
 
 
+def typos_params(metadata: Metadata) -> list[str]:
+    """Exclude from typos the dependency graph that `update-dep-graph` writes.
+
+    The graph lists package names, which are not words. typos reads `certifi`
+    as a misspelling of `certify` and fails the `fix-typos` job, and
+    `--write-changes` renames a package that has a single suggestion. typos adds
+    an `--exclude` glob to the `files.extend-exclude` list of the repository's
+    own config, so the graph stays out with or without such a config.
+
+    typos matches the glob like a `.gitignore` line, against each path as it
+    walks it from the working directory. A `./` prefix, as in the default
+    `dependency-graph.output`, matches no such path, so the glob takes the path
+    relative to the working directory. Its `**/` prefix lets the glob match any
+    path that ends with that one, like the absolute path of the copy that
+    `repomatic run --verify` checks below a scratch directory.
+
+    :return: An `--exclude` glob, or nothing when the graph goes to standard
+        output or lies outside the working directory.
+    """
+    output = metadata.config.dependency_graph.output
+    # An empty path sends the graph to standard output: no file to leave out.
+    if not output:
+        return []
+    try:
+        graph = Path(output).resolve().relative_to(Path.cwd().resolve())
+    except ValueError:
+        # The graph lies outside the tree that typos walks.
+        return []
+    return [f"--exclude=**/{graph.as_posix()}"]
+
+
 # ---------------------------------------------------------------------------
 # Tool registry
 # ---------------------------------------------------------------------------
@@ -2511,6 +2542,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         # then rewrites a file the repository excluded. `--force-exclude` holds
         # the list for those paths too.
         default_flags=("--force-exclude", "--write-changes"),
+        computed_params=typos_params,
         binary=BinarySpec(
             urls={
                 (
@@ -2568,6 +2600,14 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             the command line too, as in `repomatic run typos -- {path}`. typos alone
             honours that list only while it walks a directory, and rewrites an excluded
             file handed to it by name.
+
+            repomatic also passes an `--exclude` glob for the dependency graph that
+            `update-dep-graph` writes to
+            [`dependency-graph.output`](configuration.md#dependency-graph-output). The
+            graph lists package names, which are not words: typos fails on `certifi`,
+            and rewrites a name that has a single suggestion. The glob adds to
+            `extend-exclude`, so it applies whether or not the repository configures
+            typos.
 
             Because the `fix-typos` workflow job ships whatever typos rewrites as an
             unattended pull request, guard content where a "correction" is a corruption

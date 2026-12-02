@@ -168,6 +168,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 
 - Automatically fixes typos in the codebase using [`typos`](https://github.com/crate-ci/typos)
 - Checks hidden files and directories too (`.github/`, `.claude/`) in a repository that [adopted](configuration.md#adopting-a-tool-config) the bundled `[tool.typos]` config. It skips `.git`, and the `.gitignore` and `.mailmap` files that sync jobs maintain.
+- Skips the dependency graph that [`update-dep-graph`](#update-dependency-graph-update-dep-graph) writes to [`dependency-graph.output`](configuration.md#dependency-graph-output), with or without a typos config in the repository: package names like `certifi` are not words.
 
 ### 🛡️ Fix vulnerable dependencies (`fix-vulnerable-deps`)
 

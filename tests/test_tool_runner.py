@@ -104,6 +104,7 @@ from repomatic.tooling.runner import (
     run_tool,
     verify_via_write_path,
 )
+from tests.conftest import skip_unless_tool_runs
 
 # ---------------------------------------------------------------------------
 # ToolSpec and registry validation
@@ -1360,6 +1361,138 @@ def test_run_tool_ruff_target_version(
         # The override is a global option: it must precede the subcommand.
         assert cmd.index(overrides[0]) < cmd.index("check")
         assert cmd[cmd.index(overrides[0]) - 1] == "--config"
+
+
+_DEFAULT_GRAPH_EXCLUSION = "--exclude=**/docs/assets/dependencies.mmd"
+"""The typos glob for the default `dependency-graph.output`."""
+
+
+@pytest.mark.parametrize(
+    ("pyproject", "expected"),
+    [
+        pytest.param(_ORCHARD, [_DEFAULT_GRAPH_EXCLUSION], id="default-path"),
+        # typos adds the glob to the `extend-exclude` list of its own config.
+        pytest.param(
+            f"{_ORCHARD}\n[tool.typos]\nfiles.extend-exclude = ['*.lock']\n",
+            [_DEFAULT_GRAPH_EXCLUSION],
+            id="own-typos-config",
+        ),
+        pytest.param(
+            f"{_ORCHARD}\n[tool.repomatic]\n"
+            "dependency-graph.output = './graphs/fruits.mmd'\n",
+            ["--exclude=**/graphs/fruits.mmd"],
+            id="configured-path",
+        ),
+        # An empty path sends the graph to standard output.
+        pytest.param(
+            f"{_ORCHARD}\n[tool.repomatic]\ndependency-graph.output = ''\n",
+            [],
+            id="standard-output",
+        ),
+        # typos walks the working directory, which does not hold this path.
+        pytest.param(
+            f"{_ORCHARD}\n[tool.repomatic]\n"
+            "dependency-graph.output = '../fruits.mmd'\n",
+            [],
+            id="outside-working-directory",
+        ),
+    ],
+)
+@patch("repomatic.tooling.runner.subprocess.run")
+@patch("repomatic.tooling.binaries.install_binary")
+@patch("repomatic.tooling.runner.is_github_ci", return_value=False)
+def test_run_tool_typos_excludes_the_dependency_graph(
+    mock_ci, mock_install_binary, mock_run, tmp_path, monkeypatch, pyproject, expected
+):
+    """typos leaves out the dependency graph, at the path `[tool.repomatic]` sets.
+
+    The graph lists package names, which typos reads as misspellings. The glob
+    drops the `./` prefix of the configured path, which would match no path that
+    typos walks.
+    """
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "pyproject.toml").write_text(pyproject, encoding="UTF-8")
+    bin_path = tmp_path / "typos"
+    bin_path.touch()
+    mock_install_binary.return_value = bin_path
+    mock_run.return_value = MagicMock(returncode=0)
+
+    run_tool("typos")
+
+    cmd = mock_run.call_args[0][0]
+    assert [arg for arg in cmd if arg.startswith("--exclude")] == expected
+
+
+@pytest.mark.real_http
+@pytest.mark.parametrize(
+    ("pyproject", "graph", "kept"),
+    [
+        pytest.param("", "docs/assets/dependencies.mmd", (), id="no-typos-config"),
+        pytest.param(
+            "[tool.typos]\nfiles.extend-exclude = ['pantry.md']\n",
+            "docs/assets/dependencies.mmd",
+            ("pantry.md",),
+            id="own-typos-config",
+        ),
+        pytest.param(
+            "[tool.repomatic]\ndependency-graph.output = './graphs/fruits.mmd'\n",
+            "graphs/fruits.mmd",
+            (),
+            id="configured-path",
+        ),
+    ],
+)
+def test_typos_leaves_the_dependency_graph_alone(
+    tmp_path, monkeypatch, pyproject, graph, kept
+):
+    """A real `fix-typos` pass neither fails on the dependency graph nor rewrites it.
+
+    The graph holds `certifi`, which typos cannot fix and fails on, and a word
+    with a single suggestion, which `--write-changes` rewrites. The control file
+    proves that the pass fixes that word everywhere else. A file that the
+    repository's own `extend-exclude` lists stays as it is too: the glob adds to
+    that list, and does not replace it.
+    """
+    monkeypatch.chdir(tmp_path)
+    if pyproject:
+        Path("pyproject.toml").write_text(pyproject, encoding="UTF-8")
+    # The probe runs typos too. The `[tool.repomatic]` config it reads stays
+    # cached for the rest of the test, so the probe runs from this project.
+    skip_unless_tool_runs("typos")
+    # Misspelled at runtime, so the word never appears as a literal here, where
+    # `fix-typos` would "correct" it.
+    word = "across"
+    misspelling = word.replace("c", "cc", 1)
+    content = f"flowchart LR\n    certifi --> {misspelling}\n"
+    untouched = [Path(graph), *map(Path, kept)]
+    for path in untouched:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="UTF-8")
+    control = Path("notes.md")
+    control.write_text(f"{misspelling}\n", encoding="UTF-8")
+
+    exit_code = run_tool("typos")
+
+    for path in untouched:
+        assert path.read_text(encoding="UTF-8") == content, path
+    assert control.read_text(encoding="UTF-8") == f"{word}\n"
+    assert exit_code == 0
+
+
+@pytest.mark.real_http
+def test_typos_verify_leaves_the_dependency_graph_alone(tmp_path, monkeypatch):
+    """`repomatic run typos --verify` skips the dependency graph, like the write path.
+
+    The check runs typos on a copy below a scratch directory, which the `**/`
+    prefix of the glob also matches.
+    """
+    monkeypatch.chdir(tmp_path)
+    skip_unless_tool_runs("typos")
+    graph = Path("docs/assets/dependencies.mmd")
+    graph.parent.mkdir(parents=True)
+    graph.write_text("flowchart LR\n    papaya --> certifi\n", encoding="UTF-8")
+
+    assert verify_via_write_path("typos", extra_args=(str(graph),)) == (0, {})
 
 
 @patch("repomatic.tooling.runner.subprocess.run")
