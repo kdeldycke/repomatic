@@ -489,7 +489,8 @@ def test_setup_guide_leaves_out_what_a_private_repository_cannot_do(
     assert ("Protect the main branch" in body) is has_issues
     assert ("Require approval for fork PR workflows" in body) is not private
     assert ("Enable Secret Protection and push protection" in body) is not private
-    assert ("Restrict pull requests to collaborators" in body) is not private
+    # A code project wants outside pull requests, public or private.
+    assert "Restrict pull requests to collaborators" not in body
 
 
 @pytest.mark.parametrize(
@@ -541,12 +542,21 @@ GATE_EXEMPT_STEPS = {
 
 
 def test_setup_guide_pull_request_policy_never_holds_the_issue_open():
-    """A policy open to anyone renders the step, and the issue still closes."""
+    """On an awesome list, a policy open to anyone renders the step.
+
+    The issue still closes: the step is a recommendation.
+    """
     with _offline_setup_guide(
         pr_policy_ok=CheckResult(False, "Anyone can open a pull request.")
     ) as (lifecycle, bodies):
         _invoke(
-            ["setup-guide", "--has-pat", "--repo", REPO_SLUG, "--has-virustotal-key"],
+            [
+                "setup-guide",
+                "--has-pat",
+                "--repo",
+                "orchard/awesome-papaya",
+                "--has-virustotal-key",
+            ],
             env=FULLY_CONFIGURED,
         )
     assert lifecycle.call_args_list[0][1]["has_issues"] is False

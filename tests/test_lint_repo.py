@@ -307,10 +307,7 @@ def test_is_private(repo_object, is_private):
     assert _offline(repo="owner/repo", repo_object=repo_object).is_private is is_private
 
 
-@pytest.mark.parametrize(
-    "name",
-    ("fork-pr-approval-policy", "pull-request-creation-policy", "secret-scanning"),
-)
+@pytest.mark.parametrize("name", ("fork-pr-approval-policy", "secret-scanning"))
 @pytest.mark.parametrize(
     ("repo_object", "applies"),
     (
@@ -4459,14 +4456,28 @@ def test_check_pull_request_creation_policy(repo_object, passed, fragment):
     assert fragment in result.message
 
 
-def test_pull_request_creation_policy_leaves_an_awesome_list_out():
-    """An awesome list takes its link submissions as pull requests."""
+@pytest.mark.parametrize(
+    ("repo_name", "private", "applies"),
+    (
+        pytest.param("awesome-fruits", False, True, id="public-awesome-list"),
+        pytest.param("awesome-fruits", True, False, id="private-awesome-list"),
+        pytest.param("orchard", False, False, id="public-code-project"),
+    ),
+)
+def test_pull_request_creation_policy_applies_to_a_public_awesome_list_only(
+    repo_name, private, applies
+):
+    """An awesome list takes outside link suggestions through an issue form.
+
+    A code project wants outside pull requests, and a private repository takes
+    none.
+    """
     ctx = _offline(
-        repo="owner/awesome-fruits",
-        repo_name="awesome-fruits",
-        repo_object={"private": False},
+        repo=f"owner/{repo_name}",
+        repo_name=repo_name,
+        repo_object={"private": private},
     )
-    assert _roster_check("pull-request-creation-policy").applies(ctx) is False
+    assert _roster_check("pull-request-creation-policy").applies(ctx) is applies
 
 
 # ---------------------------------------------------------------------------

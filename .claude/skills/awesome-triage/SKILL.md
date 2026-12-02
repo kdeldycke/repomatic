@@ -37,9 +37,9 @@ Evaluate the submission against each criterion below. For each, state PASS, FAIL
 
 #### 1. Template compliance
 
-- **Issues**: Must use the new-link issue template (URL field filled, motivation provided, affiliation disclosed, self-checks completed).
-- **PRs**: Must fill the PR template (motivation section explaining what the link adds, affiliation checkboxes, self-checks completed).
-- PRs that skip the template entirely or leave placeholder text ("This new link is special because...") fail this check.
+- **Issues**: Must use the new-link issue form (URL field filled, motivation provided, affiliation disclosed, self-checks completed).
+- A link suggested in a blank issue fails this check. Skipping the form marks a low-effort report, often from an automated agent that never read the project.
+- **PRs**: Only collaborators can open one. An open outside PR predates that restriction: ask the repository maintainer to clear the queue of open, unprocessed pull requests.
 
 #### 2. Duplicate detection
 
@@ -187,4 +187,4 @@ Suggest the user:
 
 - Apply the recommended labels.
 - Post the drafted comment if rejecting or requesting changes.
-- For accepted PRs, check that translations in `readme.*.md` are updated before merging.
+- For an accepted link, add it to every `readme.*.md` translation in the same commit.

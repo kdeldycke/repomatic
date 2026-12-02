@@ -51,7 +51,7 @@ class OrphanVerdict(Enum):
 
 
 def detect_removed_assets(
-    output_dir: Path, config: Config | None
+    output_dir: Path, config: Config | None, repo_slug: str | None = None
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """Find on-disk orphans of assets repomatic has dropped.
 
@@ -76,6 +76,8 @@ def detect_removed_assets(
     :param output_dir: Root directory of the target repository.
     :param config: Repomatic config for `skills.location` / `subagents.location`
         path overrides.
+    :param repo_slug: The `owner/name` of the target repository, which the URLs
+        of its awesome-template files name instead of the template.
     :return: `(prunable, review)`, each a list of `(relative_path,
         successor)` tuples sorted by path.
     """
@@ -89,7 +91,7 @@ def detect_removed_assets(
             if orphan_dir:
                 prunable.append((orphan_dir, asset.successor))
             continue
-        verdict = _classify(asset, path)
+        verdict = _classify(asset, path, repo_slug)
         if verdict is OrphanVerdict.PRUNE:
             prunable.append((rel, asset.successor))
         elif verdict is OrphanVerdict.REVIEW:
@@ -99,7 +101,9 @@ def detect_removed_assets(
     return prunable, review
 
 
-def _classify(asset: RemovedAsset, path: Path) -> OrphanVerdict:
+def _classify(
+    asset: RemovedAsset, path: Path, repo_slug: str | None = None
+) -> OrphanVerdict:
     """Judge the file at a tombstoned *path* through the gate of *asset*.
 
     A content-gated asset is matched against the digests of what repomatic
@@ -108,7 +112,7 @@ def _classify(asset: RemovedAsset, path: Path) -> OrphanVerdict:
     """
     if not asset.content_gated:
         return _classify_removed_workflow(path)
-    if asset.is_untouched(path.read_text(encoding="UTF-8")):
+    if asset.is_untouched(path.read_text(encoding="UTF-8"), repo_slug):
         return OrphanVerdict.PRUNE
     return OrphanVerdict.REVIEW
 

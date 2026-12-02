@@ -84,7 +84,12 @@ from ..release.self_pin import add_cooldown_exemption, align_inline_pins
 from ..skills import UPGRADE_SKILL, skill_launcher
 from ..templating import render_template
 from ..tooling.runner import find_unmodified_configs
-from ..upstream import DEFAULT_REPO, is_awesome_repo, is_source_repo
+from ..upstream import (
+    AWESOME_TEMPLATE_URL_RE,
+    DEFAULT_REPO,
+    is_awesome_repo,
+    is_source_repo,
+)
 from ..versions import is_newer
 from .local_edits import CHECKED_COMPONENTS, LocalEditGuard
 from .removed_assets import detect_removed_assets
@@ -112,17 +117,6 @@ if TYPE_CHECKING:
 
 AWESOME_TEMPLATE_REWRITTEN_SUFFIXES = frozenset((".md", ".yaml", ".yml"))
 """Extensions of the awesome-template files whose URLs name the repository."""
-
-AWESOME_TEMPLATE_SLUG = "kdeldycke/awesome-template"
-"""Source slug embedded in bundled awesome-template files, rewritten at sync time."""
-
-AWESOME_TEMPLATE_URL_RE = re.compile(rf"/{re.escape(AWESOME_TEMPLATE_SLUG)}(?![\w.-])")
-"""A URL path naming the template repository itself.
-
-The lookahead stops a longer repository name, like `awesome-template-v2`, from
-matching. Whatever else follows the slug matches: a `/blob/` path, a `#readme`
-fragment, or the end of the link.
-"""
 
 TEMPLATE_TREE_SKIPPED = frozenset(("__init__.py", "__pycache__"))
 """Entries of a bundled tree that make it a package, not part of the template."""
@@ -897,7 +891,7 @@ def run_init(
     # repo, where the data files for these tombstones no longer exist anyway.
     if not traits.is_source:
         result.removed_prunable, result.removed_review = detect_removed_assets(
-            output_dir, config
+            output_dir, config, run.repo_slug
         )
 
     logging.debug(f"Selected components: {', '.join(sorted(selection.names))}")

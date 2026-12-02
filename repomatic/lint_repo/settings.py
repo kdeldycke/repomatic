@@ -289,10 +289,11 @@ def check_secret_scanning(ctx: LintContext) -> CheckResult:
 def check_pull_request_creation_policy(ctx: LintContext) -> CheckResult:
     """Check that only collaborators can open a pull request.
 
-    An outside pull request costs the maintainer a review, and AI tools make
-    such pull requests cheap to produce. With `pull_request_creation_policy`
-    at `collaborators_only`, outsiders report in issues instead, and the pull
-    requests already open stay readable.
+    An awesome list takes outside link suggestions through its `new-link` issue
+    form, which asks for what a review needs. An outside pull request skips the
+    form and costs the maintainer a review, and AI tools make such pull
+    requests cheap to produce. With `pull_request_creation_policy` at
+    `collaborators_only`, the pull requests already open stay readable.
 
     :return: A `CheckResult`. `passed` is `None` when the repository object
         carries no policy.

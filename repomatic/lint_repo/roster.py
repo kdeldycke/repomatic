@@ -574,15 +574,14 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
     RepoCheck(
         "pull-request-creation-policy",
         check_pull_request_creation_policy,
-        summary="Pull requests restricted to collaborators, for a public repository",
+        summary="Pull requests restricted to collaborators, for a public awesome list",
         description=(
-            "Warns when anyone can open a pull request on a public repository, so"
-            " outsiders report in issues instead. An awesome list takes its link"
-            " submissions as pull requests, so the check leaves it out"
+            "Warns when anyone can open a pull request on a public awesome list,"
+            " which takes outside link suggestions through its `new-link` issue"
+            " form. A code project wants outside pull requests, so the check"
+            " leaves it out"
         ),
-        applies=lambda ctx: (
-            bool(ctx.repo) and not ctx.is_private and not ctx.is_awesome
-        ),
+        applies=lambda ctx: bool(ctx.repo) and not ctx.is_private and ctx.is_awesome,
     ),
     RepoCheck(
         # Gated on `is_package`, not on `package_name`: a uv virtual project

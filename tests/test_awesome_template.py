@@ -33,7 +33,6 @@ EXPECTED_FILES = {
     ".github/contributing.md",
     ".github/contributing.zh.md",
     ".github/funding.yml",
-    ".github/pull_request_template.md",
     "license",
 }
 
@@ -119,8 +118,8 @@ def test_copy_template_tree_creates_directories(tmp_path):
 def test_copied_files_contain_template_slug(tmp_path):
     """Copied .github/ markdown files contain the template slug for rewriting."""
     _copy_template_tree(TEMPLATE_ROOT, tmp_path)
-    pr_template = tmp_path / ".github" / "pull_request_template.md"
-    content = pr_template.read_text(encoding="UTF-8")
+    link_form = tmp_path / ".github" / "ISSUE_TEMPLATE" / "new-link.yaml"
+    content = link_form.read_text(encoding="UTF-8")
     assert "kdeldycke/awesome-template" in content
 
 

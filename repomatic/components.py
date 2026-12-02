@@ -28,12 +28,14 @@ others) are computed from this single registry at the bottom of this module.
 from __future__ import annotations
 
 import hashlib
+import re
 from dataclasses import dataclass
 from enum import Enum, auto
 
 from .config import Config, location_path
 from .file_ops import normalize_text
 from .github.workflow_files import WORKFLOW_DIR
+from .upstream import AWESOME_TEMPLATE_SLUG
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -611,11 +613,20 @@ class RemovedAsset:
         """
         return hashlib.sha256(normalize_text(text).encode("UTF-8")).hexdigest()
 
-    def is_untouched(self, text: str) -> bool:
+    def is_untouched(self, text: str, repo_slug: str | None = None) -> bool:
         """Whether *text* is the content of a released revision of this asset.
 
+        `init` rewrites the template URLs of an awesome-template file to name
+        the repository it writes to, so the URLs of such an orphan are turned
+        back into the template's before the comparison.
+
         :param text: The content of the orphan found on disk.
+        :param repo_slug: The `owner/name` of the repository holding the orphan.
         """
+        if repo_slug and self.component == "awesome-template":
+            text = re.sub(
+                rf"/{re.escape(repo_slug)}(?![\w.-])", f"/{AWESOME_TEMPLATE_SLUG}", text
+            )
         return self.digest(text) in self.hashes
 
     def locate(self, path: str, config: Config | None) -> str:
@@ -957,6 +968,17 @@ def _removed_workflow(
 
 
 REMOVED_ASSETS: tuple[RemovedAsset, ...] = (
+    RemovedAsset(
+        "awesome-template",
+        ".github/pull_request_template.md",
+        "8.6.0",
+        (
+            "38daedfc5b013301b59a7f5ea8207c145e12d8b6cbb0d28c898352a31fc54dba",
+            "fe62276159cc9e2f21a866c9b996a8f7a2b2d6700d6005db6f98f05e0946f96d",
+            "6983297b54bcd42ed38c4a2a4d007fb92188efb1c9f38e5dae180184dcf39707",
+        ),
+        successor="outside link suggestions now go through the new-link issue form",
+    ),
     RemovedAsset(
         "codecov",
         ".github/codecov.yaml",

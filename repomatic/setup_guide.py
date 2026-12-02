@@ -391,11 +391,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         title="Restrict pull requests to collaborators",
         template="setup-guide-pull-request-policy",
         probe=lambda ctx: _probe_setting(ctx, check_pull_request_creation_policy),
-        # A private repository takes no outside pull request, and an awesome
-        # list takes its link submissions as pull requests.
-        applies=lambda ctx: not ctx.is_private and not ctx.is_awesome,
-        # A recommendation: a project may want outside pull requests, and no
-        # setting records that choice, so the step never holds the issue open.
+        # An awesome list takes outside link suggestions through its `new-link`
+        # issue form, while a code project wants outside pull requests. A
+        # private repository takes no outside pull request.
+        applies=lambda ctx: not ctx.is_private and ctx.is_awesome,
+        # A recommendation: no setting records the choice to keep outside pull
+        # requests, so the step never holds the issue open.
         gates_closure=False,
         tolerates_unknown=True,
     ),

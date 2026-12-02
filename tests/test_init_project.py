@@ -71,7 +71,6 @@ from repomatic.init import run as init_run, tool_config, upgrade as init_upgrade
 from repomatic.init.local_edits import shipped_digests
 from repomatic.init.removed_assets import detect_removed_assets
 from repomatic.init.run import (
-    AWESOME_TEMPLATE_URL_RE,
     UPGRADE_RECORD,
     DeletionPolicy,
     InitResult,
@@ -98,6 +97,7 @@ from repomatic.init.upgrade import (
 from repomatic.skills import SKILL_PHASE_ORDER, SKILL_PHASES, UPGRADE_SKILL
 from repomatic.tooling.registry import TOOL_REGISTRY
 from repomatic.tooling.runner import run_tool
+from repomatic.upstream import AWESOME_TEMPLATE_URL_RE
 from tests.conftest import (
     PROJECT_ROOT,
     assert_shipped_text_reads_true_downstream,
@@ -5016,6 +5016,40 @@ def test_detect_removed_assets_classifies_by_content(
     # Real content change: review, never prunable.
     target.write_text(content + "local edit\n", encoding="UTF-8")
     assert detect_removed_assets(tmp_path, None) == ([], [(rel, "moved on")])
+
+
+def test_detect_removed_assets_reverses_the_awesome_template_url_rewrite(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An awesome-template orphan names its repository, not the template.
+
+    `init` rewrote the template URLs of the file when it wrote it, so its
+    content matches what shipped only once they are turned back.
+    """
+    rel = ".github/pull_request_template.md"
+    shipped = "Search https://github.com/kdeldycke/awesome-template/issues first.\n"
+    asset = RemovedAsset(
+        "awesome-template",
+        rel,
+        "1.0.0",
+        (RemovedAsset.digest(shipped),),
+        successor="moved on",
+    )
+    monkeypatch.setattr("repomatic.init.removed_assets.REMOVED_ASSETS", (asset,))
+    target = tmp_path / rel
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "Search https://github.com/fruit/awesome-papaya/issues first.\n",
+        encoding="UTF-8",
+    )
+
+    # Without the slug of the repository, the copy reads as edited.
+    assert detect_removed_assets(tmp_path, None) == ([], [(rel, "moved on")])
+    # With it, the copy is the shipped one.
+    assert detect_removed_assets(tmp_path, None, "fruit/awesome-papaya") == (
+        [(rel, "moved on")],
+        [],
+    )
 
 
 def test_detect_removed_assets_prunes_an_empty_owned_folder(

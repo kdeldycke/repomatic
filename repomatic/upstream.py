@@ -27,11 +27,24 @@ nothing of the package, so any module can use it without an import cycle.
 
 from __future__ import annotations
 
+import re
+
 from .github.urls import repo_name
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from pathlib import Path
+
+AWESOME_TEMPLATE_SLUG = "kdeldycke/awesome-template"
+"""Source slug embedded in bundled awesome-template files, rewritten at sync time."""
+
+AWESOME_TEMPLATE_URL_RE = re.compile(rf"/{re.escape(AWESOME_TEMPLATE_SLUG)}(?![\w.-])")
+"""A URL path naming the template repository itself.
+
+The lookahead stops a longer repository name, like `awesome-template-v2`, from
+matching. Whatever else follows the slug matches: a `/blob/` path, a `#readme`
+fragment, or the end of the link.
+"""
 
 DEFAULT_REPO: str = "kdeldycke/repomatic"
 """Default upstream repository for reusable workflows."""

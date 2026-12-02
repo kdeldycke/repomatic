@@ -96,7 +96,7 @@ This workflow runs on every push to `main` and on a **weekly schedule** so quiet
 - When Nuitka binary compilation is active, includes a VirusTotal API key setup step and keeps the issue open until the key is configured
 - When the unsubscribe workflow is enabled (`notification.unsubscribe = true`), includes a notifications token setup step and keeps the issue open until `REPOMATIC_NOTIFICATIONS_PAT` is configured
 - Leaves out the fork PR approval step and the Secret Protection step on a private repository: GitHub has no such policy there, and Secret Protection needs a paid license. On a private repository whose plan has no rulesets, like GitHub Free, it also leaves out the branch protection step: the `branch-ruleset-on-default` check of `lint-repo` still warns that the branch is open to deletion and force pushes
-- On a public repository other than an awesome list, recommends restricting pull requests to collaborators. A project may want outside pull requests, so this step never holds the issue open
+- On a public awesome list, recommends restricting pull requests to collaborators, so outsiders suggest links through the `new-link` issue form. No setting records the choice to keep outside pull requests, so this step never holds the issue open
 - Automatically closes the issue once the secret is configured and all permissions are verified
 - **Skipped if**:
   - the event is not a push or a `workflow_dispatch`, like the weekly schedule
