@@ -556,12 +556,13 @@ SKIPPED_JOB = {
 }
 
 
-def _run_entry(run_id, filename, branch="main", conclusion="success"):
-    """One entry of a per-commit run listing."""
+def _run_entry(run_id, filename, branch="main", conclusion="success", sha=""):
+    """One entry of a run listing, of the commit *sha* when one is given."""
     return {
         "id": run_id,
         "path": f".github/workflows/{filename}",
         "head_branch": branch,
+        "head_sha": sha,
         "conclusion": conclusion,
     }
 
@@ -577,13 +578,14 @@ def _detail(sha, *jobs, conclusion="success", status="completed"):
     }
 
 
-def _gh(history=(), runs_by_sha=None, listing=(), details=None, catalog=()):
+def _gh(history=(), runs_by_sha=None, listing=(), details=None, catalog=(), recent=()):
     """A `run_gh_command` double serving every read shape.
 
     The commit list answers from *history*, a per-commit run listing from
-    *runs_by_sha*, a workflow's run listing (the endpoint and `gh run list`
-    alike) from *listing*, a `run view` from *details* by run ID, and a
-    workflow list from *catalog*. A detail that is an exception is raised.
+    *runs_by_sha*, the unfiltered run listing from *recent*, a workflow's run
+    listing (the endpoint and `gh run list` alike) from *listing*, a `run view`
+    from *details* by run ID, and a workflow list from *catalog*. A detail that
+    is an exception is raised.
     """
     runs_by_sha = runs_by_sha or {}
     details = details or {}
@@ -594,6 +596,8 @@ def _gh(history=(), runs_by_sha=None, listing=(), details=None, catalog=()):
                 return json.dumps([{"sha": sha} for sha in history])
             if "/actions/workflows/" in args[1]:
                 return json.dumps({"workflow_runs": list(listing)})
+            if "/actions/runs?per_page=" in args[1]:
+                return json.dumps({"workflow_runs": list(recent)})
             sha = args[1].partition("head_sha=")[2].partition("&")[0]
             return json.dumps({"workflow_runs": runs_by_sha.get(sha, [])})
         if args[0] == "workflow":
@@ -693,6 +697,52 @@ def test_read_ci_status_anchors_on_the_tip():
     assert mock.call_count == 4
     assert not _called(mock, PARENT_SHA)
     assert not _called(mock, "list")
+
+
+def test_read_ci_status_finds_the_tip_in_the_unfiltered_listing():
+    """A tip that its own listing does not show yet is read in the unfiltered one.
+
+    Right after a push, the `head_sha` listing can answer no run for minutes
+    while GitHub already runs the tip. In the unfiltered listing, a run of a tag
+    on the same commit and a run of another commit do not count.
+    """
+    runs_by_sha = {PARENT_SHA: [_run_entry(31, "tests.yaml")]}
+    recent = [
+        _run_entry(44, "tests.yaml", branch="v1.2.3", sha=TIP_SHA),
+        _run_entry(43, "tests.yaml", sha=PARENT_SHA),
+        _run_entry(42, "tests.yaml", sha=TIP_SHA),
+    ]
+    details = {
+        42: _detail(TIP_SHA, GREEN_JOB),
+        31: _detail(PARENT_SHA, RED_JOB, conclusion="failure"),
+    }
+    with patch(
+        "repomatic.github.gh.run_gh_command",
+        side_effect=_gh(
+            [TIP_SHA, PARENT_SHA], runs_by_sha, details=details, recent=recent
+        ),
+    ):
+        status = read_ci_status(["tests.yaml"], "main")
+    assert [run.run_id for run in status.runs_on_tip] == [42]
+    assert status.blocking == []
+
+
+def test_read_ci_status_reads_the_unfiltered_listing_for_the_tip_only():
+    """An earlier commit with no run of its own costs no unfiltered read.
+
+    A push of several commits starts runs on the newest one alone, so the
+    commits under it have none.
+    """
+    runs_by_sha = {PARENT_SHA: [_run_entry(31, "tests.yaml")]}
+    details = {31: _detail(PARENT_SHA, GREEN_JOB)}
+    with patch(
+        "repomatic.github.gh.run_gh_command",
+        side_effect=_gh([TIP_SHA, STALE_SHA, PARENT_SHA], runs_by_sha, details=details),
+    ) as mock:
+        status = read_ci_status(["tests.yaml"], "main")
+    assert [run.run_id for run in status.runs] == [31]
+    calls = [" ".join(call.args[0]) for call in mock.call_args_list]
+    assert sum("/actions/runs?per_page=" in call for call in calls) == 1
 
 
 def test_read_ci_status_reads_on_past_a_run_it_cannot_read():

@@ -47,7 +47,7 @@ GitHub's runs listings can answer with a stale snapshot: a page weeks or
 months old, presented as the newest runs, on a branch that ran every hour.
 `gh run list` reads the same endpoints and carries the same risk. A listing
 that sends a `created` filter has not been seen to do it, so every listing
-here sends one.
+here sends one, but {func}`recent_runs`: its caller matches an exact commit.
 ```
 
 Ninety days holds the few runs any caller needs on an active branch. A
@@ -133,6 +133,26 @@ def commit_runs(sha: str) -> list[dict[str, Any]]:
     :raises GhOutputError: When the answer is not JSON.
     """
     query = urlencode({"head_sha": sha, "per_page": RUNS_PAGE_SIZE})
+    payload = gh_json(["api", f"{_RUNS_ENDPOINT}?{query}"])
+    if not isinstance(payload, dict):
+        return []
+    return payload.get("workflow_runs") or []
+
+
+def recent_runs() -> list[dict[str, Any]]:
+    """The newest runs of the repository, one page of them, newest first.
+
+    The one listing here that sends no filter. GitHub answers a filtered
+    listing, by `head_sha`, `branch` or `event` alike, from an index that can
+    lag minutes behind a push, while this one lists a new run first. A caller
+    keeps only the runs whose `head_sha` it asked for, so the stale page that
+    {data}`RUN_LISTING_WINDOW` warns about matches nothing.
+
+    :return: Run payloads as the REST API returns them.
+    :raises GhCommandError: When the `gh` call fails.
+    :raises GhOutputError: When the answer is not JSON.
+    """
+    query = urlencode({"per_page": RUNS_PAGE_SIZE})
     payload = gh_json(["api", f"{_RUNS_ENDPOINT}?{query}"])
     if not isinstance(payload, dict):
         return []

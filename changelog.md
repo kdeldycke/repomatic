@@ -31,6 +31,7 @@
 - Fix `ci-status --wait` ending on a failure of an earlier commit while the tip's own runs are still due: it now waits for them to settle.
 - Fix `ci-status --wait` polling forever when no watched workflow runs on the tip, like a `--workflow` whose `paths:` filter skipped the push: after 30 minutes, the latest runs stand.
 - Fix `ci-status` reading a run that GitHub could not start (`startup_failure`) as green: it is now a workflow-level failure that blocks the merge.
+- Fix `ci-status` missing the runs of a fresh push while GitHub's filtered run listings lag behind it: it now also reads the unfiltered listing.
 - Fix `sync-bumpversion` and `repomatic init bumpversion` writing the `0.0.0.dev0` placeholder as `current_version`: they now take the project's `[project] version`, and replace a placeholder an earlier release wrote.
 - Fix bumps failing in a project without a `urls.Download` link: the bundled bump-my-version rule for that link now sets `ignore_missing_version`.
 - Fix `fix-typos` failing on, or rewriting, a package name in the generated dependency graph: `repomatic run typos` now excludes the `dependency-graph.output` file.
