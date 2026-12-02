@@ -756,10 +756,15 @@ def update_dep_graph(
 
     Parses the CycloneDX SBOM export from uv and renders it as a Mermaid
     flowchart for documentation. Version specifiers from uv.lock are shown
-    as edge labels.
+    as edge labels. A project without a uv.lock gets no graph, unless
+    --no-frozen lets uv lock it first.
     """
     config = get_tool_config(ctx)
     exit_if_disabled(ctx, "dependency-graph.update")
+    # A frozen export reads the lockfile and never writes one.
+    if frozen and not Path("uv.lock").is_file():
+        logging.warning("No uv.lock in the project: no dependency graph to draw.")
+        ctx.exit(0)
 
     # Auto-detect package name from [project].name.
     if package is None:

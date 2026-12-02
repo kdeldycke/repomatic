@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import shutil
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
@@ -867,9 +868,35 @@ def test_update_dep_graph_writes_its_output_file(locked_project: Path) -> None:
     assert output.read_text(encoding="UTF-8").startswith("flowchart LR\n")
 
 
+def test_update_dep_graph_skips_a_project_without_a_lockfile(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A project with no `uv.lock` gets no graph, and the command succeeds.
+
+    No export runs: a frozen one would fail on the missing lockfile, which
+    turned the `update-dep-graph` job red in such a project.
+    """
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "papaya"\n', encoding="UTF-8"
+    )
+    monkeypatch.chdir(tmp_path)
+    output = tmp_path / "graph.mmd"
+
+    with patch(
+        "repomatic.cli.deps.generate_dependency_graph",
+        side_effect=AssertionError("the export ran"),
+    ):
+        result = CliRunner().invoke(
+            repomatic_cli, ["update-dep-graph", "--output", str(output)]
+        )
+
+    assert result.exit_code == 0, result.output
+    assert not output.exists()
+
+
 def test_update_dep_graph_reports_a_failed_export(locked_project: Path) -> None:
     """A failed `uv export` ends on the error uv printed, not on a traceback."""
-    (locked_project / "uv.lock").unlink()
+    (locked_project / "uv.lock").write_text("[[package]\n", encoding="UTF-8")
 
     result = CliRunner().invoke(repomatic_cli, ["update-dep-graph", "--output", "-"])
 

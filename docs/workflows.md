@@ -303,9 +303,10 @@ A fifth updater, [`sync-tool-versions`](#github-workflows-sync-tool-versions-yam
 - Keeps the graph current between releases: it shows no package versions, so a lock refresh changes it only when the dependency tree changes shape or a declared version requirement changes
 - Covers uv virtual projects (`[tool.uv] package = false`), which lock dependencies but never run a release
 - **Requires**:
-  - Python project with a `uv.lock` file
+  - Python project with a `pyproject.toml` file
 - **Skipped if**:
   - `dependency-graph.update = false` in `[tool.repomatic]`
+  - No `uv.lock` file at the root of the repository
 
 ### 📚 Update docs (`update-docs`)
 
