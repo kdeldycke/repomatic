@@ -193,7 +193,7 @@ jobs:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         if: fromJSON(needs.build.outputs.metadata).is_release_push
         with:
-          version: "0.13.6"
+          version: "0.13.9"
       # No --output: its default is the same filename `release-assets` declares,
       # and spelling it here would push the line past yamllint's cap once the
       # release freeze splices the pinned invocation in.
