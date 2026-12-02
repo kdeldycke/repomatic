@@ -1387,8 +1387,7 @@ def canonical_workflow(data: Mapping[str, Any], repo: str = DEFAULT_REPO) -> str
             continue
         match = pattern.match(job_config.get("uses", ""))
         if match:
-            filename: str = match.group(1)
-            canonical = filename
+            canonical = str(match.group(1))
 
     return canonical
 

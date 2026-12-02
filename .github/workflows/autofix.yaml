@@ -543,6 +543,10 @@ jobs:
   sync-gitignore:
     name: 🙈 Sync .gitignore
     # Also runs in a repository without a `.gitignore`: the first sync writes it.
+    # Runs without `needs: metadata`, so it repeats the version-bump commit
+    # gate the metadata job carries.
+    if: >
+      !startsWith(github.event.head_commit.message || '', '[changelog] ')
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:

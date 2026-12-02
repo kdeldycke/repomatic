@@ -159,6 +159,10 @@ def add_labels(
     in the labels config but not yet synced is refused the same way. Neither
     is worth losing the thread over, so both degrade to a warning.
 
+    The labels and the assignees go in two `gh` calls, since `gh` refuses the
+    whole edit when it refuses one value: a refused assignee then keeps the
+    labels, and a refused label keeps the assignees.
+
     :param number: The issue or pull request number.
     :param labels: Labels to add.
     :param kind: Whether *number* names an issue or a pull request.
@@ -166,27 +170,30 @@ def add_labels(
         are empty.
     :param repository: Repository in `owner/name` form, or `None` to let `gh`
         resolve it.
-    :return: Whether the attributes were applied. `False` on an API failure,
-        which is logged rather than raised, per the refusals above.
+    :return: Whether the labels and the assignees were all applied. `False` when
+        either call failed, which is logged rather than raised, per the
+        refusals above.
     """
-    if not labels and not assignees:
-        return True
-    args = [kind, "edit", str(number), *repo_args(repository)]
-    for label in labels:
-        args.extend(["--add-label", label])
-    for assignee in assignees:
-        args.extend(["--add-assignee", assignee])
-    try:
-        run_gh_command(args)
-    except RuntimeError as error:
-        logging.warning(
-            f"Could not set labels/assignees on {kind.label} #{number}: {error}"
-        )
-        return False
-    added = ", ".join(map(repr, (*labels, *assignees)))
+    applied = True
     target = f" in {repository}" if repository else ""
-    logging.info(f"Added {added} to {kind.label} #{number}{target}")
-    return True
+    for noun, flag, values in (
+        ("labels", "--add-label", labels),
+        ("assignees", "--add-assignee", assignees),
+    ):
+        if not values:
+            continue
+        args = [kind, "edit", str(number), *repo_args(repository)]
+        for value in values:
+            args.extend([flag, value])
+        try:
+            run_gh_command(args)
+        except RuntimeError as error:
+            logging.warning(f"Could not add {noun} to {kind.label} #{number}: {error}")
+            applied = False
+            continue
+        added = ", ".join(map(repr, values))
+        logging.info(f"Added {added} to {kind.label} #{number}{target}")
+    return applied
 
 
 def search_stale_threads(

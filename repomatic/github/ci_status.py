@@ -133,6 +133,15 @@ many polls in a row ends the watch with its error, as a persistent one must. A
 fault on the run of one workflow alone drops that workflow instead.
 """
 
+TIP_RUN_GRACE_SECONDS = 300
+"""Seconds a watch waits for a run on the tip before it judges the runs it has.
+
+GitHub creates the runs of a push right after it. A workflow whose `paths:`
+filter skips the push gets no run on the tip at all, so when no watched workflow
+has one, {func}`watch_ci_status` stops waiting for it after this delay. The
+latest run of each workflow then stands as its verdict, red or green.
+"""
+
 
 @dataclass(frozen=True)
 class JobStatus:
@@ -280,6 +289,15 @@ class RunStatus:
         return not self.jobs and self.status not in TERMINAL_STATUSES
 
     @property
+    def settled(self) -> bool:
+        """Whether the run reached a terminal state.
+
+        No job of the run is still going, and the run does not wait for its first
+        job: see {attr}`running_jobs` and {attr}`waiting`.
+        """
+        return not self.running_jobs and not self.waiting
+
+    @property
     def blocking(self) -> bool:
         """Whether this run holds up a merge."""
         return (
@@ -405,8 +423,8 @@ class RunStatus:
             message = (
                 f"{self.workflow}: run {self.run_id} failed with no failed job. "
                 "This is a workflow-level error (an invalid matrix expression, "
-                "malformed YAML, a missing secret): read the run's error "
-                "annotations, there is no job log."
+                "malformed YAML, a missing secret, a scope the caller never "
+                "granted): read the run's error annotations, there is no job log."
             )
             yield AnnotationLevel.ERROR, message
         for job in self.failed_required:
@@ -514,9 +532,7 @@ class CIStatus:
         run on the tip settled, or when the branch history named no tip.
         """
         tip_runs = self.runs_on_tip
-        tip_pending = not tip_runs or any(
-            run.running_jobs or run.waiting for run in tip_runs
-        )
+        tip_pending = not tip_runs or not all(run.settled for run in tip_runs)
         return [
             run
             for run in self.blocking
@@ -535,7 +551,7 @@ class CIStatus:
     @property
     def settled(self) -> bool:
         """Whether every run reached a terminal state."""
-        return all(not run.running_jobs and not run.waiting for run in self.runs)
+        return all(run.settled for run in self.runs)
 
 
 def _workflow_triggers(workflow_dir: Path) -> list[tuple[str, set[str]]]:
@@ -950,7 +966,10 @@ def watch_ci_status(
     green for a commit nothing has tested yet. For the same reason, a run of
     an earlier commit that blocks a merge ends the watch only once the tip's
     own runs settled, as {attr}`CIStatus.blocking_on_tip` says: the push that
-    fixes a failure would otherwise end the watch on that failure.
+    fixes a failure would otherwise end the watch on that failure. When no
+    watched workflow has a run on the tip after {data}`TIP_RUN_GRACE_SECONDS`,
+    the tip may never get one, since a `paths:` filter can skip its push: the
+    latest runs then stand as the verdict.
 
     With *until_change*, it ends after the first poll reporting a change, so a
     watcher re-armed on the same state file wakes once per event: a run that
@@ -987,8 +1006,9 @@ def watch_ci_status(
     :param timeout: Seconds after which the watch stops, `0` for no limit.
     :param sleep: Waits between two polls. Defaults to {func}`time.sleep`,
         resolved at call time so a test can stand in for it.
-    :param clock: Reads a monotonic clock, for *timeout*. Defaults to
-        {func}`time.monotonic`, resolved the same way.
+    :param clock: Reads a monotonic clock, for *timeout* and the wait for a
+        run on the tip. Defaults to {func}`time.monotonic`, resolved the same
+        way.
     :yields: The status of each poll, and the runs whose verdict changed.
     :raises GhCommandError: When a poll fails with an error that is not
         transient, when {data}`FAILED_POLL_LIMIT` polls in a row fail, or when
@@ -1003,6 +1023,9 @@ def watch_ci_status(
     failures: list[GhCommandError] = []
     unreadable_polls: dict[str, int] = {}
     dropped: dict[str, str] = {}
+    # The tip with no run on it, and the clock reading of the poll that first
+    # found it so.
+    tipless: tuple[str, float] | None = None
     while True:
         try:
             status = read_ci_status(names, branch)
@@ -1042,12 +1065,19 @@ def watch_ci_status(
             yield status, changed
             if until_change and changed:
                 return
-            if status.blocking_on_tip and not until_change:
+            tip_overdue = False
+            if status.tip_sha and not status.runs_on_tip:
+                now = clock()
+                if tipless is None or tipless[0] != status.tip_sha:
+                    tipless = (status.tip_sha, now)
+                tip_overdue = now - tipless[1] >= TIP_RUN_GRACE_SECONDS
+            blocking = status.blocking if tip_overdue else status.blocking_on_tip
+            if blocking and not until_change:
                 return
             if (
                 status.settled
                 and not retrying
-                and (status.runs_on_tip or not status.tip_sha or dropped)
+                and (status.runs_on_tip or not status.tip_sha or dropped or tip_overdue)
             ):
                 return
         if deadline is None:

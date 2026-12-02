@@ -45,11 +45,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
+from time import sleep
 
 from click_extra import config_table_to_flags
 from extra_platforms import is_github_ci
@@ -106,6 +106,15 @@ LOCK_POLL_SECONDS = 0.1
 
 Windows has no blocking lock call that waits indefinitely: `msvcrt.LK_LOCK`
 gives up after ten one-second attempts, so `_acquire_lock` polls instead.
+"""
+
+NPM_AUDIT_BACKOFF_SECONDS = (5, 15)
+"""Seconds to wait before each new attempt at a failed `npm audit signatures`.
+
+The audit fetches the registry keys and an attestation bundle for each package,
+and one bad answer fails it, like a `FETCH_ERROR` on an attestation bundle. Such
+a fault clears on a new attempt. A signature or an attestation that does not
+verify fails each attempt, so the last failure still stops the install.
 """
 
 NPM_INSTALL_FLAGS = (
@@ -414,7 +423,7 @@ def _acquire_lock(handle: IO[bytes], *, blocking: bool) -> bool:
             except OSError:
                 if not blocking:
                     return False
-                time.sleep(LOCK_POLL_SECONDS)
+                sleep(LOCK_POLL_SECONDS)
             else:
                 return True
     flags = fcntl.LOCK_EX if blocking else fcntl.LOCK_EX | fcntl.LOCK_NB
@@ -532,14 +541,27 @@ def _npm_audit_signatures(npm: str, prefix: Path) -> None:
     registry: its keys endpoint, and the Sigstore TUF repository
     (`tuf-repo-cdn.sigstore.dev`).
 
+    A failed audit runs again after each pause of
+    {data}`NPM_AUDIT_BACKOFF_SECONDS`, since the exit code does not tell a
+    network fault from a signature that does not verify.
+
     :param npm: The npm executable that runs the audit.
     :param prefix: The install prefix to audit.
     :raises ToolInstallError: A signature or an attestation did not verify,
-        or the audit could not run, as when either host is unreachable.
+        or the audit could not run, as when either host is unreachable. Raised
+        when the last attempt fails.
     """
     cmd = [npm, "audit", "signatures", "--no-progress", "--prefix", str(prefix)]
     logging.info(f"Verifying npm signatures: {' '.join(cmd)}")
     result = subprocess.run(cmd, check=False)
+    delays = iter(NPM_AUDIT_BACKOFF_SECONDS)
+    while result.returncode and (delay := next(delays, None)) is not None:
+        logging.warning(
+            f"npm audit signatures failed with exit code {result.returncode}, "
+            f"retrying in {delay}s."
+        )
+        sleep(delay)
+        result = subprocess.run(cmd, check=False)
     if result.returncode != 0:
         msg = (
             f"npm audit signatures could not verify {prefix} (exit code "

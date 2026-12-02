@@ -31,6 +31,7 @@ from repomatic.cli.main import repomatic
 from repomatic.github.ci_status import (
     FAILED_POLL_LIMIT,
     STABLE_GLYPH,
+    TIP_RUN_GRACE_SECONDS,
     UNSTABLE_GLYPH,
     CIStatus,
     JobStatus,
@@ -1348,6 +1349,87 @@ def test_watch_ends_on_a_failure_of_an_earlier_commit_once_the_tip_settled():
         )
     assert len(seen) == 1
     assert [run.head_sha for run in seen[0][0].blocking_on_tip] == [PARENT_SHA]
+
+
+@pytest.mark.parametrize("conclusion", ("failure", "success"))
+def test_watch_judges_the_latest_runs_once_the_tip_grace_passed(conclusion):
+    """A tip that no watched workflow runs on stops being waited for.
+
+    A `paths:` filter can skip the push of the tip for every watched workflow,
+    so no run on it ever comes. Past the grace, the latest run stands as the
+    verdict, red or green.
+    """
+    earlier = _status(_tests_run(conclusion, sha=PARENT_SHA))
+    ticks = iter([0, TIP_RUN_GRACE_SECONDS - 1, TIP_RUN_GRACE_SECONDS])
+    slept: list[float] = []
+    with patch(
+        "repomatic.github.ci_status.read_ci_status",
+        side_effect=[earlier] * 3 + [AssertionError("polled past the grace")],
+    ):
+        seen = list(
+            watch_ci_status(
+                ["tests.yaml"],
+                "main",
+                state=WatchState(),
+                interval=10,
+                sleep=slept.append,
+                clock=lambda: next(ticks),
+            )
+        )
+    assert len(seen) == 3
+    assert slept == [10, 10]
+    assert bool(seen[-1][0].blocking) is (conclusion == "failure")
+
+
+def test_watch_lets_a_tip_run_within_the_grace_replace_an_earlier_failure():
+    """A run that reaches the tip before the grace passed replaces the red."""
+    failed_before = _status(_tests_run("failure", sha=PARENT_SHA))
+    polls = iter([failed_before, failed_before, _status(_tests_run("success"))])
+    ticks = iter([0, TIP_RUN_GRACE_SECONDS - 1])
+    with patch(
+        "repomatic.github.ci_status.read_ci_status", side_effect=lambda *a: next(polls)
+    ):
+        seen = list(
+            watch_ci_status(
+                ["tests.yaml"],
+                "main",
+                state=WatchState(),
+                interval=10,
+                sleep=lambda delay: None,
+                clock=lambda: next(ticks),
+            )
+        )
+    assert len(seen) == 3
+    assert not seen[-1][0].blocking
+    assert seen[-1][0].runs_on_tip
+
+
+def test_watch_gives_a_new_tip_the_whole_grace():
+    """A push during the watch starts the wait for a run on its own tip again."""
+    earlier = _tests_run("success", sha=PARENT_SHA)
+    polls = [
+        _status(earlier),
+        _status(earlier, tip=STALE_SHA),
+        _status(earlier, tip=STALE_SHA),
+        AssertionError("polled past the grace"),
+    ]
+    ticks = iter([0, TIP_RUN_GRACE_SECONDS, 2 * TIP_RUN_GRACE_SECONDS])
+    with patch("repomatic.github.ci_status.read_ci_status", side_effect=polls):
+        seen = list(
+            watch_ci_status(
+                ["tests.yaml"],
+                "main",
+                state=WatchState(),
+                interval=10,
+                sleep=lambda delay: None,
+                clock=lambda: next(ticks),
+            )
+        )
+    assert [status.tip_sha for status, _changed in seen] == [
+        TIP_SHA,
+        STALE_SHA,
+        STALE_SHA,
+    ]
 
 
 def test_watch_until_change_stops_at_the_first_new_verdict():

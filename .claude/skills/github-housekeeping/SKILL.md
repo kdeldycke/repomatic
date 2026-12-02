@@ -42,7 +42,7 @@ The `labels.toml` it writes holds the whole shipped set: a `default` profile eve
 
 Present the design as a diff between that effective set and the live `gh label list` above:
 
-- **Live label matching a default**: map it. The defaults carry `rename-from` lists migrating GitHub's stock names (`bug`, `documentation`, `invalid`, `wontfix`, …) to their emoji equivalents in place, preserving issue and PR associations. Never delete-and-recreate to rename.
+- **Live label matching a default**: map it. The defaults carry `rename-from` lists migrating GitHub's stock names (`bug`, `documentation`, `wontfix`, …) to their emoji equivalents in place, preserving issue and PR associations. GitHub's `invalid` has no default: a rename moves one source only, and `🚫 wont do/fix` takes `wontfix`. Never delete-and-recreate to rename.
 - **Live label with no default**: propose it as a `[[tool.repomatic.labels.extra]]` entry in `pyproject.toml` (with `rename-from` when it is a spelling variant of a default), or propose retiring it. `sync-labels` does not manage a label kept outside the config.
 - **Default with no live label**: it lands on the next sync, so classify the backlog against it now instead of waiting.
 

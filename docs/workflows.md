@@ -19,7 +19,7 @@ permissions: {}
 
 jobs:
   lint:
-    uses: kdeldycke/repomatic/.github/workflows/lint.yaml@v8.4.0
+    uses: kdeldycke/repomatic/.github/workflows/lint.yaml@v8.5.0
     permissions:
       contents: read
     secrets:
@@ -213,7 +213,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 ### 🔄 Sync repomatic (`sync-repomatic`)
 
 - Runs [`repomatic init --upgrade --delete-unmodified --delete-excluded`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/init/run.py) to sync all repomatic-managed files: thin-caller workflows, configuration files, and skill definitions
-- Upgrades the repository once a newer `repomatic` release clears the [`minimum-release-age`](configuration.md#minimum-release-age) cooldown. The job hands off to that release through `uvx`, so the upstream `uses:` refs, the inline `repomatic==` pins and every managed file move in one pull request titled after that release, like `Upgrade repomatic to v8.4.0`
+- Upgrades the repository once a newer `repomatic` release clears the [`minimum-release-age`](configuration.md#minimum-release-age) cooldown. The job hands off to that release through `uvx`, so the upstream `uses:` refs, the inline `repomatic==` pins and every managed file move in one pull request titled after that release, like `Upgrade repomatic to v8.5.0`
 - The upgrade pull request opens on the version move and the release notes of every release it crosses, then lists their `**Breaking:**` and `**Deprecated:**` entries when there are any. The review command follows, then the warnings the new release printed (like a `[tool.repomatic]` key it no longer knows, or a skill copy whose local edits it overwrote) above the collapsed output of `repomatic init`. The newest release the cooldown still holds back comes last
 - Never moves the upstream pin back: a release pinned by hand inside the cooldown stays, and the job only regenerates its files. Set `upstream-pin.sync = false` in `[tool.repomatic]` to keep syncing at the pinned release
 - Removes unmodified config files identical to bundled defaults and cleans up excluded or stale files (disabled opt-in workflows, auto-excluded skills)
@@ -511,8 +511,9 @@ None of these jobs read a label config committed to the repository. `labels.toml
 
   print(repo_check_reference())
   ```
-- **Requires**:
-  - Python package (with a `pyproject.toml` file)
+- Runs on every repository, Python project or not. A check whose subject the repository lacks, like a package name or a Sphinx site, is skipped
+- **Skipped for**:
+  - `prepare-release` branch
 
 ### 🐍 Lint Python (`lint-python`)
 
@@ -522,9 +523,9 @@ None of these jobs read a label config committed to the repository. `labels.toml
 - **Skipped for**:
   - `prepare-release` branch
 
-### 🔤 Lint types (`lint-types`)
+### 🛡️ Lint types (`lint-types`)
 
-- Type-checks Python code using [`ty`](https://github.com/astral-sh/ty)
+- Type-checks Python code using [`ty`](https://github.com/astral-sh/ty), and turns each finding into an annotation on the file and the line it names
 - **Requires**:
   - Python files (`**/*.{py,pyi,pyw,pyx,ipynb}`) in the repository
 - **Skipped for**:
@@ -599,7 +600,7 @@ None of these jobs read a label config committed to the repository. `labels.toml
 
 ## 🚀 [`.github/workflows/release.yaml` jobs](https://github.com/kdeldycke/repomatic/blob/main/.github/workflows/release.yaml)
 
-This is the **entry** workflow. It owns the `push` and `workflow_dispatch` triggers and wires three jobs: a `build` call to the `_release-build.yaml` fast lane, the `publish-pypi` job, and a `release` call to the `_release-engine.yaml` engine. Both `publish-pypi` and the engine lane depend on `build`. Because `publish-pypi` needs only the build lane, the wheel reaches PyPI as soon as it is built instead of after the whole engine (binary compilation, scanning) completes. The engine also waits on `build` so its `create-release` and `sync-dev-release` jobs can download the run-scoped wheel. Every downstream repo (repomatic included) has its own `release.yaml` that follows this same shape.
+This is the **entry** workflow. It owns the `push`, `schedule` and `workflow_dispatch` triggers and wires three jobs: a `build` call to the `_release-build.yaml` fast lane, the `publish-pypi` job, and a `release` call to the `_release-engine.yaml` engine. Both `publish-pypi` and the engine lane depend on `build`. Because `publish-pypi` needs only the build lane, the wheel reaches PyPI as soon as it is built instead of after the whole engine (binary compilation, scanning) completes. The engine also waits on `build` so its `create-release` and `sync-dev-release` jobs can download the run-scoped wheel. Every downstream repo (repomatic included) has its own `release.yaml` that follows this same shape.
 
 The `publish-pypi` job lives here rather than inside a reusable lane so each repo's OIDC `job_workflow_ref` claim resolves to its own `release.yaml`: the exact filename each repo registers with PyPI as a Trusted Publisher. A job inside `_release-build.yaml` or `_release-engine.yaml` would mint a token pointing at the upstream path, breaking the publisher match on every downstream. See [pypi/warehouse#11096](https://github.com/pypi/warehouse/issues/11096).
 
@@ -710,7 +711,7 @@ flowchart TD
 
 - Compiles standalone binaries using [`Nuitka`](https://github.com/Nuitka/Nuitka) for Linux/macOS/Windows on `x86_64`/`aarch64`
 - Linux targets compile inside digest-pinned `manylinux_2_28` containers and macOS targets pin `MACOSX_DEPLOYMENT_TARGET`, so binaries keep the [documented OS floors](binaries.md#minimum-os-requirements) instead of inheriting the runner image's
-- `repomatic run nuitka` prepares each build: it installs the `nuitka.extras` of `[tool.repomatic]`, trims and configures the compile cache, and adds what the target needs (`MACOSX_DEPLOYMENT_TARGET` and `--disable-cache=ccache` on macOS)
+- `repomatic run nuitka` prepares each build: it installs the `nuitka.extras` of `[tool.repomatic]`, resets a compile cache that grew past 2 GiB, runs Nuitka from a `uv run --with` layer over the project virtualenv, and adds what the target needs (`MACOSX_DEPLOYMENT_TARGET` and `--disable-cache=ccache` on macOS)
 - Persists the Nuitka compile caches across runs with `actions/cache` (ccache objects on the gcc targets, Nuitka's internal `clcache` objects on MSVC, downloads and bytecode alongside them), so a warm build skips most of the C compilation. Release commits neither restore nor save the cache, and macOS is left out of it entirely: the `nuitka_cache` flag of each matrix entry says which. Each run saves a snapshot under its own commit key, so after the restore the job runs [`repomatic prune-caches`](cli.md#repomatic-prune-caches), which deletes every older snapshot of the target but the one just restored: without it the dead snapshots fill the 10 GB cache quota of the repository, and GitHub evicts live caches to make room. See [](nuitka.md#compile-caching)
 - On non-release runs, self-tests the freshly-built binary in place with [`click-extra test-suite`](https://kdeldycke.github.io/click-extra/test-suite.html); the standalone `test-binaries` job is reserved for release commits
 - Verifies each binary's architecture and measures its actual glibc / macOS floor against the declared one (`repomatic verify-binary`, parsing ELF/Mach-O/PE headers natively)
@@ -871,11 +872,13 @@ Opt-in: `repomatic init` only materializes this file for a repository that set `
 
 ### 📦 Package install (`test-package-install`)
 
-- Verifies the package can be installed and all CLI entry points run correctly via every install method: `uvx`, `uvx --from`, `uv run --with`, module invocation (`-m`), `uv tool install`, and `pipx run`
+- Verifies the package can be installed and all CLI entry points run correctly via every install method: `uvx`, `uvx --from`, `uv run --with`, module invocation (`-m`), `uv tool install`, `uv pip install` and `pipx run`
 - Tests both the latest PyPI release and the current `main` branch from GitHub
-- Runs once on a single stable OS/Python — install correctness does not vary by platform
+- Runs once on a single stable OS/Python: install correctness does not vary by platform
 - **Requires**:
   - `cli_scripts` from `metadata` job (skipped if no `[project.scripts]` entries)
+- **Skipped for**:
+  - Pull requests: the job installs the PyPI release and the `main` branch, not the code of the pull request
 
 ### 🔬 Run tests (`tests`)
 
@@ -897,9 +900,11 @@ Opt-in: `repomatic init` only materializes this file for a repository that set `
 ### 🖥️ Validate architecture (`validate-arch`)
 
 - Checks that the detected CPU architecture matches what the runner image advertises
-- Ensures runners are not silently using emulation (e.g., x86_64 on aarch64)
+- Ensures runners are not silently using emulation (like x86_64 on aarch64)
 - **Requires**:
   - Build targets from `metadata` job
+- **Skipped for**:
+  - Pull requests: the architecture of a runner image does not depend on the code
 
 (github-workflows-unsubscribe-yaml-jobs)=
 
@@ -1010,7 +1015,7 @@ Safe to re-run: tag creation skips if already exists, version bumps have eligibi
 
 ### Graceful degradation
 
-Fallback tokens (`secrets.REPOMATIC_PAT || secrets.GITHUB_TOKEN`) and `continue-on-error` for unstable targets. Job names use emoji prefixes for at-a-glance status: **✅** for stable jobs that must pass, **⁉️** for unstable jobs (e.g., experimental Python versions, unreleased platforms) that are expected to fail and won't block the workflow. [`repomatic ci-status`](cli.md) reads the same glyphs back, reporting each workflow's latest run and which of its failing jobs actually gate a merge. It reports a run that was cancelled, or that ran no job, as such and never as green: that commit has no result from the workflow. A run that has no job yet reads `not started`, and `--wait` keeps waiting for it.
+Fallback tokens (`secrets.REPOMATIC_PAT || secrets.GITHUB_TOKEN`) and `continue-on-error` for unstable targets. Job names use emoji prefixes for at-a-glance status: **✅** for stable jobs that must pass, **⁉️** for unstable jobs (like experimental Python versions or unreleased platforms) that are expected to fail and won't block the workflow. [`repomatic ci-status`](cli.md) reads the same glyphs back, reporting each workflow's latest run and which of its failing jobs actually gate a merge. It reports a run that was cancelled, or whose jobs were all skipped, as such and never as green: that commit has no result from the workflow. A run that GitHub could not start (`startup_failure`) has no job either, and reads as a workflow-level failure that blocks the merge. A run that has no job yet reads `not started`, and `--wait` keeps waiting for it.
 
 ### Dogfooding
 

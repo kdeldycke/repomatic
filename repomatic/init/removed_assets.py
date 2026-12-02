@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from enum import Enum
 
-from ..components import REMOVED_ASSETS, RemovedAsset
+from ..components import REMOVED_ASSETS, RemovedAsset, RepoTraits
 from ..github.workflow_files import load_workflow
 from ..github.workflow_sync import canonical_workflow, extract_extra_jobs
 from ..upstream import UPSTREAM_REPO_SLUGS
@@ -51,7 +51,10 @@ class OrphanVerdict(Enum):
 
 
 def detect_removed_assets(
-    output_dir: Path, config: Config | None, repo_slug: str | None = None
+    output_dir: Path,
+    config: Config | None,
+    repo_slug: str | None = None,
+    traits: RepoTraits | None = None,
 ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
     """Find on-disk orphans of assets repomatic has dropped.
 
@@ -67,7 +70,10 @@ def detect_removed_assets(
       thin-caller carries extra jobs). Reported, never deleted.
 
     A file that is not recognizable as a repomatic-shipped orphan (a user's own
-    workflow that merely shares a name) is left untouched.
+    workflow that merely shares a name) is left untouched. So is a file at the
+    target of an asset the repository never received, like the pull request
+    template of an awesome list in a code project, unless its content matches a
+    shipped revision: see {meth}`~repomatic.components.RemovedAsset.applies_to`.
 
     A tombstoned file that is already gone is not the end of it: an asset that
     shipped as a folder leaves that folder standing, and an empty one is
@@ -78,9 +84,12 @@ def detect_removed_assets(
         path overrides.
     :param repo_slug: The `owner/name` of the target repository, which the URLs
         of its awesome-template files name instead of the template.
+    :param traits: What `init` read off the target repository. `None` reads as
+        a repository with no trait, which is out of every restricted scope.
     :return: `(prunable, review)`, each a list of `(relative_path,
         successor)` tuples sorted by path.
     """
+    traits = traits or RepoTraits()
     prunable: list[tuple[str, str]] = []
     review: list[tuple[str, str]] = []
     for asset in REMOVED_ASSETS:
@@ -91,7 +100,7 @@ def detect_removed_assets(
             if orphan_dir:
                 prunable.append((orphan_dir, asset.successor))
             continue
-        verdict = _classify(asset, path, repo_slug)
+        verdict = _classify(asset, path, traits, repo_slug)
         if verdict is OrphanVerdict.PRUNE:
             prunable.append((rel, asset.successor))
         elif verdict is OrphanVerdict.REVIEW:
@@ -102,19 +111,23 @@ def detect_removed_assets(
 
 
 def _classify(
-    asset: RemovedAsset, path: Path, repo_slug: str | None = None
+    asset: RemovedAsset, path: Path, traits: RepoTraits, repo_slug: str | None = None
 ) -> OrphanVerdict:
     """Judge the file at a tombstoned *path* through the gate of *asset*.
 
     A content-gated asset is matched against the digests of what repomatic
-    shipped, in the form `init` writes to disk. A workflow is matched by its
-    `uses:` fingerprint instead (see {func}`_classify_removed_workflow`).
+    shipped, in the form `init` writes to disk. A file that matches none is an
+    edited copy, unless the repository never received the asset: the file is
+    then its own. A workflow is matched by its `uses:` fingerprint instead (see
+    {func}`_classify_removed_workflow`).
     """
     if not asset.content_gated:
         return _classify_removed_workflow(path)
     if asset.is_untouched(path.read_text(encoding="UTF-8"), repo_slug):
         return OrphanVerdict.PRUNE
-    return OrphanVerdict.REVIEW
+    if asset.applies_to(traits):
+        return OrphanVerdict.REVIEW
+    return OrphanVerdict.SKIP
 
 
 def _empty_owned_dir(

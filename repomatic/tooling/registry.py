@@ -718,7 +718,9 @@ class ToolSpec:
     on the CLI parser framework:
 
     - **clap** (Rust): global flags accepted before or after the
-      subcommand. No special handling needed. Used by: ruff, labelmaker.
+      subcommand. No special handling needed. Used by: ruff, labelmaker. A
+      flag that the subcommand declares is accepted only after it. Set
+      `config_after_subcommand=True`. Used by: ty.
     - **cobra** (Go): root-level flags inherited by all subcommands,
       accepted in both positions. No special handling needed.
       Used by: gitleaks.
@@ -874,7 +876,7 @@ class ToolSpec:
     needs_venv: bool = False
     """If `True`, use `uv run` (project venv) instead of `uvx` (isolated).
 
-    Required when the tool imports project code (pytest), reads the project
+    Required when the tool imports project code (Nuitka), reads the project
     environment (ty), or needs the `exclude-newer-package` entry of a pin
     ahead of the cooldown: `uvx` does not read that table from
     `pyproject.toml`. The project venv materializes from the frozen `uv.lock`;
@@ -885,8 +887,8 @@ class ToolSpec:
 
     computed_params: Callable[[Metadata], list[str]] | None = None
     """Callable that receives a `Metadata` instance and returns extra CLI args
-    derived from project metadata (e.g., ruff's `target-version` from
-    `requires-python`). `None` if no computed params.
+    derived from project metadata, like ruff's `target-version` from
+    `requires-python`. `None` if no computed params.
     """
 
     prepare: Callable[[Metadata], dict[str, str]] | None = None

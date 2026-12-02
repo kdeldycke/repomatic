@@ -479,6 +479,30 @@ def test_config_keys_resolve(asset_id: str, body: str) -> None:
 
 
 @bundled_asset
+def test_config_table_headers_name_tables(asset_id: str, body: str) -> None:
+    """A `[tool.repomatic.X]` header that an asset writes names a table.
+
+    TOML writes a list or a scalar as a key under its table, like
+    `workflow.ignore-paths = ["orchard/**"]` under `[tool.repomatic]`.
+    {func}`test_config_keys_resolve` checks only that the joined key exists,
+    so it accepts a list key written as a table header.
+    """
+    kinds = {info.key: str(info.type_hint) for info in schema_field_infos(Config)}
+    for span in CODE_SPAN_RE.findall(body):
+        match = CONFIG_REF_RE.match(span.strip())
+        if not match or match.group("key"):
+            continue
+        table = match.group("table").lstrip(".")
+        kind = kinds.get(table)
+        if kind is None:
+            continue
+        assert kind.startswith("dict["), (
+            f"{asset_id} writes [tool.repomatic.{table}] as a table, but {table}"
+            f" is a {kind}: write `[tool.repomatic] {table}` instead."
+        )
+
+
+@bundled_asset
 def test_module_paths_exist(asset_id: str, body: str) -> None:
     """Every package module quoted as a path is still there under that name.
 

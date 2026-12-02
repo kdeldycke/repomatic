@@ -93,13 +93,52 @@ def test_add_labels_without_anything_to_add_makes_no_call():
     mock_gh.assert_not_called()
 
 
-def test_add_labels_degrades_a_refusal_to_a_warning():
-    """A refused assignee loses the labels, never the job."""
-    with patch(
-        "repomatic.github.threads.run_gh_command",
-        side_effect=RuntimeError("could not assign github-actions[bot]"),
-    ):
-        assert add_labels(42, ["🍈 fruit"], assignees=["github-actions[bot]"]) is False
+@pytest.mark.parametrize(
+    ("refused_flag", "kept_flag", "kept_value"),
+    (
+        pytest.param("--add-assignee", "--add-label", "🍈 fruit", id="assignee"),
+        pytest.param("--add-label", "--add-assignee", "kevin", id="label"),
+    ),
+)
+def test_add_labels_keeps_what_a_refusal_leaves(
+    refused_flag, kept_flag, kept_value, caplog
+):
+    """A refused assignee keeps the labels, and a refused label the assignees.
+
+    `gh` refuses the whole edit when it refuses one value, like an assignee
+    that is `github-actions[bot]`. The refusal degrades to a warning, and the
+    return value reports it.
+    """
+    applied: list[list[str]] = []
+
+    def fake_gh(args, **_kwargs):
+        if refused_flag in args:
+            raise RuntimeError("could not assign github-actions[bot]")
+        applied.append(list(args))
+        return ""
+
+    with patch("repomatic.github.threads.run_gh_command", side_effect=fake_gh):
+        assert add_labels(42, ["🍈 fruit"], assignees=["kevin"]) is False
+
+    assert [args[args.index(kept_flag) + 1] for args in applied] == [kept_value]
+    assert "Could not add" in caplog.text
+
+
+def test_add_labels_sends_labels_and_assignees_apart():
+    """The labels and the assignees each go in a call of their own."""
+    with patch("repomatic.github.threads.run_gh_command") as mock_gh:
+        assert add_labels(42, ["🍈 fruit", "🥝 kiwi"], assignees=["kevin"]) is True
+    labels, assignees = (call.args[0] for call in mock_gh.call_args_list)
+    assert labels == [
+        "issue",
+        "edit",
+        "42",
+        "--add-label",
+        "🍈 fruit",
+        "--add-label",
+        "🥝 kiwi",
+    ]
+    assert assignees == ["issue", "edit", "42", "--add-assignee", "kevin"]
 
 
 # -- run_unlocking --------------------------------------------------------------

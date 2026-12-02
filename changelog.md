@@ -11,35 +11,40 @@
 - `lint-repo` and `setup-guide` now ask a public repository to turn on Secret Protection and push protection.
 - `lint-repo` now flags a job that calls a reusable workflow without its own `permissions:` block, not only under a top-level `permissions: {}`.
 - `lint-repo` and `setup-guide` now recommend that a public awesome list restrict pull requests to collaborators, so outsiders suggest links through its `new-link` issue form.
-- The bundled awesome template drops its pull request template, and its contribution guides now ask for link suggestions through the `new-link` issue form.
+- The bundled awesome template drops its pull request template, which `repomatic init` deletes when unmodified, and its contribution guides ask for links through the `new-link` issue form.
 - The bundled `awesome-triage` skill now fails a link suggested in a blank issue, and asks the maintainer to clear the queue of outside pull requests.
-- Bump Nuitka from `4.3.5` to `4.4`, which gives its include directories stable paths, and stop writing `base_dir` into `ccache.conf`.
+- Bump the `repomatic run` pins of `biome` to `2.6.9`, `nuitka` to `4.4`, `pyproject-fmt` to `2.31.2`, `ruff` to `0.17.6`, `wrangler` to `4.168.0` and `zizmor` to `1.33.1`.
 - `repomatic run nuitka` runs Nuitka from a `uv run --with` layer again, and no longer installs it into the project virtualenv.
-- `repomatic run nuitka` no longer writes `ccache.conf`, whose one setting the release workflow already exports as `CCACHE_COMPILERCHECK`.
+- `repomatic run nuitka` no longer writes `ccache.conf`, whose `compiler_check` setting the release workflow exports as `CCACHE_COMPILERCHECK`.
 - The `sync-gitignore` job now also runs in a repository without a `.gitignore`, and opens a pull request that creates it.
 - The bundled `repomatic-upgrade` skill now recommends `workflow.extend-paths` for a `workflow.paths` copy that only adds entries to the canonical list.
 - The bundled `upstream-audit` skill now keeps a merged, fixed or declined item to its link, and adds prose only for what the thread lacks.
 - The bundled `repomatic-ship` skill now also reads how the pinned `repomatic` calls each API the release breaks.
 - The bundled `typos` template and its docs now say to start with `(?i)` a pattern that replaces an `extend-words` entry, so it matches every case.
 - The bundled `sphinx-docs` agent now flags a `{click:run}` session working from a random temporary folder, which changes the page on every build.
+- The bundled `sphinx-docs` agent now exempts a self-contained library from the split of guide and API pages, when each guide page documents the objects it explains.
 - The bundled `sphinx-docs-sync` skill now says that `-D` cannot override a setting whose default is a set, like `myst_enable_extensions`.
 - Fix `gh` reads, `gh pr edit` and `gh pr create` failing on a GitHub `5xx` error such as `504`: they now retry.
+- Fix `repomatic run` failing to install an npm tool like `wrangler` on one transient registry error: it now runs `npm audit signatures` up to three times.
 - Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
 - Fix `ci-status --wait` ending on a failure of an earlier commit while the tip's own runs are still due: it now waits for them to settle.
+- Fix `ci-status --wait` polling forever when no watched workflow runs on the tip, like a `--workflow` whose `paths:` filter skipped the push: after 5 minutes, the latest runs stand.
 - Fix `ci-status` reading a run that GitHub could not start (`startup_failure`) as green: it is now a workflow-level failure that blocks the merge.
-- Fix `sync-bumpversion` and `repomatic init bumpversion` writing the `0.0.0.dev0` placeholder as `current_version`: the section now takes the project's `[project] version`.
+- Fix `sync-bumpversion` and `repomatic init bumpversion` writing the `0.0.0.dev0` placeholder as `current_version`: they now take the project's `[project] version`, and replace a placeholder an earlier release wrote.
 - Fix bumps failing in a project without a `urls.Download` link: the bundled bump-my-version rule for that link now sets `ignore_missing_version`.
 - Fix `fix-typos` failing on, or rewriting, a package name in the generated dependency graph: `repomatic run typos` now excludes the `dependency-graph.output` file.
 - Fix the `test-package-install` job of `tests.yaml` logging two `setup-uv` warnings: it sets `enable-cache: false` and `ignore-empty-workdir: true`. Edit an existing copy by hand: `repomatic init` keeps the job body.
-- Fix uv copying every file it installs into the venv in the `compile-binaries` job of `release.yaml`, on a Windows x86 runner and in a `manylinux` container: the uv cache now sits beside the checkout.
+- Fix uv copying every file it installs into the venv in the `compile-binaries` job of `_release-engine.yaml`, on a Windows x86 runner and in a `manylinux` container: the uv cache now sits beside the checkout.
 - Fix `lint-deps` and the release PR banner awaiting a `sync-dep-sources` swap for a git `rev` or `tag` pin, which only a `branch` track gets.
 - Fix `pr-sync` reporting `Base branch 'main' does not exist` on any failed fetch: it now shows git's error unless the branch is really missing.
+- Fix `pr-sync` losing the labels of a pull request when GitHub refuses its assignee, like `github-actions[bot]`.
 - Fix thin callers aborting at startup on a new repository, whose default token is read-only: each caller job now grants its reusable workflow's scopes.
 - Fix the setup guide and the other issues CI opens failing on a new repository, whose labels do not exist yet: labels and assignees are now added after creation.
 - Fix `repomatic init` wrapping its first-push next step over two lines: it now prints on one line, like the other steps.
 - Fix the first label sync of a new repository failing on GitHub's default `invalid` and `wontfix` labels: only `wontfix` becomes `🚫 wont do/fix`.
 - Fix the file lists of `run` and `show-metadata` taking in the files of a virtualenv when the repository has no `.gitignore` yet.
 - Fix `repomatic init` crashing on a local comment with a `tomlrt` older than `2.2.10`, which is now the floor.
+- Fix the bundled `repomatic-upgrade` skill writing `workflow.ignore-paths` and `workflow.extra-paths` as TOML tables: both are lists under `[tool.repomatic]`.
 - Keep `run` downloading the tool binaries of the machine under `extra-platforms` `15.0.0`, not of an emulated Python.
 - Document how to start a project from an empty repository, with a minimal `pyproject.toml`.
 

@@ -7,7 +7,7 @@
 Once a project leans on a dozen tools, the same three chores repeat for each, and `repomatic run` takes care of all of them:
 
 - Configuration stays in `pyproject.toml`, one reviewed file rather than a dotfile per tool. Even tools that can't read `pyproject.toml` themselves get their `[tool.X]` table translated to a temporary native config at run time, following the [precedence chain](#config-resolution) below.
-- Installation is automatic: binaries come from GitHub Releases and are checksum-verified, each checksum recorded only after the upstream attestation of the download verified, for the tools that publish one, PyPI tools run through `uvx`, tools that need your project and its dependencies (ty, Nuitka) run inside the project virtualenv, and npm tools install from the npm registry (Node.js required).
+- Installation is automatic: binaries come from GitHub Releases and are checksum-verified, each checksum recorded only after the upstream attestation of the download verified, for the tools that publish one, PyPI tools run through `uvx`, tools that need your project and its dependencies (ty, Nuitka) run from a `uv run --with` layer over the project virtualenv, and npm tools install from the npm registry (Node.js required).
 - Versions are pinned and re-verified on each use, so a check behaves the same on your laptop and in CI instead of drifting with whatever each machine happens to have installed.
 
 ```{todo}
@@ -52,7 +52,7 @@ print(tool_summary())
 
 - **Binary**: downloaded as platform-specific executables from GitHub Releases.
 - **PyPI**: installed via `uvx`.
-- **PyPI (venv)**: run inside the project virtualenv via `uv run` because they need to import project code.
+- **PyPI (venv)**: run from a `uv run --with` layer over the project virtualenv, because they need your project and its dependencies. In a repository without a `uv.lock`, they run in an isolated environment instead.
 - **npm**: installed from the npm registry into a throwaway prefix and run via `node_modules/.bin`. The one backend that needs a foreign runtime (Node.js and npm on `PATH`). The npm on `PATH` only installs the pinned `npm` of this registry, and that npm installs the tool, so the cooldown holds whatever npm the machine provides. Integrity is npm's own per-tarball verification, then an `npm audit signatures` pass that checks the registry signature and the Sigstore provenance of every installed package and fails the install on a mismatch; there is no repomatic-pinned checksum.
 
 ## Config resolution

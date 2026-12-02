@@ -196,8 +196,7 @@ def create_issue(
     ])
     issue_number, _url = parse_create_output(output, "issue")
     logging.info(f"Created issue #{issue_number}")
-    add_labels(issue_number, labels, repository=repository)
-    add_labels(issue_number, (), assignees=assignees, repository=repository)
+    add_labels(issue_number, labels, assignees=assignees, repository=repository)
     return issue_number
 
 

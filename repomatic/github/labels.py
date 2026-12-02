@@ -412,7 +412,7 @@ def labels_for_thread(
 
 
 def serialize_inline_labels(entries: list[dict[str, Any]]) -> str:
-    """Serialize `[tool.repomatic.labels.extra]` entries to a labelmaker TOML config.
+    """Serialize `[[tool.repomatic.labels.extra]]` entries to a labelmaker TOML config.
 
     Each entry becomes a `[[profiles.default.labels]]` block under the `default`
     profile, carrying every per-label field of labelmaker's specification
@@ -510,7 +510,7 @@ def label_sources(
     In apply order: the bundled `labels.toml` under the `default` profile (and
     the `awesome` one for an `awesome-*` repository), the hand-written files of
     `extra-labels/` and the `labels.extra-files` downloads, then the inline
-    `[tool.repomatic.labels.extra]` definitions. Both {func}`apply_labels` and
+    `[[tool.repomatic.labels.extra]]` definitions. Both {func}`apply_labels` and
     {func}`declared_label_names` read this one list, so a label the sync
     creates is never reported as undeclared.
 

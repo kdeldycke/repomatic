@@ -129,7 +129,8 @@ def _template_section(
     replaces the placeholder where it stands, so the key keeps its position.
 
     :param comp: The component whose template is parsed.
-    :param document: The parsed `pyproject.toml` the section goes into.
+    :param document: The parsed `pyproject.toml` the section goes into. An empty
+        mapping keeps the placeholders of the template.
     """
     section = tomlrt.loads(_strip_header_comments(get_data_content(comp.source_file)))
     for key, value in comp.seed_values(document).items():
@@ -332,7 +333,9 @@ def _rebuild_section(doc: tomlrt.Document, comp: ToolConfigComponent) -> None:
     omits, extra items in shared arrays, and extra keys in shared nested
     tables. The template wins on shared scalars and on array-of-tables entries
     that share a `graft_identity_keys` slot; `comp.preserved_keys` overrides
-    that for named top-level keys, like `current_version`.
+    that for named top-level keys, like `current_version`. A preserved key that
+    is also seeded keeps its local value only when that value differs from the
+    template placeholder, or when the project declares no source value.
 
     :param doc: The parsed `pyproject.toml`, whose `[tool]` table holds the
         section. Mutated in place.
@@ -348,10 +351,17 @@ def _rebuild_section(doc: tomlrt.Document, comp: ToolConfigComponent) -> None:
         comp.graft_identity_keys,
     )
     # `preserved_keys` are authoritative locally: the local value overrides
-    # the template placeholder.
+    # the template. A seeded key whose local value is still the placeholder of
+    # the template, parsed here without seeding, carries no local decision: the
+    # seeded value stays.
+    placeholders = _template_section(comp, {})
+    seeded = comp.seed_values(doc)
     for key in comp.preserved_keys:
-        if key in existing_section:
-            new_section[key] = existing_section[key]
+        if key not in existing_section:
+            continue
+        if key in seeded and existing_section[key] == placeholders.get(key):
+            continue
+        new_section[key] = existing_section[key]
     tool_table[comp.tool_name] = new_section
 
 

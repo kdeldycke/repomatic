@@ -28,14 +28,13 @@ others) are computed from this single registry at the bottom of this module.
 from __future__ import annotations
 
 import hashlib
-import re
 from dataclasses import dataclass
 from enum import Enum, auto
 
 from .config import Config, location_path
 from .file_ops import normalize_text
 from .github.workflow_files import WORKFLOW_DIR
-from .upstream import AWESOME_TEMPLATE_SLUG
+from .upstream import AWESOME_TEMPLATE_SLUG, repo_url_re
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -430,7 +429,8 @@ class ToolConfigComponent(Component):
 
     Only meaningful when `sync_mode` is `ONGOING`. During replacement,
     these keys keep their value from the existing config rather than being
-    overwritten by the template placeholder.
+    overwritten by the template placeholder. A key also in `seeded_keys`
+    loses a local value that still equals the placeholder: see there.
     """
 
     seeded_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
@@ -441,7 +441,8 @@ class ToolConfigComponent(Component):
     reads `[project] version`. The merge writes the source value in place of
     the template value. The placeholder stays only when the project declares
     no source value, and a local value that `preserved_keys` keeps wins over
-    both.
+    both. A local value that still equals the placeholder, as an older template
+    wrote it, carries no local decision: the source value replaces it.
 
     For `bumpversion`, the `[[files]]` rule for `[project] version` searches the
     file for `current_version`. A placeholder that differs from the project
@@ -657,10 +658,21 @@ class RemovedAsset:
         :param repo_slug: The `owner/name` of the repository holding the orphan.
         """
         if repo_slug and self.component == "awesome-template":
-            text = re.sub(
-                rf"/{re.escape(repo_slug)}(?![\w.-])", f"/{AWESOME_TEMPLATE_SLUG}", text
-            )
+            text = repo_url_re(repo_slug).sub(f"/{AWESOME_TEMPLATE_SLUG}", text)
         return self.digest(text) in self.hashes
+
+    def applies_to(self, traits: RepoTraits) -> bool:
+        """Whether `init` writes the component of this asset to a repository.
+
+        Reads the scope of the live component. A repository out of that scope
+        never received the asset, so a file at its target that matches no
+        shipped revision is a file of its own. A dropped component, which the
+        registry no longer lists, keeps every repository in scope.
+
+        :param traits: What `init` read off the target repository.
+        """
+        component = COMPONENTS_BY_NAME.get(self.component)
+        return component is None or component.scope.matches(traits)
 
     def locate(self, path: str, config: Config | None) -> str:
         """Rebase *path*, in default-location form, onto the configured location.

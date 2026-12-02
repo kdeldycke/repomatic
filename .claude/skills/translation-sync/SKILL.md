@@ -18,7 +18,7 @@ argument-hint: '[lang-code]'
 
 ## Instructions
 
-You synchronize translated markdown files with their English sources. The translation workflow in these repositories is documented in `contributing.md` § Pull-requests and issues: contributors propagate changes to all `readme.*.md` files using automatic translation tools, and bilingual contributors refine the result later.
+You synchronize translated markdown files with their English sources. In these repositories, a maintainer adds each accepted link to every `readme.*.md` translation in the same commit.
 
 This skill automates the detection side: find what drifted, show the delta, and draft updated translations for the stale sections.
 
@@ -117,11 +117,10 @@ Flag files missing the badge block or with mismatched language entries.
 ### Guidelines
 
 - For `awesome-falsehood`, sections are in alphabetical order (per `contributing.md`). Verify the translation preserves this.
-- The PR template checklist item "I applied the changes to all translations in `readme.*.md` files" is the contributor-facing enforcement. This skill is the maintainer-facing verification.
 
 ### Next steps
 
 Suggest the user run:
 
-- `/awesome-triage` to check if any open PRs need translation updates before merging.
+- `/awesome-triage` to triage the link suggestions still open.
 - `/repomatic-upgrade` to verify broader upstream/downstream alignment.

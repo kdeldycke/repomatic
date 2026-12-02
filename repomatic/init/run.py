@@ -871,9 +871,12 @@ def run_init(
     """
     run = _InitRun(output_dir, config, repo, repo_slug)
     result = run.result
-    # The awesome trait only decides scope, which a named component bypasses:
-    # the slug lookup is spared to such a run.
-    traits = _detect_traits(output_dir, run.given_slug if components else run.repo_slug)
+    # The slug serves the awesome trait, which only decides scope, and the
+    # check of removed awesome-template copies. A named component bypasses
+    # scope, so the slug lookup is spared to such a run: an orphan copy that
+    # matches only through its slug waits for the next bare run.
+    slug = run.given_slug if components else run.repo_slug
+    traits = _detect_traits(output_dir, slug)
     selection = _select(run, components, traits)
 
     # Detect excluded files that still exist on disk.
@@ -891,7 +894,7 @@ def run_init(
     # repo, where the data files for these tombstones no longer exist anyway.
     if not traits.is_source:
         result.removed_prunable, result.removed_review = detect_removed_assets(
-            output_dir, config, run.repo_slug
+            output_dir, config, slug, traits
         )
 
     logging.debug(f"Selected components: {', '.join(sorted(selection.names))}")

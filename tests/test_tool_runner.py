@@ -87,6 +87,7 @@ from repomatic.tooling.registry import (
     tool_summary,
 )
 from repomatic.tooling.runner import (
+    NPM_AUDIT_BACKOFF_SECONDS,
     NPM_INSTALL_FLAGS,
     TOOL_CRASH_EXIT_CODE,
     ConfigLevel,
@@ -94,6 +95,7 @@ from repomatic.tooling.runner import (
     _build_install_args,
     _digest_targets,
     _install_npm,
+    _npm_audit_signatures,
     _npm_supports_cooldown,
     _path_tools_env,
     _prepare,
@@ -543,22 +545,66 @@ def test_install_npm_command_shape(mock_which, mock_run, tmp_path):
     ]
 
 
+@patch("repomatic.tooling.runner.sleep")
 @patch("repomatic.tooling.runner.subprocess.run")
 @patch("repomatic.tooling.runner.shutil.which", return_value="/usr/bin/npm")
-def test_install_npm_rejects_an_unverified_signature(mock_which, mock_run, tmp_path):
-    """A failed signature audit fails the install, after the tool landed."""
-    # Both installs succeed; the first audit fails.
+def test_install_npm_rejects_an_unverified_signature(
+    mock_which, mock_run, mock_sleep, tmp_path
+):
+    """A signature audit that fails each attempt fails the install."""
+    # Both installs succeed; then each attempt at the first audit fails.
+    attempts = len(NPM_AUDIT_BACKOFF_SECONDS) + 1
     mock_run.side_effect = [
         MagicMock(returncode=0),
         MagicMock(returncode=0),
-        MagicMock(returncode=1),
+        *[MagicMock(returncode=1)] * attempts,
     ]
     _fake_npm_prefixes(tmp_path, NPM_BOOTSTRAP_TOOL, "awesome-lint")
 
     with pytest.raises(ToolInstallError, match="audit signatures"):
         _install_npm(TOOL_REGISTRY["awesome-lint"], tmp_path, cooldown_days=0)
 
-    assert mock_run.call_count == 3
+    assert mock_run.call_count == 2 + attempts
+
+
+@patch("repomatic.tooling.runner.sleep")
+@patch("repomatic.tooling.runner.subprocess.run")
+def test_npm_audit_signatures_retries_a_transient_failure(
+    mock_run, mock_sleep, tmp_path, caplog
+):
+    """A failed audit that passes on its next attempt verifies the prefix."""
+    mock_run.side_effect = [MagicMock(returncode=1), MagicMock(returncode=0)]
+
+    with caplog.at_level(logging.WARNING):
+        _npm_audit_signatures("/usr/bin/npm", tmp_path)
+
+    assert mock_run.call_count == 2
+    assert mock_run.call_args_list[0] == mock_run.call_args_list[1]
+    assert [c.args[0] for c in mock_sleep.call_args_list] == [
+        NPM_AUDIT_BACKOFF_SECONDS[0]
+    ]
+    assert f"retrying in {NPM_AUDIT_BACKOFF_SECONDS[0]}s" in caplog.text
+
+
+@patch("repomatic.tooling.runner.sleep")
+@patch("repomatic.tooling.runner.subprocess.run")
+def test_npm_audit_signatures_fails_after_the_last_attempt(
+    mock_run, mock_sleep, tmp_path, caplog
+):
+    """An audit that fails each attempt raises, after one warning per retry."""
+    mock_run.return_value = MagicMock(returncode=1)
+
+    with (
+        caplog.at_level(logging.WARNING),
+        pytest.raises(ToolInstallError, match="exit code 1"),
+    ):
+        _npm_audit_signatures("/usr/bin/npm", tmp_path)
+
+    assert mock_run.call_count == len(NPM_AUDIT_BACKOFF_SECONDS) + 1
+    assert [c.args[0] for c in mock_sleep.call_args_list] == list(
+        NPM_AUDIT_BACKOFF_SECONDS
+    )
+    assert caplog.text.count("retrying in") == len(NPM_AUDIT_BACKOFF_SECONDS)
 
 
 @patch("repomatic.tooling.runner.subprocess.run")

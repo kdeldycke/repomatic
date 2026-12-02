@@ -3313,10 +3313,22 @@ def test_skips_already_up_to_date(tmp_path: Path, toml_file) -> None:
             id="local-current-version-wins",
         ),
         pytest.param(
+            '[project]\nname = "papaya"\nversion = "1.2.3"\n\n'
+            '[tool.bumpversion]\ncurrent_version = "{placeholder}"\n',
+            "1.2.3",
+            id="stored-placeholder-replaced",
+        ),
+        pytest.param(
             '[project]\nname = "papaya"\ndynamic = ["version"]\n',
             # The template placeholder, read in the test body.
             None,
             id="no-project-version",
+        ),
+        pytest.param(
+            '[project]\nname = "papaya"\ndynamic = ["version"]\n\n'
+            '[tool.bumpversion]\ncurrent_version = "{placeholder}"\n',
+            None,
+            id="stored-placeholder-without-project-version",
         ),
     ),
 )
@@ -3328,14 +3340,16 @@ def test_bumpversion_current_version_follows_the_project(
     The `[[files]]` rule for `[project] version` searches for
     `current_version`, so a template placeholder that differs from the project
     version fails the first bump. A `current_version` the section already sets
-    is kept, and the placeholder lands only in a project that declares no
-    version.
+    is kept, unless it is the placeholder an older template wrote. The
+    placeholder lands only in a project that declares no version.
     """
-    result = init_config("bumpversion", toml_file(content))
+    placeholder = _template("bumpversion.toml")["current_version"]
+    result = init_config(
+        "bumpversion", toml_file(content.replace("{placeholder}", placeholder))
+    )
 
     assert result is not None
     synced = tomlrt.loads(result)["tool"]["bumpversion"]["current_version"]
-    placeholder = _template("bumpversion.toml")["current_version"]
     assert synced == (expected or placeholder)
 
 
@@ -4459,6 +4473,29 @@ def test_explicit_component_bypasses_scope_exclusion(
     assert "changelog.md" in set(result.created)
 
 
+def test_named_component_spares_the_slug_lookup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A named component resolves no repository slug it was not given.
+
+    The lookup can call `gh`. Scope does not apply to a named component, and an
+    awesome-template orphan that matches only through the slug waits for the
+    next bare run.
+    """
+    monkeypatch.chdir(tmp_path)
+
+    class _NoSlugLookup:
+        @property
+        def repo_slug(self) -> str:
+            raise AssertionError("init looked the repository slug up")
+
+    monkeypatch.setattr(init_run, "Metadata", _NoSlugLookup)
+
+    result = run_init_here(tmp_path, components=["labels"])
+
+    assert result.created
+
+
 def test_include_config_bypasses_scope_exclusion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
@@ -5127,10 +5164,73 @@ def test_detect_removed_assets_reverses_the_awesome_template_url_rewrite(
         encoding="UTF-8",
     )
 
+    awesome = RepoTraits(is_awesome=True)
     # Without the slug of the repository, the copy reads as edited.
-    assert detect_removed_assets(tmp_path, None) == ([], [(rel, "moved on")])
+    assert detect_removed_assets(tmp_path, None, None, awesome) == (
+        [],
+        [(rel, "moved on")],
+    )
     # With it, the copy is the shipped one.
-    assert detect_removed_assets(tmp_path, None, "fruit/awesome-papaya") == (
+    assert detect_removed_assets(tmp_path, None, "fruit/awesome-papaya", awesome) == (
+        [(rel, "moved on")],
+        [],
+    )
+
+
+def test_detect_removed_assets_leaves_a_code_project_its_own_template(
+    tmp_path: Path,
+) -> None:
+    """A pull request template that no awesome list wrote is the repository's own.
+
+    Only an awesome list received the pull request template of
+    `awesome-template`. In a code project, a file at that path that matches no
+    shipped revision is neither reported nor deleted. The same file in an
+    awesome list stays an edited copy, for review.
+    """
+    rel = ".github/pull_request_template.md"
+    target = tmp_path / rel
+    target.parent.mkdir(parents=True)
+    target.write_text("## Recipe\n\nWhich fruit does it add?\n", encoding="UTF-8")
+
+    code_project = RepoTraits(is_python=True, is_package=True)
+    assert detect_removed_assets(tmp_path, None, "fruit/orchard", code_project) == (
+        [],
+        [],
+    )
+    awesome = RepoTraits(is_awesome=True)
+    prunable, review = detect_removed_assets(
+        tmp_path, None, "fruit/awesome-papaya", awesome
+    )
+    assert prunable == []
+    assert [path for path, _successor in review] == [rel]
+
+
+@pytest.mark.parametrize(
+    "traits",
+    (
+        pytest.param(RepoTraits(is_python=True), id="code-project"),
+        pytest.param(RepoTraits(is_awesome=True), id="awesome-list"),
+    ),
+)
+def test_detect_removed_assets_prunes_a_shipped_copy_in_any_scope(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, traits: RepoTraits
+) -> None:
+    """An exact copy of a shipped revision is prunable, in or out of scope."""
+    rel = ".github/pull_request_template.md"
+    shipped = "Suggest one fruit per issue.\n"
+    asset = RemovedAsset(
+        "awesome-template",
+        rel,
+        "1.0.0",
+        (RemovedAsset.digest(shipped),),
+        successor="moved on",
+    )
+    monkeypatch.setattr("repomatic.init.removed_assets.REMOVED_ASSETS", (asset,))
+    target = tmp_path / rel
+    target.parent.mkdir(parents=True)
+    target.write_text(shipped, encoding="UTF-8")
+
+    assert detect_removed_assets(tmp_path, None, None, traits) == (
         [(rel, "moved on")],
         [],
     )

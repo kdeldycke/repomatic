@@ -38,14 +38,6 @@ if TYPE_CHECKING:
 AWESOME_TEMPLATE_SLUG = "kdeldycke/awesome-template"
 """Source slug embedded in bundled awesome-template files, rewritten at sync time."""
 
-AWESOME_TEMPLATE_URL_RE = re.compile(rf"/{re.escape(AWESOME_TEMPLATE_SLUG)}(?![\w.-])")
-"""A URL path naming the template repository itself.
-
-The lookahead stops a longer repository name, like `awesome-template-v2`, from
-matching. Whatever else follows the slug matches: a `/blob/` path, a `#readme`
-fragment, or the end of the link.
-"""
-
 DEFAULT_REPO: str = "kdeldycke/repomatic"
 """Default upstream repository for reusable workflows."""
 
@@ -113,6 +105,22 @@ Paths starting with this prefix (but not matching
 they reference files that only exist in the upstream repository (like
 `repomatic/data/labels.toml`).
 """
+
+
+def repo_url_re(slug: str) -> re.Pattern[str]:
+    """Match a URL path that names the repository *slug* itself.
+
+    The lookahead stops a longer repository name, like `awesome-template-v2`, from
+    matching. Whatever else follows the slug matches: a `/blob/` path, a `#readme`
+    fragment, or the end of the link.
+
+    :param slug: The repository, in `owner/name` form.
+    """
+    return re.compile(rf"/{re.escape(slug)}(?![\w.-])")
+
+
+AWESOME_TEMPLATE_URL_RE = repo_url_re(AWESOME_TEMPLATE_SLUG)
+"""A URL path naming the template repository itself: see {func}`repo_url_re`."""
 
 
 def is_awesome_repo(name: str) -> bool:

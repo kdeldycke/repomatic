@@ -19,9 +19,9 @@
 The Actions policies and the immutable releases setting each read one endpoint,
 through a {class}`RepoSettingProbe`. The rulesets and the branch protection
 rules decide how the default branch is protected. The Secret Protection settings
-come with the repository object the context reads. The PyPI Trusted Publisher
-entry, the repository secrets and the `REPOMATIC_PAT` permissions complete the
-list.
+and the pull request policy come with the repository object the context reads.
+The PyPI Trusted Publisher entry, the repository secrets and the `REPOMATIC_PAT`
+permissions complete the list.
 
 ```{note}
 Most of these endpoints need the `Administration: Read-only` permission. A

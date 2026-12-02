@@ -781,31 +781,55 @@ def test_labels_metadata_runs_for_the_labelling_events() -> None:
     assert readers == ["apply-labels"]
 
 
-# Autofix jobs that run without a `needs: metadata` edge, so the central gate
-# cannot skip them: each repeats the CHANGELOG_COMMIT_PREFIX clause on its own
-# `if:`.
-AUTOFIX_METADATA_INDEPENDENT_JOBS = ("fix-typos", "setup-guide", "sync-repomatic")
+AUTOFIX_UNGATED_JOBS = {
+    "sync-runner-images": (
+        "Runs on a schedule or a manual dispatch only, so no version-bump push"
+        " starts it."
+    ),
+}
+"""Autofix jobs outside the metadata gate that repeat no version-bump gate, and why."""
 
 
-@pytest.mark.parametrize("job_name", AUTOFIX_METADATA_INDEPENDENT_JOBS)
-def test_autofix_independent_jobs_repeat_version_bump_gate(job_name: str) -> None:
-    """Metadata-independent autofix jobs carry their own version-bump gate."""
-    jobs = load_workflow("autofix.yaml").get("jobs", {})
-    job = jobs.get(job_name)
-    assert job is not None, f"autofix.yaml no longer defines {job_name}"
-    assert "metadata" not in (job.get("needs") or ()), (
-        f"{job_name} now depends on metadata: drop it from "
-        "AUTOFIX_METADATA_INDEPENDENT_JOBS, the central gate covers it"
-    )
-    if_expr = job.get("if", "")
+def _job_needs(job: dict[str, Any]) -> list[str]:
+    """The jobs *job* waits for: `needs:` takes one name or a list of them."""
+    needs = job.get("needs") or []
+    return [needs] if isinstance(needs, str) else list(needs)
+
+
+def test_autofix_independent_jobs_repeat_version_bump_gate() -> None:
+    """Every autofix job the metadata gate does not skip repeats that gate.
+
+    A skipped `metadata` job skips every job that needs it, directly or through
+    another job. Any other job runs on a version-bump push unless its own `if:`
+    repeats the CHANGELOG_COMMIT_PREFIX clause, or {data}`AUTOFIX_UNGATED_JOBS`
+    names why it needs none.
+    """
+    jobs = load_workflow("autofix.yaml")["jobs"]
+
+    def behind_metadata(name: str, seen: frozenset[str] = frozenset()) -> bool:
+        needs = _job_needs(jobs[name])
+        return "metadata" in needs or any(
+            behind_metadata(need, seen | {name}) for need in needs if need not in seen
+        )
+
+    independent = {
+        name for name in jobs if name != "metadata" and not behind_metadata(name)
+    }
     clause = (
         "!startsWith(github.event.head_commit.message || '', "
         f"'{CHANGELOG_COMMIT_PREFIX}')"
     )
-    assert clause in if_expr, (
-        f"autofix.yaml:{job_name}: if must repeat the version-bump gate "
-        f"{clause!r}, got {if_expr!r}"
+    ungated = sorted(
+        name
+        for name in independent - AUTOFIX_UNGATED_JOBS.keys()
+        if clause not in (jobs[name].get("if") or "")
     )
+    assert not ungated, (
+        f"autofix.yaml: {ungated} run without `needs: metadata` and do not repeat"
+        f" the version-bump gate {clause!r} in their `if:`."
+    )
+    stale = sorted(AUTOFIX_UNGATED_JOBS.keys() - independent)
+    assert not stale, f"AUTOFIX_UNGATED_JOBS names jobs the gate covers: {stale}"
 
 
 def test_changelog_prefix_is_the_machinery_invariant() -> None:
