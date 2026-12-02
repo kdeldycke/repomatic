@@ -59,6 +59,7 @@ from .settings import (
     check_notifications_secret,
     check_pat_permissions,
     check_pat_scope,
+    check_pull_request_creation_policy,
     check_pypi_trusted_publisher,
     check_secret_scanning,
     check_sha_pinning_required,
@@ -569,6 +570,19 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " repository needs a paid license for both, so the check leaves it out"
         ),
         applies=lambda ctx: bool(ctx.repo) and not ctx.is_private,
+    ),
+    RepoCheck(
+        "pull-request-creation-policy",
+        check_pull_request_creation_policy,
+        summary="Pull requests restricted to collaborators, for a public repository",
+        description=(
+            "Warns when anyone can open a pull request on a public repository, so"
+            " outsiders report in issues instead. An awesome list takes its link"
+            " submissions as pull requests, so the check leaves it out"
+        ),
+        applies=lambda ctx: (
+            bool(ctx.repo) and not ctx.is_private and not ctx.is_awesome
+        ),
     ),
     RepoCheck(
         # Gated on `is_package`, not on `package_name`: a uv virtual project

@@ -74,6 +74,7 @@ def _offline_setup_guide(
     fork_pr_ok: CheckResult | None = None,
     sha_pinning_ok: CheckResult | None = None,
     secret_scanning_ok: CheckResult | None = None,
+    pr_policy_ok: CheckResult | None = None,
     pypi_ok: CheckResult | None = None,
     pages_ok: CheckResult | None = None,
     owner_type: str = "User",
@@ -96,6 +97,7 @@ def _offline_setup_guide(
     :param fork_pr_ok: Return of the fork-PR approval-policy check.
     :param sha_pinning_ok: Return of the SHA-pinning-required check.
     :param secret_scanning_ok: Return of the secret scanning check.
+    :param pr_policy_ok: Return of the pull request creation policy check.
     :param pypi_ok: Return of the PyPI Trusted Publisher check.
     :param pages_ok: Return of the Pages deployment-source check.
     :param owner_type: Owner `type` of the repository object the context reads.
@@ -119,6 +121,8 @@ def _offline_setup_guide(
         sha_pinning_ok = CheckResult(True, "SHA pinning required: enabled.")
     if secret_scanning_ok is None:
         secret_scanning_ok = CheckResult(True, "Push protection is enabled.")
+    if pr_policy_ok is None:
+        pr_policy_ok = CheckResult(True, "Only collaborators can open a pull request.")
     if pypi_ok is None:
         pypi_ok = CheckResult(True, "Trusted publisher is configured.")
     if pages_ok is None:
@@ -167,6 +171,12 @@ def _offline_setup_guide(
             patch(
                 "repomatic.setup_guide.check_secret_scanning",
                 return_value=secret_scanning_ok,
+            )
+        )
+        enter(
+            patch(
+                "repomatic.setup_guide.check_pull_request_creation_policy",
+                return_value=pr_policy_ok,
             )
         )
         enter(
@@ -479,6 +489,7 @@ def test_setup_guide_leaves_out_what_a_private_repository_cannot_do(
     assert ("Protect the main branch" in body) is has_issues
     assert ("Require approval for fork PR workflows" in body) is not private
     assert ("Enable Secret Protection and push protection" in body) is not private
+    assert ("Restrict pull requests to collaborators" in body) is not private
 
 
 @pytest.mark.parametrize(
@@ -523,8 +534,23 @@ GATE_EXEMPT_STEPS = {
     "Verify the setup",
     # Informational, per the gate comment in `manage_setup_guide`.
     "Enable immutable releases",
+    # A recommendation: a project may want outside pull requests.
+    "Restrict pull requests to collaborators",
 }
 """Setup steps deliberately left out of the issue's close gate."""
+
+
+def test_setup_guide_pull_request_policy_never_holds_the_issue_open():
+    """A policy open to anyone renders the step, and the issue still closes."""
+    with _offline_setup_guide(
+        pr_policy_ok=CheckResult(False, "Anyone can open a pull request.")
+    ) as (lifecycle, bodies):
+        _invoke(
+            ["setup-guide", "--has-pat", "--repo", REPO_SLUG, "--has-virustotal-key"],
+            env=FULLY_CONFIGURED,
+        )
+    assert lifecycle.call_args_list[0][1]["has_issues"] is False
+    assert "Restrict pull requests to collaborators" in bodies[0]
 
 
 def test_setup_guide_requests_administration_permission():

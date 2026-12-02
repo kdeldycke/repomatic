@@ -41,6 +41,7 @@ from .lint_repo.settings import (
     check_branch_ruleset_on_default,
     check_fork_pr_approval_policy,
     check_immutable_releases,
+    check_pull_request_creation_policy,
     check_pypi_trusted_publisher,
     check_secret_scanning,
     check_sha_pinning_required,
@@ -383,6 +384,19 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         applies=lambda ctx: not ctx.is_private,
         # No `CANNOT_VERIFY` note: GitHub leaves the settings out of its answer
         # instead of a `403`, so no probe can name a missing permission.
+        tolerates_unknown=True,
+    ),
+    SetupStep(
+        placeholder="step_pull_request_policy",
+        title="Restrict pull requests to collaborators",
+        template="setup-guide-pull-request-policy",
+        probe=lambda ctx: _probe_setting(ctx, check_pull_request_creation_policy),
+        # A private repository takes no outside pull request, and an awesome
+        # list takes its link submissions as pull requests.
+        applies=lambda ctx: not ctx.is_private and not ctx.is_awesome,
+        # A recommendation: a project may want outside pull requests, and no
+        # setting records that choice, so the step never holds the issue open.
+        gates_closure=False,
         tolerates_unknown=True,
     ),
     SetupStep(

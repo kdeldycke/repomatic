@@ -68,6 +68,7 @@ PROGRAMMATIC_TEMPLATES = frozenset({
     "setup-guide-fork-pr-approval",
     "setup-guide-notifications-pat",
     "setup-guide-pages-source",
+    "setup-guide-pull-request-policy",
     "setup-guide-pypi-trusted-publisher",
     "setup-guide-secret-scanning",
     "setup-guide-sha-pinning-required",

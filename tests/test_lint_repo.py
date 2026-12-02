@@ -98,6 +98,7 @@ from repomatic.lint_repo.settings import (
     check_immutable_releases,
     check_pat_permissions,
     check_pat_scope,
+    check_pull_request_creation_policy,
     check_pypi_trusted_publisher,
     check_secret_scanning,
     check_sha_pinning_required,
@@ -306,7 +307,10 @@ def test_is_private(repo_object, is_private):
     assert _offline(repo="owner/repo", repo_object=repo_object).is_private is is_private
 
 
-@pytest.mark.parametrize("name", ("fork-pr-approval-policy", "secret-scanning"))
+@pytest.mark.parametrize(
+    "name",
+    ("fork-pr-approval-policy", "pull-request-creation-policy", "secret-scanning"),
+)
 @pytest.mark.parametrize(
     ("repo_object", "applies"),
     (
@@ -4421,6 +4425,43 @@ def test_check_secret_scanning(repo_object, passed, fragment):
     result = check_secret_scanning(ctx)
     assert result.passed is passed
     assert fragment in result.message
+
+
+@pytest.mark.parametrize(
+    ("repo_object", "passed", "fragment"),
+    (
+        pytest.param(
+            {"pull_request_creation_policy": "collaborators_only"},
+            True,
+            "Only collaborators",
+            id="collaborators-only",
+        ),
+        pytest.param(
+            {"pull_request_creation_policy": "all"},
+            False,
+            "Restrict it to collaborators under https://github.com/owner/repo/settings",
+            id="anyone",
+        ),
+        pytest.param({"private": False}, None, "skipped", id="policy-absent"),
+        pytest.param(None, None, "skipped", id="unreadable-repository"),
+    ),
+)
+def test_check_pull_request_creation_policy(repo_object, passed, fragment):
+    """Only a policy open to anyone fails; one not read at all skips."""
+    ctx = _offline(repo="owner/repo", repo_object=repo_object)
+    result = check_pull_request_creation_policy(ctx)
+    assert result.passed is passed
+    assert fragment in result.message
+
+
+def test_pull_request_creation_policy_leaves_an_awesome_list_out():
+    """An awesome list takes its link submissions as pull requests."""
+    ctx = _offline(
+        repo="owner/awesome-fruits",
+        repo_name="awesome-fruits",
+        repo_object={"private": False},
+    )
+    assert _roster_check("pull-request-creation-policy").applies(ctx) is False
 
 
 # ---------------------------------------------------------------------------

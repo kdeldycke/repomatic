@@ -286,6 +286,31 @@ def check_secret_scanning(ctx: LintContext) -> CheckResult:
     )
 
 
+def check_pull_request_creation_policy(ctx: LintContext) -> CheckResult:
+    """Check that only collaborators can open a pull request.
+
+    An outside pull request costs the maintainer a review, and AI tools make
+    such pull requests cheap to produce. With `pull_request_creation_policy`
+    at `collaborators_only`, outsiders report in issues instead, and the pull
+    requests already open stay readable.
+
+    :return: A `CheckResult`. `passed` is `None` when the repository object
+        carries no policy.
+    """
+    policy = (ctx.repo_object or {}).get("pull_request_creation_policy")
+    if policy == "collaborators_only":
+        return CheckResult(True, "Only collaborators can open a pull request.")
+    if policy == "all":
+        return CheckResult(
+            False,
+            "Anyone can open a pull request. Restrict it to collaborators under"
+            f" https://github.com/{ctx.slug}/settings",
+        )
+    return CheckResult(
+        None, "Pull request policy check: skipped (the policy could not be read)."
+    )
+
+
 def check_tag_protection_rules(ctx: LintContext) -> CheckResult:
     """Check that no tag ruleset can block the `create-tag` workflow job.
 
