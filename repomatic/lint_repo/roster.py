@@ -596,9 +596,10 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         description=(
             "Warns when a workflow with steps of its own has no top-level"
             " `permissions` key. Also warns when a job calling a reusable workflow"
-            " under `permissions: {}` declares no `permissions:` of its own: GitHub"
-            " then aborts the run at startup once a nested job requests a scope the"
-            " caller never granted. Also warns when a job checks out the repository"
+            " declares no `permissions:` of its own: it then hands down the"
+            " repository default token, read-only on a new repository, and GitHub"
+            " aborts the run at startup once a nested job requests a scope that"
+            " token lacks. Also warns when a job checks out the repository"
             " with no `contents` scope, which a private repository refuses"
         ),
     ),

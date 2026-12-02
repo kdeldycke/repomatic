@@ -140,22 +140,18 @@ def check_workflow_permissions(ctx: LintContext) -> list[CheckResult]:
        jobs default to no scopes rather than the repository default.
     2. A job that calls a reusable workflow (a job-level `uses:`) hands its
        own permissions *down*, and the reusable workflow's jobs are capped by
-       them: they cannot escalate beyond what the caller grants. So under a
-       top-level `permissions: {}`, a reusable-call job with no
-       `permissions:` block of its own passes `{}` to the called workflow,
-       and GitHub aborts the run at startup the moment a nested job requests a
-       scope the caller never granted. Such a job must name the union of the
-       scopes its reusable workflow needs (mirror the reusable workflow's own
-       top-level `{}` plus per-job grants).
+       them: they cannot escalate beyond what the caller grants. A
+       reusable-call job with no `permissions:` block of its own hands down
+       the repository default token, which is read-only on a new repository,
+       or no scope at all under a top-level `permissions: {}`. GitHub then
+       aborts the run at startup the moment a nested job requests a scope the
+       caller never granted. Such a job must name the union of the scopes its
+       reusable workflow needs (mirror the reusable workflow's own top-level
+       `{}` plus per-job grants).
     3. A job that checks out its repository with a token holding no
        `contents` scope. Any token reads a public repository, so the checkout
        works until the repository goes private, and then fails with
        `Repository not found`.
-
-    A thin caller with *no* top-level `permissions` key is fine: its jobs
-    inherit the repository default, which the reusable workflow's own
-    `permissions:` blocks then cap. The failure is specifically an empty
-    top-level `permissions: {}` starving an unqualified reusable call.
     """
     if not ctx.workflows:
         return [
@@ -165,19 +161,13 @@ def check_workflow_permissions(ctx: LintContext) -> list[CheckResult]:
     results: list[CheckResult] = []
     for wf_path, data in ctx.workflows.items():
         has_custom_steps = any("steps" in job for _name, job in jobs_of(data))
-        # Reusable-workflow-calling jobs (a job-level `uses:`) that would
-        # inherit an empty top-level `permissions: {}` because they declare no
-        # `permissions:` of their own. `data.get("permissions") == {}` matches
-        # only the empty mapping, not an absent key (which yields the repo
-        # default) nor a populated one.
-        starved_calls = (
-            sorted(
-                name
-                for name, job in jobs_of(data)
-                if job.get("uses") and "permissions" not in job
-            )
-            if data.get("permissions") == {}
-            else []
+        # Reusable-workflow-calling jobs (a job-level `uses:`) that declare no
+        # `permissions:` of their own, so they hand down whatever token the
+        # workflow level gives them.
+        starved_calls = sorted(
+            name
+            for name, job in jobs_of(data)
+            if job.get("uses") and "permissions" not in job
         )
         starved_checkouts = sorted(
             name
@@ -201,11 +191,12 @@ def check_workflow_permissions(ctx: LintContext) -> list[CheckResult]:
             joined = ", ".join(f"`{name}`" for name in starved_calls)
             failures.append(
                 f"Workflow {wf_path.name}: {joined} call a reusable workflow"
-                f" under a top-level `permissions: {{}}` without their own"
-                f" `permissions:` block, so GitHub rejects the run at startup"
-                f" once a nested job requests a scope the caller never granted."
-                f" Grant each job the union of the scopes its reusable workflow"
-                f" needs."
+                f" without their own `permissions:` block. They hand down the"
+                f" repository default token, read-only on a new repository, or"
+                f" no scope under a top-level `permissions: {{}}`, and GitHub"
+                f" rejects the run at startup once a nested job requests a scope"
+                f" that token lacks. Grant each job the union of the scopes its"
+                f" reusable workflow needs."
             )
         if starved_checkouts:
             joined = ", ".join(f"`{name}`" for name in starved_checkouts)

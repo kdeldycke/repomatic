@@ -7,6 +7,7 @@
 
 - Add `workflow.extend-paths`, which appends entries to the `paths:` filter of one workflow and, unlike a `workflow.paths` override, keeps its canonical list.
 - `lint-repo` and `setup-guide` now ask a public repository to turn on Secret Protection and push protection.
+- `lint-repo` now flags a job that calls a reusable workflow without its own `permissions:` block, not only under a top-level `permissions: {}`.
 - Bump Nuitka from `4.3.5` to `4.4`, which gives its include directories stable paths, and stop writing `base_dir` into `ccache.conf`.
 - `repomatic run nuitka` runs Nuitka from a `uv run --with` layer again, and no longer installs it into the project virtualenv.
 - `repomatic run nuitka` no longer writes `ccache.conf`, whose one setting the release workflow already exports as `CCACHE_COMPILERCHECK`.
@@ -23,6 +24,7 @@
 - Fix uv copying every file it installs into the venv in the `compile-binaries` job of `release.yaml`, on a Windows x86 runner and in a `manylinux` container: the uv cache now sits beside the checkout.
 - Fix `lint-deps` and the release PR banner awaiting a `sync-dep-sources` swap for a git `rev` or `tag` pin, which only a `branch` track gets.
 - Fix `pr-sync` reporting `Base branch 'main' does not exist` on any failed fetch: it now shows git's error unless the branch is really missing.
+- Fix thin callers aborting at startup on a new repository, whose default token is read-only: each caller job now grants its reusable workflow's scopes.
 - Keep `run` downloading the tool binaries of the machine under `extra-platforms` `15.0.0`, not of an emulated Python.
 
 ## [`8.5.0` (2026-11-27)](https://github.com/kdeldycke/repomatic/compare/v8.4.0...v8.5.0)

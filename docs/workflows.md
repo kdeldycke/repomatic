@@ -6,7 +6,7 @@ The `repomatic` CLI is invoked in CI from [reusable GitHub Actions workflows](ht
 
 The fastest way to adopt these workflows is with `repomatic init` (see [Quick start](install.md#quick-start)). It generates all the thin-caller workflow files for you.
 
-If you prefer to set up a single workflow manually, create a `.github/workflows/lint.yaml` file [using the `uses` syntax](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow). The caller needs every trigger and every secret of the workflow it calls, and `lint-repo` warns when one is missing:
+If you prefer to set up a single workflow manually, create a `.github/workflows/lint.yaml` file [using the `uses` syntax](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow). The caller needs every trigger and every secret of the workflow it calls, and `lint-repo` warns when one is missing. Its job also needs a `permissions:` block with the scopes of the workflow it calls, because the default token of a new repository is read-only:
 
 ```{code-block} yaml
 name: Lint
@@ -15,9 +15,13 @@ on:
   push:
   pull_request:
 
+permissions: {}
+
 jobs:
   lint:
     uses: kdeldycke/repomatic/.github/workflows/lint.yaml@v8.4.0
+    permissions:
+      contents: read
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
@@ -600,7 +604,7 @@ The `publish-pypi` job lives here rather than inside a reusable lane so each rep
 
 `repomatic init` regenerates this file on every sync, and unlike a single-job thin caller it has jobs of its own, so two properties are worth knowing:
 
-- It always carries a deny-by-default top-level `permissions: {}`, like a thin caller that holds a downstream job, with each managed lane declaring only the scopes its reusable workflow needs. Without it, a consumer job appended below the managed lanes would run with the repository's default token scopes.
+- It always carries a deny-by-default top-level `permissions: {}`, like every thin caller, with each managed lane declaring only the scopes its reusable workflow needs. Without it, a consumer job appended below the managed lanes would run with the repository's default token scopes.
 - Extra `needs:` edges a consumer declares on the `release` lane survive the sync. That is what lets a caller-side asset build job gate the engine, as [§ Extra release assets](#extra-release-assets-extra-assets) instructs. An edge naming a managed lane (already in the canonical set), a job that no longer exists, or a job that exists only in the upstream workflow is dropped: the last would make GitHub reject the workflow at startup.
 
 ### 🐍 Publish to PyPI (`publish-pypi`)

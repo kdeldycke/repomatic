@@ -696,7 +696,6 @@ def generate_thin_caller(
     version: str = DEFAULT_VERSION,
     commit_sha: str | None = None,
     paths_spec: PathsSpec | None = None,
-    with_permissions: bool = False,
     existing: Mapping[str, Any] | None = None,
     config: Config | None = None,
 ) -> str:
@@ -715,6 +714,15 @@ def generate_thin_caller(
     (`@sha # version`), secure-by-default from the first commit. The
     `sync-action-pins` job bumps it once a newer release clears the cooldown.
 
+    Every caller pins a deny-by-default top-level `permissions: {}`, and grants
+    its managed job the scopes the reusable workflow needs (see
+    {func}`canonical_caller_permissions`). A caller job hands its token down to
+    the called workflow, which cannot widen it. Without the job-level grant, the
+    job hands down the repository default token, which is read-only on a new
+    repository. GitHub then aborts the run at startup once a nested job asks for
+    a write scope. The top-level `{}` gives a downstream job appended below the
+    managed one no scope until it declares its own.
+
     :param filename: Canonical workflow filename (e.g., `release.yaml`).
     :param repo: Upstream repository (default: `kdeldycke/repomatic`).
     :param version: Version reference (default: `main`).
@@ -722,14 +730,6 @@ def generate_thin_caller(
         When provided, produces `@sha # version`. When `None`, produces
         `@version`.
     :param paths_spec: Full paths-adaptation spec; defaults to no adaptation.
-    :param with_permissions: Emit an explicit permissions contract: a top-level
-        `permissions: {}` plus, on the managed job, the scopes the reusable
-        workflow needs (see {func}`canonical_caller_permissions`). Set when the
-        downstream file carries extra jobs of its own, whose custom `steps:`
-        are what make the top-level key worth pinning. Both halves ship
-        together: the top-level `{}` alone would starve the managed call, which
-        GitHub aborts at startup the moment a nested job asks for a scope the
-        caller never granted.
     :param existing: The parsed downstream file, when it already exists. Only
         `release.yaml` reads it, to carry over the extra `needs:` edges of its
         `release` lane; every other caller regenerates whole.
@@ -783,33 +783,26 @@ def generate_thin_caller(
         f"name: {info.name}",
         _render_triggers(triggers),
         "",
-    ]
-
-    if with_permissions:
-        lines.extend(["permissions: {}", ""])
-
-    lines.extend([
+        "permissions: {}",
+        "",
         "jobs:",
         "",
         f"  {main_job}:",
         f"    uses: {repo}/.github/workflows/{source}@{uses_ref}",
-    ])
+    ]
 
     # Restate the scopes the reusable workflow's own jobs declare. Under the
     # top-level `permissions: {}` above, this job would otherwise forward an
     # empty token and the called workflow could not escalate back out of it.
-    if with_permissions:
-        forwarded = canonical_caller_permissions(source)
-        if forwarded:
-            lines.append("    permissions:")
-            lines.extend(
-                f"      {scope}: {level}" for scope, level in forwarded.items()
-            )
-        else:
-            # No job upstream asks for a scope, so forwarding nothing is the
-            # accurate contract. Still spelled out, since an absent block would
-            # read as an oversight rather than a deliberate empty grant.
-            lines.append("    permissions: {}")
+    forwarded = canonical_caller_permissions(source)
+    if forwarded:
+        lines.append("    permissions:")
+        lines.extend(f"      {scope}: {level}" for scope, level in forwarded.items())
+    else:
+        # No job upstream asks for a scope, so forwarding nothing is the
+        # accurate contract. Still spelled out, since an absent block would
+        # read as an oversight rather than a deliberate empty grant.
+        lines.append("    permissions: {}")
 
     # Forward workflow_call inputs, so a manual dispatch of the thin caller
     # reaches the reusable workflow. Canonical workflows only declare
@@ -907,10 +900,6 @@ def render_thin_caller_for_target(
     existing = target.read_text(encoding="UTF-8") if target.exists() else None
     # Parsed once here, for both readers below.
     existing_data = load_workflow(existing) if existing else None
-    # Extra downstream jobs are read before generating, not after: their presence
-    # is what decides whether the caller spells out a permissions contract. Those
-    # jobs carry custom `steps:`, which is what makes a top-level
-    # `permissions: {}` worth pinning.
     extra = extract_extra_jobs(existing, repo, data=existing_data) if existing else ""
 
     content = generate_thin_caller(
@@ -919,7 +908,6 @@ def render_thin_caller_for_target(
         version,
         paths_spec=paths_spec,
         commit_sha=commit_sha,
-        with_permissions=extras_define_jobs(extra),
         existing=existing_data,
         config=config,
     )
@@ -1549,19 +1537,6 @@ def extract_extra_jobs(
     if job_indent != CANONICAL_JOB_INDENT:
         extra = _reindent(extra, CANONICAL_JOB_INDENT - job_indent)
     return extra
-
-
-def extras_define_jobs(extra: str) -> bool:
-    """Whether an extras fragment holds actual job definitions.
-
-    A fragment can be comments and blank lines only (a trailing note kept
-    after the managed lanes): that content is worth carrying over verbatim,
-    but it must not flip the caller into the explicit-permissions contract
-    reserved for real downstream jobs.
-    """
-    return any(
-        line.strip() and not line.strip().startswith("#") for line in extra.split("\n")
-    )
 
 
 _PATHS_BLOCK_RE = re.compile(

@@ -2520,8 +2520,8 @@ def test_instructions_file_name_warns_without_a_repository():
         ),
         pytest.param(
             "on: push\njobs:\n  build:\n    uses: ./.github/workflows/_build.yaml\n",
-            False,
-            None,
+            True,
+            "read-only on a new repository",
             id="reusable-call-repo-default",
         ),
         pytest.param(

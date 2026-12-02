@@ -48,7 +48,6 @@ from repomatic.github.workflow_sync import (
     cooldown_env_block,
     extract_extra_jobs,
     extract_trigger_info,
-    extras_define_jobs,
     generate_thin_caller,
     generate_workflow_header,
     render_thin_caller_for_target,
@@ -924,18 +923,14 @@ def test_thin_caller_sync_keeps_the_jobs_of_a_four_space_caller(
     assert synced["jobs"]["deploy"]["steps"] == [{"run": "echo papaya"}]
 
 
-def test_extras_define_jobs_ignores_comment_only_tail() -> None:
-    """A trailing comment after the managed lanes is not a downstream job.
-
-    `bool(extra)` used to gate the explicit-permissions contract, so a
-    repository keeping a plain trailing note below its thin caller was
-    silently flipped onto the `permissions: {}` shape it never asked for.
-    """
-    assert not extras_define_jobs("")
-    assert not extras_define_jobs("  # Trailing note about the job above.\n")
-    assert not extras_define_jobs("\n  # One.\n\n  # Two.\n")
-    assert extras_define_jobs("  mine:\n    runs-on: ubuntu-latest\n")
-    assert extras_define_jobs("  # Heading.\n  mine:\n    runs-on: ubuntu-latest\n")
+def test_thin_caller_sync_keeps_a_comment_only_tail(tmp_path: Path) -> None:
+    """Carry a trailing note below the managed lanes over verbatim."""
+    target = tmp_path / "autofix.yaml"
+    sync_caller("autofix.yaml", target)
+    note = "\n  # Trailing note about the job above.\n"
+    target.write_text(target.read_text(encoding="UTF-8") + note, encoding="UTF-8")
+    sync_caller("autofix.yaml", target)
+    assert target.read_text(encoding="UTF-8").endswith(note.lstrip("\n"))
 
 
 def test_extract_extra_jobs_treats_publish_pypi_as_managed() -> None:
@@ -2007,23 +2002,49 @@ def test_every_checkout_holds_a_contents_scope(filename: str) -> None:
     assert not starved, f"{filename}: {', '.join(starved)} lack `contents: read`."
 
 
-def test_generate_thin_caller_omits_permissions_by_default() -> None:
-    """Leave a caller with no extra jobs exactly as before.
+@pytest.mark.parametrize("filename", REUSABLE_WORKFLOWS)
+def test_caller_grants_the_scopes_of_its_reusable_workflow(filename: str) -> None:
+    """Deny by default, and grant each managed call the scopes it needs.
 
-    Its single managed job inherits the repository default, which the reusable
-    workflow's own `permissions:` blocks then cap. Pinning `{}` here would buy
-    nothing and starve that call.
+    A caller job hands its token down to the reusable workflow, which cannot
+    widen it. A job without a grant of its own hands down the repository
+    default, read-only on a new repository, and GitHub aborts the run at
+    startup once a nested job asks for a write scope.
     """
-    content = generate_thin_caller("autofix.yaml", DEFAULT_REPO, "v1.2.3")
-    assert "permissions" not in content
-    assert yaml.safe_load(content).get("permissions") is None
+    data = yaml.safe_load(generate_thin_caller(filename, DEFAULT_REPO, "v1.2.3"))
+    assert data.get("permissions") == {}
+    calls = {name: job for name, job in data["jobs"].items() if "uses" in job}
+    assert calls
+    for name, job in calls.items():
+        assert "permissions" in job, f"{filename}: `{name}` grants no scope."
+    if filename != "release.yaml":
+        (job,) = calls.values()
+        source = WORKFLOW_SOURCES.get(filename, filename)
+        assert job["permissions"] == canonical_caller_permissions(source)
+
+
+@pytest.mark.parametrize("filename", REUSABLE_WORKFLOWS)
+def test_generated_caller_passes_the_permissions_lint(
+    filename: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Hold the generator to the rule `lint-repo` checks downstream."""
+    monkeypatch.chdir(tmp_path)
+    workflows = tmp_path / ".github" / "workflows"
+    workflows.mkdir(parents=True)
+    (workflows / filename).write_text(
+        generate_thin_caller(filename, DEFAULT_REPO, "v1.2.3"), encoding="UTF-8"
+    )
+    failures = [
+        r.message
+        for r in check_workflow_permissions(LintContext())
+        if r.passed is False
+    ]
+    assert not failures
 
 
 def test_generate_thin_caller_emits_both_permission_halves() -> None:
     """Pin least privilege at the top and forward the scopes the call needs."""
-    content = generate_thin_caller(
-        "autofix.yaml", DEFAULT_REPO, "v1.2.3", with_permissions=True
-    )
+    content = generate_thin_caller("autofix.yaml", DEFAULT_REPO, "v1.2.3")
     data = yaml.safe_load(content)
     assert data["permissions"] == {}
     assert data["jobs"]["autofix"]["permissions"] == {
@@ -2042,24 +2063,19 @@ def test_generate_thin_caller_spells_out_an_empty_forward() -> None:
     """Emit `permissions: {}` on the job when no upstream job asks for a scope."""
     # Its one job works with a token of its own, so it asks for no scope.
     assert canonical_caller_permissions("unsubscribe.yaml") == {}
-    content = generate_thin_caller(
-        "unsubscribe.yaml", DEFAULT_REPO, "v1.2.3", with_permissions=True
-    )
+    content = generate_thin_caller("unsubscribe.yaml", DEFAULT_REPO, "v1.2.3")
     data = yaml.safe_load(content)
     assert data["permissions"] == {}
     (job,) = data["jobs"].values()
     assert job["permissions"] == {}
 
 
-def test_thin_caller_permissions_track_extra_jobs(tmp_path: Path) -> None:
-    """Add the contract when extra jobs appear, drop it when they go away."""
+def test_thin_caller_permissions_ignore_extra_jobs(tmp_path: Path) -> None:
+    """Keep the same contract after a downstream job is added below it."""
     target = tmp_path / "autofix.yaml"
-
-    # First sync, no downstream file yet: a bare thin caller.
     sync_caller("autofix.yaml", target)
-    assert yaml.safe_load(target.read_text(encoding="UTF-8")).get("permissions") is None
+    bare = yaml.safe_load(target.read_text(encoding="UTF-8"))
 
-    # Author adds a custom job, then re-syncs.
     target.write_text(
         target.read_text(encoding="UTF-8")
         + "\n  custom:\n    runs-on: ubuntu-slim\n    steps:\n      - run: echo hi\n",
@@ -2067,16 +2083,10 @@ def test_thin_caller_permissions_track_extra_jobs(tmp_path: Path) -> None:
     )
     sync_caller("autofix.yaml", target)
     data = yaml.safe_load(target.read_text(encoding="UTF-8"))
-    assert data["permissions"] == {}
-    assert data["jobs"]["autofix"]["permissions"]["contents"] == "write"
+    assert data["permissions"] == bare["permissions"] == {}
+    managed = data["jobs"]["autofix"]["permissions"]
+    assert managed == bare["jobs"]["autofix"]["permissions"]
     assert data["jobs"]["custom"]["steps"] == [{"run": "echo hi"}]
-
-    # Custom job removed: the contract goes with it.
-    target.write_text(
-        generate_thin_caller("autofix.yaml", DEFAULT_REPO, "v1.2.3"), encoding="UTF-8"
-    )
-    sync_caller("autofix.yaml", target)
-    assert yaml.safe_load(target.read_text(encoding="UTF-8")).get("permissions") is None
 
 
 _PACKER_JOB = (
@@ -2100,8 +2110,8 @@ def _downstream_release(needs: list[str]) -> str:
 def test_release_caller_always_denies_permissions(tmp_path: Path) -> None:
     """The canonical entry's deny-by-default reaches every downstream copy.
 
-    Unlike a plain thin caller, whose contract only appears once extra jobs do,
-    `release.yaml` is copied from an entry that always carries the key.
+    `release.yaml` is copied from an entry that carries the key, rather than
+    rendered like the single-job callers.
     """
     target = tmp_path / "release.yaml"
 
