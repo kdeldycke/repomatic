@@ -133,13 +133,17 @@ many polls in a row ends the watch with its error, as a persistent one must. A
 fault on the run of one workflow alone drops that workflow instead.
 """
 
-TIP_RUN_GRACE_SECONDS = 300
+TIP_RUN_GRACE_SECONDS = 1800
 """Seconds a watch waits for a run on the tip before it judges the runs it has.
 
-GitHub creates the runs of a push right after it. A workflow whose `paths:`
-filter skips the push gets no run on the tip at all, so when no watched workflow
-has one, {func}`watch_ci_status` stops waiting for it after this delay. The
-latest run of each workflow then stands as its verdict, red or green.
+A workflow whose `paths:` filter skips the push gets no run on the tip at all,
+so when no watched workflow has one, {func}`watch_ci_status` stops waiting for
+it after this delay. The latest run of each workflow then stands as its verdict,
+red or green.
+
+GitHub creates the runs of a push right after it, but the `head_sha` run listing
+that finds them can lag more than 6 minutes behind. A shorter delay then judges
+the runs of the commit before the push, and reads its green as the verdict.
 """
 
 

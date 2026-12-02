@@ -28,7 +28,7 @@
 - Fix `repomatic run` failing to install an npm tool like `wrangler` on one transient registry error: it now runs `npm audit signatures` up to three times.
 - Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
 - Fix `ci-status --wait` ending on a failure of an earlier commit while the tip's own runs are still due: it now waits for them to settle.
-- Fix `ci-status --wait` polling forever when no watched workflow runs on the tip, like a `--workflow` whose `paths:` filter skipped the push: after 5 minutes, the latest runs stand.
+- Fix `ci-status --wait` polling forever when no watched workflow runs on the tip, like a `--workflow` whose `paths:` filter skipped the push: after 30 minutes, the latest runs stand.
 - Fix `ci-status` reading a run that GitHub could not start (`startup_failure`) as green: it is now a workflow-level failure that blocks the merge.
 - Fix `sync-bumpversion` and `repomatic init bumpversion` writing the `0.0.0.dev0` placeholder as `current_version`: they now take the project's `[project] version`, and replace a placeholder an earlier release wrote.
 - Fix bumps failing in a project without a `urls.Download` link: the bundled bump-my-version rule for that link now sets `ignore_missing_version`.

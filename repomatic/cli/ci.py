@@ -568,7 +568,7 @@ def ci_status(
     run blocks a merge rather than at the end of the slowest matrix: that is
     the moment to act. A run of an earlier commit counts only once the runs of
     the tip settled, since the tip can bring the fix. A tip that gets no run,
-    as when a paths filter skips its push, is waited for a few minutes only:
+    as when a paths filter skips its push, is waited for a bounded time only:
     the latest runs then stand. --until-change and --state-file turn it into a
     watch that a scheduler re-arms, waking once per event. --failed-logs then
     fetches the logs to read, one file per failed job.
