@@ -195,9 +195,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 
 ### 🙈 Sync `.gitignore` (`sync-gitignore`)
 
-- Regenerates `.gitignore` from [gitignore.io](https://github.com/toptal/gitignore.io) templates using [`repomatic sync-gitignore`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/cli/repo.py)
-- **Requires**:
-  - A `.gitignore` file in the repository
+- Regenerates `.gitignore` from [gitignore.io](https://github.com/toptal/gitignore.io) templates using [`repomatic sync-gitignore`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/cli/repo.py), and creates it in a repository that has none
 - **Skipped if**:
   - `gitignore.sync = false` in `[tool.repomatic]`
 - **Fails if**: the rebuild would drop a rule the committed `.gitignore` carries, since the generated file replaces it whole. The job lists the rules and stops without opening a pull request; move them into `gitignore.extra-content`, or add `--drop-orphans` to the step to discard them

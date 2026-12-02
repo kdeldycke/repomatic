@@ -163,7 +163,7 @@ jobs:
         run: >
           uv --no-progress run --frozen -- repomatic show-metadata
           --output-format github-json --output "$GITHUB_OUTPUT"
-          gitignore_exists python_files json_files doc_files markdown_files
+          python_files json_files doc_files markdown_files
           is_python_project is_python_package is_awesome mailmap_exists
           image_files shfmt_files active_autodoc tool_versions
 
@@ -542,9 +542,7 @@ jobs:
 
   sync-gitignore:
     name: 🙈 Sync .gitignore
-    needs:
-      - metadata
-    if: fromJSON(needs.metadata.outputs.metadata).gitignore_exists
+    # Also runs in a repository without a `.gitignore`: the first sync writes it.
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
