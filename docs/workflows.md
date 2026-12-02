@@ -141,7 +141,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 
 - Auto-formats `pyproject.toml` using [`pyproject-fmt`](https://github.com/tox-dev/pyproject-fmt)
 - **Requires**:
-  - Python package with a `pyproject.toml` file
+  - Python project with a `pyproject.toml` file
 
 ### ✍️ Format Markdown (`format-markdown`)
 
@@ -179,7 +179,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 - PR body includes a table of vulnerabilities (with the source database that surfaced each one) and updated package versions with release notes
 - Opens no pull request when the patched release is out of reach, which happens when another dependency caps the vulnerable package below it. `uv lock --upgrade-package` keeps the old version instead of failing, so the alert stays open until that cap lifts; the lockfile is restored to how the job found it, since `uv` records the cooldown bypass in its `[options]` table even when the resolution does not move
 - **Requires**:
-  - Python package (with a `pyproject.toml` file)
+  - Python project with a `pyproject.toml` file
   - `uv` >= `0.11.15`, for the `uv audit --output-format json` output that `repomatic audit` parses. An older `uv` rejects the flag, and the job fails on uv's own error rather than silently scanning nothing
   - For the GitHub Advisory Database source: a token that can read the Dependabot alerts, and Dependabot alerts enabled on the repository. `REPOMATIC_PAT` needs its `Dependabot alerts: Read-only` permission. The workflow `GITHUB_TOKEN` gets the `security-events: read` scope the job grants
 - **Skipped if**:
@@ -247,7 +247,7 @@ To run all enabled updaters locally, or a named subset, use [`repomatic sync-dep
 - The swap is all-or-nothing: a resolution conflict, or a lock landing on an unexpected version, restores the project untouched and reports nothing
 - PR body leads with a `Source swaps` table (tracked branch, adopted release, ship date) above the usual updated-packages table and release notes
 - **Requires**:
-  - Python package with a `pyproject.toml` file
+  - A `[tool.uv.sources]` entry in `pyproject.toml` that tracks a git branch
 - **Skipped if**:
   - `dep-sources.sync = false` in `[tool.repomatic]`
 
@@ -261,7 +261,7 @@ To run all enabled updaters locally, or a named subset, use [`repomatic sync-dep
 - PR body then tracks the [`exclude-newer-package`](https://docs.astral.sh/uv/reference/settings/#exclude-newer-package) cooldown bypasses in a single `Cooldown bypasses` table: one row per freeze with its held version and a `Held until` expiry, `📌 frozen:` and `🧹 cleared:` labels on the entries the run rewrote or removed, a `🚧 unreleased:` label with a *needs release* expiry for freezes holding git or path sources, and *not locked* in place of a version for a package the lockfile does not hold. A warning under the table names each cleared entry that the comment above `exclude-newer-package` still mentions, since only a human can rewrite that comment
 - PR body closes on the releases held back by the `exclude-newer` cooldown, including those blocked by an `exclude-newer-package` freeze: newer versions already published but not lockable yet, with the date each becomes lockable. That date is the day the release leaves the window, or the day a package that caps it does. It comes last because it is the only section reporting what the run left alone rather than what it changed
 - **Requires**:
-  - Python package with a `pyproject.toml` file
+  - A `uv.lock` file in the repository root
 - **Skipped if**:
   - `uv-lock.sync = false` in `[tool.repomatic]`
 
@@ -315,7 +315,7 @@ A fifth updater, [`sync-tool-versions`](#github-workflows-sync-tool-versions-yam
 - Re-formats with [`pyproject-fmt`](https://github.com/tox-dev/pyproject-fmt) each `pyproject.toml` that `docs/docs_update.py` rewrote, so this job's pull request cannot ping-pong with the `format-pyproject` job. A `pyproject.toml` the run left alone keeps its drift, which belongs to `format-pyproject`
 - Refreshes self-updating directive blocks (like [`{matrix}` compatibility tables](https://kdeldycke.github.io/click-extra/python-directives.html#matrix-directives)) in `docs/` and `readme.md` with `click-extra refresh-directives`
 - **Requires**:
-  - Python package with a `pyproject.toml` file
+  - Python project with a `pyproject.toml` file
   - `docs` dependency group
   - Sphinx autodoc enabled (checks for `sphinx.ext.autodoc` in `docs/conf.py`)
 
@@ -433,7 +433,7 @@ docs = [
 - Reads the sources in parallel with `--jobs auto`. An extension that does not declare itself safe for a parallel read makes Sphinx warn and read serially, and `sphinx.fail-on-warning` turns that warning into a failure
 - Runs only when `site.deploy` is `github-pages`, its default. The other target has its own job below, and exactly one of the two ever runs
 - **Requires**:
-  - Python package with a `pyproject.toml` file
+  - Python project with a `pyproject.toml` file
   - `docs` dependency group
   - Sphinx configuration file at `docs/conf.py`
   - Pages deployment source set to **GitHub Actions** (the setup guide issue walks through it)
@@ -468,7 +468,7 @@ docs = [
 - Creates/updates one issue covering the findings of both scanners
 - **Requires**:
   - Documentation files (`**/*.{markdown,mdown,mkdn,mdwn,mkd,md,mdtxt,mdtext,mdx,rst,tex}`) in the repository
-  - For the Sphinx linkcheck step: a `docs` dependency group and a Sphinx configuration file at `docs/conf.py`
+  - For the Sphinx linkcheck step: a Python project with a `pyproject.toml` file, a `docs` dependency group and a Sphinx configuration file at `docs/conf.py`
 - **Skipped for**:
   - `prepare-release` branch
   - Post-release bump commits
@@ -668,7 +668,7 @@ The release **fast lane**: it runs the squash-merge guard and the dependency shi
 - Tries the signing three times, a minute apart, since Sigstore's transparency log answers a server error now and then
 - The signed artifact is shared run-scoped with both `publish-pypi` (PyPI upload) and the engine's `create-release` (GitHub release), so a single build feeds both
 - **Requires**:
-  - Python package with a `pyproject.toml` file
+  - Python project with a `pyproject.toml` file
   - A green `lint-deps` gate
 
 (github-workflows-release-engine-yaml-jobs)=
@@ -717,7 +717,7 @@ flowchart TD
 - Verifies each binary's architecture and measures its actual glibc / macOS floor against the declared one (`repomatic verify-binary`, parsing ELF/Mach-O/PE headers natively)
 - On release pushes, each binary is attested, and [`repomatic pack-attestation --verify`](cli.md) checks its provenance and renames its sigstore bundle after the binary it covers (`<binary-name>.attestation.json`), so no two targets collide once the bundles are merged. Binaries and bundles leave the job as run artifacts, and [`publish-release`](#publish-release-publish-release) attaches them to the release
 - **Requires**:
-  - Python package with [CLI entry points](https://docs.astral.sh/uv/concepts/projects/config/#entry-points) defined in `pyproject.toml`
+  - Python project with [CLI entry points](https://docs.astral.sh/uv/concepts/projects/config/#entry-points) defined in `pyproject.toml`
 - **Skipped if** `[tool.repomatic] nuitka.enabled = false` is set in `pyproject.toml` (for projects with CLI entry points that don't need standalone binaries)
 - **Skipped for** branches that don't affect code:
   - `format-images` (image formatting)

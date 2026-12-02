@@ -96,7 +96,7 @@ The 23 builds without a hit had five causes:
 | The 2 GiB guard reset the cache.                                                                                                                                                                                                 |      1 |
 | On Nuitka `4.3`, a commit changed a header that every C file includes (see below).                                                                                                                                               |      1 |
 
-A build that misses every file stores a complete new set of objects, about 93 MiB on `linux-arm64`, beside the sets that no build can use again. The limit of ccache itself is 5 GB by default, above the guard, so the cache only grows. It went from 747 MiB to 2064 MiB in 11 days, then the guard reset it.
+A build that misses every file stores a complete new set of objects, about 93 MiB on `linux-arm64`, beside the sets that no build can use again. The limit of ccache `3.7.7` itself is [5 GB by default](https://github.com/ccache/ccache/blob/26912b280b839e102482db8c9e63f00a95b58486/doc/MANUAL.adoc?plain=1#L473-L478), above the guard, so the cache only grows. It went from 747 MiB to 2064 MiB in 11 days, then the guard reset it.
 
 The install into the virtualenv removed the first two causes, 20 builds of the 23. A probe measured it on two `linux-arm64` runners that shared a compile cache and no uv cache. With Nuitka in the virtualenv, the second runner hit 510 of 512 files. With the layered install, it hit 0.
 
