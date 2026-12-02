@@ -1104,7 +1104,12 @@ def test_template_table_member_names_write_the_member():
         )
         if isinstance(member, Mapping)
     ]
-    assert tables, "No seeded template holds a table in a list."
+    # A sample keeps the round trip exercised whether or not a seeded template
+    # holds a table in a list.
+    tables.append((
+        "sample",
+        {"name": "orchard", "fruits": ["mango", "papaya"], "ripe": True},
+    ))
     for source, member in tables:
         name = template_member_name(member)
         assert tomlrt.loads(f"member = {name}")["member"] == member, (
@@ -1256,8 +1261,8 @@ def test_bootstrap_config_drift_wants_a_reason(reason):
             id="whole-section",
         ),
         pytest.param(
-            ("mypy", "pretty"),
-            "the repository has no `[tool.mypy]` section",
+            ("ty", "rules", "unsound-return"),
+            "the repository has no `[tool.ty]` section",
             id="section-not-adopted",
         ),
         pytest.param(

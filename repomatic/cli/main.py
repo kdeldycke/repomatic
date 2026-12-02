@@ -69,7 +69,7 @@ if TYPE_CHECKING:
 
     # Click's own context type, distinct from the click_extra subclass: the
     # `ParamType` overrides and the parameter callbacks must accept any click
-    # context, or mypy flags the narrowing as a Liskov violation.
+    # context, or ty flags the narrowing as a Liskov violation.
     from click import Context as ClickContext, Parameter
     from click_extra import Command, Context
 

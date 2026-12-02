@@ -320,7 +320,7 @@ def build_dependency_graph(
     metadata = sbom.get("metadata", {})
     root_component = metadata.get("component", {})
     root_ref = root_component.get("bom-ref", "")
-    root_name = root_component.get("name", "")
+    root_name: str = root_component.get("name", "")
     if root_ref:
         ref_names[root_ref] = root_name
 

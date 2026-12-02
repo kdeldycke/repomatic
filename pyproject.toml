@@ -23,7 +23,6 @@ keywords = [
   "github-workflow",
   "gitignore",
   "mailmap",
-  "mypy",
   "nuitka",
   "python-automation",
   "release-automation",
@@ -32,6 +31,7 @@ keywords = [
   "reusable-workflows",
   "software-factory",
   "sphinx-doc",
+  "ty",
   "typo",
   "uv",
   "workflow-reusable",
@@ -243,7 +243,7 @@ exclude-newer = "1 week"
 # `repomatic run` cannot resolve that pin, and every job that needs the tool
 # fails. `sync-uv-lock` prunes such an entry once the window has passed its
 # cutoff.
-exclude-newer-package = { nuitka = "2026-11-28T00:00:00Z", repomatic = "0 day" }
+exclude-newer-package = { nuitka = "2026-11-28T00:00:00Z", repomatic = "0 day", ty = "2026-12-02T00:00:00Z" }
 # Package is at root level, not in "./src/".
 build-backend.module-root = ""
 build-backend.source-exclude = [
@@ -446,20 +446,8 @@ files.extend-exclude = [ ".git", ".gitignore", ".mailmap" ]
 # file type, so no glob is needed here. Filenames stay checked.
 type.svg.check-file = false
 
-[tool.mypy]
-mypy_path = "docs"
-check_untyped_defs = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_return_any = true
-warn_unreachable = true
-pretty = true
-warn_unused_configs = true
-overrides = [
-  { module = [
-    "py_walk.*",
-  ], ignore_missing_imports = true },
-]
+[tool.ty]
+rules.unsound-return = "error"
 
 [tool.pytest]
 addopts = [
@@ -652,9 +640,6 @@ changelog.archive-location = "./docs/changelog-archive.md"
 # unreadable as the package does. The guide pages carry the prose and link here.
 docs.apidoc-extra-args = [ "--separate" ]
 exclude = [ "workflows" ]
-# No checked module imports Sphinx, so mypy would report the bundled override
-# as an unused section.
-lint-repo.declined.mypy.overrides.'{ module = ["sphinx.*"], ignore_missing_imports = true, follow_imports = "skip" }' = "No checked module imports Sphinx."
 # Render the Click command tree as roff `.1` files and attach a
 # `repomatic-manpages.tar.gz` asset to every GitHub release. The script target
 # mirrors `click_extra_manpages` in `docs/conf.py`, so the release tarball and

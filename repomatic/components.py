@@ -346,7 +346,7 @@ class Component:
             return target
         # The Config default carries a "./" prefix the registry targets omit.
         # Annotated because `getattr` on a computed name answers `Any`, which
-        # mypy then carries all the way out of this function's `str` return.
+        # ty then carries all the way out of this function's `str` return.
         default: str = location_path(getattr(Config, self.location_field))
         custom: str = location_path(getattr(config, self.location_field))
         if custom == default:
@@ -886,11 +886,11 @@ COMPONENTS: tuple[Component, ...] = (
         tool_section="tool.coverage",
     ),
     ToolConfigComponent(
-        name="mypy",
-        description="Mypy type checking configuration",
+        name="ty",
+        description="ty type checking configuration",
         init_default=InitDefault.EXPLICIT,
-        source_file="mypy.toml",
-        tool_section="tool.mypy",
+        source_file="ty.toml",
+        tool_section="tool.ty",
     ),
     ToolConfigComponent(
         name="mdformat",

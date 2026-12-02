@@ -261,7 +261,7 @@ class GitMetadata:
         head commit (`pull_request`, `schedule`, `workflow_dispatch`).
         """
         head_commit = self.github_event.get("head_commit") or {}
-        return head_commit.get("message") or ""
+        return str(head_commit.get("message") or "")
 
     @cached_property
     def yaml_changed(self) -> bool:
@@ -376,7 +376,7 @@ class GitMetadata:
         return False
 
     @cached_property
-    def commit_range(self) -> tuple[str | None, str] | None:
+    def commit_range(self) -> tuple[str | None, str | None] | None:
         """Range of commits bundled within the triggering event.
 
         A workflow run is triggered by a singular event, which might encapsulate one or
@@ -431,7 +431,7 @@ class GitMetadata:
         logging.debug(f"Commit range: {start} -> {end}")
         if not start or not end:
             logging.warning(f"Incomplete commit range: {start} -> {end}")
-        return start, end
+        return (str(start) if start else None), (str(end) if end else None)
 
     @cached_property
     def current_commit_matrix(self) -> Matrix | None:

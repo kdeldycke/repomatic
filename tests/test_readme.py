@@ -49,7 +49,7 @@ def _parse_tool_runner_table() -> dict[str, str]:
     blocks), so it needs a conformance test against the registry.
     """
     tool_runner_text = TOOL_RUNNER_MD.read_text(encoding="UTF-8")
-    result = {}
+    result: dict[str, str] = {}
     for line in tool_runner_text.splitlines():
         if not line.startswith("| "):
             continue

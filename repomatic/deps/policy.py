@@ -161,7 +161,7 @@ def _entry_lines(text: str, table: str, key: str) -> list[tuple[int, str]] | Non
     for number, current, line in lines:
         if current != table or not opening.match(line):
             continue
-        entries = [(number, "")]
+        entries: list[tuple[int, str]] = [(number, "")]
         for entry_number, _table, entry_line in lines:
             if entry_line.strip().startswith("]"):
                 break

@@ -162,7 +162,6 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
     "main_cli_script": "First CLI script entry point from pyproject.toml.",
     "import_name": "Top-level package the `python -m` invocation runs.",
     "project_description": "Project description from pyproject.toml.",
-    "mypy_params": "Generated mypy command-line parameters.",
     "current_version": "Current version from pyproject.toml.",
     "released_version": "Version of the release commit, if any.",
     "is_sphinx": "Sphinx configuration file is present.",
@@ -451,7 +450,7 @@ class Metadata(
     def __new__(cls) -> Self:
         if cls._instance is None:
             cls._instance = super().__new__(cls)
-        return cls._instance  # type: ignore[return-value]
+        return cls._instance  # ty: ignore[invalid-explicit-return]
 
     @classmethod
     def reset(cls) -> None:

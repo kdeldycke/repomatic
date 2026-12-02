@@ -180,16 +180,19 @@ jobs:
         with:
           version: "0.13.9"
       - name: Install all package dependencies
-        # --all-extras and --all-groups are required as Mypy will check all Python files of the project, including
+        # --all-extras and --all-groups are required as ty will check all Python files of the project, including
         # those related to optional features, tests, development and documentation.
-        # Skip for non-Python projects (no pyproject.toml/uv.lock) where mypy can still lint standalone scripts.
+        # Skip for non-Python projects (no pyproject.toml/uv.lock) where ty can still lint standalone scripts.
         if: fromJSON(needs.metadata.outputs.metadata).is_python_project
         run: uv --no-progress sync --frozen --all-extras --all-groups
-      - name: Run Mypy
-        # No file list: the tool runner resolves mypy's targets from the same
+      - name: Run ty
+        env:
+          # Each finding becomes an annotation on the file and the line it names.
+          TY_OUTPUT_FORMAT: github
+        # No file list: the tool runner resolves ty's targets from the same
         # inventory this workflow's `python_files` comes from. See
         # `ToolSpec.default_paths` in repomatic/tooling/registry.py.
-        run: uv --no-progress run --frozen -- repomatic run mypy
+        run: uv --no-progress run --frozen -- repomatic run ty
 
   lint-yaml:
     name: 📄 Lint YAML

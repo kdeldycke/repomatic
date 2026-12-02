@@ -224,7 +224,7 @@ def literal_cooldown_windows(body: str) -> list[str]:
     is filled in at run time, and {data}`COOLDOWN_LIFT` lifts the window
     rather than copying it: none of them is reported.
     """
-    found = []
+    found: list[str] = []
     for match in COOLDOWN_VALUE_RE.finditer(body):
         value = match["single"] or match["double"] or match["bare"] or ""
         if value.startswith(("{", "$")) or value == COOLDOWN_LIFT:
@@ -684,7 +684,7 @@ def directives(body: str) -> list[tuple[int, str]]:
     bullets, and it carries rules exactly as a bullet does. Plain prose and
     fenced code carry no directive and are skipped.
     """
-    found = []
+    found: list[tuple[int, str]] = []
     in_fence = False
     for number, line in enumerate(body.splitlines(), 1):
         if FENCE_RE.match(line):

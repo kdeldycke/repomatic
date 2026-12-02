@@ -185,4 +185,4 @@ def is_fork_pull_request() -> bool:
         return False
     head = (pull_request.get("head") or {}).get("repo") or {}
     base = (pull_request.get("base") or {}).get("repo") or {}
-    return head.get("full_name") != base.get("full_name")
+    return bool(head.get("full_name") != base.get("full_name"))

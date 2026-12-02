@@ -60,19 +60,6 @@ MANPAGES_ASSET_SUFFIX: Final[str] = "-manpages"
 """What the package name takes to name the man-page tarball, by default."""
 
 
-MYPY_VERSION_MIN: Final[tuple[int, int]] = (3, 10)
-"""Earliest Python dialect the pinned mypy accepts for `--python-version`.
-
-Floors the value {attr}`ProjectMetadata.mypy_params` derives from the project's
-`requires-python`, which the `mypy` entry of
-{data}`~repomatic.tooling.registry.TOOL_REGISTRY` passes through
-`computed_params`. A project declaring an older floor would otherwise hand mypy
-a version it refuses with exit code `2`. Mypy's own `PYTHON3_VERSION_MIN`
-holds the value, in
-[`mypy/defaults.py`](https://github.com/python/mypy/blob/master/mypy/defaults.py).
-"""
-
-
 _SCRIPT_NAME_RE: Final[re.Pattern[str]] = re.compile(r"[A-Za-z0-9._-]+")
 """Allowed characters in a `[project.scripts]` entry name.
 
@@ -388,9 +375,10 @@ class ProjectMetadata:
     def requires_python_floor(self) -> tuple[int, int] | None:
         """The project's `requires-python` lower bound, as `(major, minor)`.
 
-        The one reduction of the specifier to a floor, shared by
-        {attr}`mypy_params` and the `lint-repo` Python-consistency check so the
-        two cannot disagree on which operators count as a bound.
+        The one reduction of the specifier to a floor, shared by ruff's
+        `target-version`, the `lint-repo` Python-consistency check and the
+        dependency sync, so they cannot disagree on which operators count as a
+        bound.
 
         :return: The first `>=`/`>` bound's release pair, or `None` when the
             project declares no `requires-python` or no lower bound.
@@ -402,23 +390,6 @@ class ProjectMetadata:
                 release = Version(spec.version).release
                 return (release[0], release[1])
         return None
-
-    @cached_property
-    def mypy_params(self) -> list[str] | None:
-        """Generates `mypy` parameters.
-
-        Mypy needs to be fed with this parameter: `--python-version 3.x`.
-
-        Extracts the minimum Python version from the project's `requires-python`
-        specifier. Only takes `major.minor` into account.
-        """
-        min_version = self.requires_python_floor
-        if not min_version:
-            return None
-
-        # Compare to Mypy's lowest supported version of Python dialect.
-        major, minor = max(MYPY_VERSION_MIN, min_version)
-        return ["--python-version", f"{major}.{minor}"]
 
     @cached_property
     def is_sphinx(self) -> bool:

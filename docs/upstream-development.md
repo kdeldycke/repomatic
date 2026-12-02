@@ -44,7 +44,7 @@ Build `lint-prose`, run by `lint.yaml` over Markdown, docstrings, comments and `
 ```
 
 ```{todo}
-Build a local gate command that runs CI's checks in order with the pinned registry tools: formatters in verify mode against a worktree copy, a bare `run mypy`, `lint-changelog`, `lint-deps`, the workflow linters when a workflow changed, the `typos` and `biome` smoke runs, and a fresh `uvx --from .` resolution with the cooldown `hint:` parsed. It retires step 2 of `repomatic-ship` and steps 3 and 5 of `babysit-ci`, about 3,000 words. Its name is open: the naming table reserves the verb prefixes.
+Build a local gate command that runs CI's checks in order with the pinned registry tools: formatters in verify mode against a worktree copy, a bare `run ty`, `lint-changelog`, `lint-deps`, the workflow linters when a workflow changed, the `typos` and `biome` smoke runs, and a fresh `uvx --from .` resolution with the cooldown `hint:` parsed. It retires step 2 of `repomatic-ship` and steps 3 and 5 of `babysit-ci`, about 3,000 words. Its name is open: the naming table reserves the verb prefixes.
 ```
 
 ```{todo}

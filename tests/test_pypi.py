@@ -46,11 +46,12 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from contextlib import AbstractContextManager
+    from unittest.mock import AsyncMock
 
 
 def _patch_pypi_json(
     payload: Mapping[str, object] | None,
-) -> AbstractContextManager[MagicMock]:
+) -> AbstractContextManager[MagicMock | AsyncMock]:
     """Patch `_fetch_json` to return `payload`."""
     return patch("repomatic.pypi._fetch_json", return_value=payload)
 

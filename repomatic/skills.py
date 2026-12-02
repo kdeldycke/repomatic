@@ -33,6 +33,10 @@ from .bundle import get_data_content
 from .components import COMPONENTS_BY_NAME, SKILL_FILENAME
 from .frontmatter import split_frontmatter
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
 RECOMMENDED_MODEL_RE = re.compile(r"Recommended model: (?P<model>\w+)\.")
 """The model recommendation a skill's `compatibility` field carries.
 
@@ -77,7 +81,7 @@ one rather than behind a second launch.
 """
 
 
-def _skill_frontmatter(skill_id: str) -> dict[str, object]:
+def _skill_frontmatter(skill_id: str) -> Mapping[str, object]:
     """Read the frontmatter of the bundled skill *skill_id*.
 
     :raises KeyError: When the registry ships no skill of that name.

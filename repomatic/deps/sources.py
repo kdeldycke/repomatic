@@ -133,7 +133,7 @@ def tracked_git_overrides(doc: Mapping[str, Any]) -> dict[str, str]:
     :return: Source-entry key to tracked branch name; empty when the table is
         absent.
     """
-    tracked = {}
+    tracked: dict[str, str] = {}
     for key, value in (uv_table(doc).get("sources") or {}).items():
         if not isinstance(value, dict):
             continue

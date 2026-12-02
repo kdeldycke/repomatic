@@ -267,7 +267,7 @@ def test_init_help_lists_all_components() -> None:
 
 def test_supported_config_types() -> None:
     """Verify that expected config types are registered as ToolConfigComponent."""
-    for name in ("mypy", "ruff", "pytest", "bumpversion", "typos"):
+    for name in ("ty", "ruff", "pytest", "bumpversion", "typos"):
         assert isinstance(COMPONENTS_BY_NAME[name], ToolConfigComponent)
 
 
@@ -426,23 +426,20 @@ _TEMPLATE_EXCLUDE_KEYS: dict[str, frozenset[str]] = {
     # adopting a repomatic release never fails a downstream build on a floor
     # its author never picked. This repository sets its own.
     "coverage": frozenset({"fail_under"}),
-    # The template skips imports into `sphinx.*`, for a project below Python
-    # 3.12 whose checked code imports Sphinx. No module checked here does, so
-    # this repository declines the entry under `lint-repo.declined`.
-    "mypy": frozenset({"overrides"}),
     "pytest": frozenset({"addopts"}),
     "ruff": frozenset({"extend-include"}),
+    "ty": frozenset(),
     "typos": frozenset(),
 }
 _TEMPLATE_SUPERSET_KEYS: dict[str, frozenset[str]] = {
     "bumpversion": frozenset({"files"}),
     "coverage": frozenset(),
-    "mypy": frozenset(),
     # A project declares its own markers beside the `once` marker of the template.
     "pytest": frozenset({"markers"}),
     # The flake8-copyright rule checks for the GPL header of this repository's
     # own copyright holder, so the rule and its pattern stay out of the template.
     "ruff": frozenset({"extend-select"}),
+    "ty": frozenset(),
     "typos": frozenset({"extend-ignore-re"}),
 }
 
@@ -538,13 +535,7 @@ def _lookup(parsed: dict, key: str):
         ("ruff.toml", "show-fixes", True),
         ("ruff.toml", "lint.future-annotations", True),
         ("ruff.toml", "format.docstring-code-format", True),
-        ("mypy.toml", "check_untyped_defs", True),
-        ("mypy.toml", "warn_unused_configs", True),
-        ("mypy.toml", "warn_redundant_casts", True),
-        ("mypy.toml", "warn_unused_ignores", True),
-        ("mypy.toml", "warn_return_any", True),
-        ("mypy.toml", "warn_unreachable", True),
-        ("mypy.toml", "pretty", True),
+        ("ty.toml", "rules.unsound-return", "error"),
         # Collection stays inside the test suite, so pytest never descends into
         # an installed copy of the package.
         ("pytest.toml", "testpaths", ["tests"]),
@@ -634,7 +625,7 @@ def run_init_here(tmp_path: Path, **kwargs) -> InitResult:
 @pytest.mark.parametrize(
     ("config_type", "expected"),
     (
-        pytest.param("mypy", "[tool.mypy]", id="root-section"),
+        pytest.param("ty", "[tool.ty]", id="root-section"),
         # tomlrt preserves the template's native dotted-key style.
         pytest.param("ruff", "lint.ignore", id="dotted-subsection"),
         pytest.param("bumpversion", "[[tool.bumpversion.files]]", id="array-section"),
@@ -679,7 +670,7 @@ def test_init_config_lychee_preserves_other_sections(toml_file) -> None:
         pytest.param("[tool.ruff]\n", set(), id="bootstrap-stays-out"),
         pytest.param("[tool.gitleaks]\n", set(), id="unmanaged-section"),
         pytest.param(
-            "[tool.typos]\n[tool.uv]\n[tool.bumpversion]\n[tool.mypy]\n",
+            "[tool.typos]\n[tool.uv]\n[tool.bumpversion]\n[tool.ty]\n",
             {"typos", "uv", "bumpversion"},
             id="every-ongoing-config",
         ),
@@ -879,11 +870,11 @@ def test_preserves_existing_content(toml_file) -> None:
     """Verify that existing content is preserved when adding config."""
     original = '[project]\nname = "test"\nversion = "1.0.0"\n'
     path = toml_file(original)
-    result = init_config("mypy", path)
+    result = init_config("ty", path)
     assert result is not None
     assert 'name = "test"' in result
     assert 'version = "1.0.0"' in result
-    assert "[tool.mypy]" in result
+    assert "[tool.ty]" in result
 
 
 def test_unknown_config_type_raises_error() -> None:
@@ -3123,13 +3114,13 @@ def test_init_tool_configs_report_pyproject_once_as_updated(tmp_path: Path):
         encoding="UTF-8",
     )
 
-    result = run_init_here(tmp_path, components=("ruff", "mypy", "typos"))
+    result = run_init_here(tmp_path, components=("ruff", "ty", "typos"))
 
     assert result.updated == ["pyproject.toml"]
     assert "pyproject.toml" not in result.created
     content = pyproject.read_text(encoding="UTF-8")
     assert "[tool.ruff]" in content
-    assert "[tool.mypy]" in content
+    assert "[tool.ty]" in content
     assert "papaya" in content
 
 
@@ -6528,7 +6519,7 @@ def test_update_tool_config_output_contract(comp: ToolConfigComponent) -> None:
     no_blank = re.search(r"[^\n]\n\[(?!\[)", result)
     assert no_blank is None, (
         f"section header without preceding blank line at offset "
-        f"{no_blank.start() if no_blank else -1} in {comp.name} output"
+        f"{no_blank.start()} in {comp.name} output"
     )
     assert "\n\n\n" not in result, f"triple blank line in {comp.name} output"
     assert result.endswith("\n"), (

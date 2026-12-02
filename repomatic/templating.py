@@ -83,7 +83,7 @@ def _unescape_dollars(text: str) -> str:
     return text.replace(r"\$", "$")
 
 
-def _parse_template(raw: str) -> tuple[dict[str, object], str]:
+def _parse_template(raw: str) -> tuple[Mapping[str, object], str]:
     """Split a template file into YAML frontmatter and markdown body.
 
     Delegates the split to {func}`~repomatic.frontmatter.split_frontmatter` and

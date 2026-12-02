@@ -395,7 +395,8 @@ def _pr_template(step: dict) -> str:
     """Return the template a `pr-sync` step renders."""
     match = _PR_SYNC_TEMPLATE_RE.search(step["run"])
     assert match, f"no --template in {step['run']!r}"
-    return match.group("template")
+    template: str = match.group("template")
+    return template
 
 
 def _pr_branch(step: dict) -> str:
@@ -405,7 +406,10 @@ def _pr_branch(step: dict) -> str:
     defaults to the template name.
     """
     match = re.search(r"--branch (?P<branch>\S+)", step["run"])
-    return match.group("branch") if match else _pr_template(step)
+    if not match:
+        return _pr_template(step)
+    branch: str = match.group("branch")
+    return branch
 
 
 def _pr_labels(step: dict) -> set[str]:
@@ -415,7 +419,7 @@ def _pr_labels(step: dict) -> set[str]:
     override wins and the template's declaration is the default, exactly as
     the CLI resolves them.
     """
-    explicit = set(re.findall(r'--label "(?P<label>[^"]+)"', step["run"]))
+    explicit: set[str] = set(re.findall(r'--label "(?P<label>[^"]+)"', step["run"]))
     return explicit or set(PrTemplate.load(_pr_template(step)).labels)
 
 
@@ -1128,6 +1132,7 @@ def _mock_uv_lock(monkeypatch, lock_content: str | Exception) -> None:
     def fake_run(args, check=False, cwd=None, **kwargs):
         if isinstance(lock_content, Exception):
             raise lock_content
+        assert cwd is not None
         Path(cwd, "uv.lock").write_text(lock_content, encoding="UTF-8")
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
@@ -1271,7 +1276,7 @@ SELF_PIN_WORKFLOW = (
 """A downstream workflow whose self-pin is current but carries no exemption."""
 
 
-def _rewrite_plan(tmp_path, text: str, resolved: dict) -> tuple[SyncPlan, Path]:
+def _rewrite_plan(tmp_path: Path, text: str, resolved: dict) -> tuple[SyncPlan, Path]:
     """Run `_plan_file_rewrites` over a single workflow file."""
     path = tmp_path / "tests.yaml"
     path.write_text(text, encoding="UTF-8")

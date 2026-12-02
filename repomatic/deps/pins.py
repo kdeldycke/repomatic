@@ -687,7 +687,7 @@ def _checksum_table(sha: str) -> frozenset[str] | None:
     except FetchError as exc:
         failure = str(exc)
     else:
-        versions = frozenset(
+        versions: frozenset[str] = frozenset(
             match.group("version")
             for match in _SETUP_UV_CHECKSUM_KEY_RE.finditer(table)
         )
@@ -726,7 +726,7 @@ def setup_uv_verified_versions(shas: Iterable[str]) -> frozenset[str] | None:
     :return: The uv versions verifiable by all of them, or `None` when no pin
         was found or any pinned table could not be read.
     """
-    tables = []
+    tables: list[frozenset[str]] = []
     for sha in sorted(set(shas)):
         table = _checksum_table(sha)
         if table is None:
@@ -734,7 +734,7 @@ def setup_uv_verified_versions(shas: Iterable[str]) -> frozenset[str] | None:
         tables.append(table)
     if not tables:
         return None
-    return frozenset.intersection(*tables)
+    return tables[0].intersection(*tables[1:])
 
 
 def set_tool_version(content: str, name: str, new_version: str) -> str:

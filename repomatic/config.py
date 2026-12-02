@@ -462,7 +462,7 @@ class LintRepoConfig:
     """Bundled entries this repository leaves out on purpose, and why.
 
     `lint-repo` warns when a tool config that `init` seeded once (`[tool.ruff]`,
-    `[tool.pytest]`, `[tool.coverage]`, `[tool.mypy]`, `[tool.mdformat]`) lacks
+    `[tool.pytest]`, `[tool.coverage]`, `[tool.ty]`, `[tool.mdformat]`) lacks
     an entry its bundled template carries, and when
     {attr}`~repomatic.config.GitignoreConfig.extra_content` leaves out a rule of
     its default. Some of those absences are decisions. Name each one here,
@@ -475,9 +475,7 @@ class LintRepoConfig:
     # One member of a list: the path of the list, then the member.
     pytest.addopts."--numprocesses=logical" = "The tests share one orchard fixture."
     # A whole key.
-    mypy.warn_unreachable = "The harvest module branches on the season."
-    # A table in a list: the path of the list, then the table as `lint-repo` prints it.
-    mypy.overrides.'{ module = ["sphinx.*"], ignore_missing_imports = true, follow_imports = "skip" }' = "No orchard module imports Sphinx."
+    ty.rules.unsound-return = "The harvest module returns raw season records."
     # A default `.gitignore` rule: the key of the value, then the rule.
     gitignore.extra-content."docs/_linkcheck/" = "The orchard builds no Sphinx docs."
     ```
@@ -491,7 +489,7 @@ class LintRepoConfig:
     or one list member, and the other members of that list stay reported. An
     entry that declines nothing is reported in its turn, since the section now
     carries what it names or the bundled template dropped it.
-    """  # noqa: E501
+    """
 
     def declined_entries(self) -> dict[tuple[str, ...], object]:
         """Flatten {attr}`declined` into one entry per leaf.
@@ -1652,7 +1650,7 @@ def config_key_paths() -> dict[str, tuple[str, ...]]:
     """
     paths: dict[str, tuple[str, ...]] = {}
 
-    def walk(schema: type, prefix: str, attributes: tuple[str, ...]) -> None:
+    def walk(schema: type[Any], prefix: str, attributes: tuple[str, ...]) -> None:
         for schema_field in fields(schema):
             key = f"{prefix}{_field_key(schema_field)}"
             path = (*attributes, schema_field.name)

@@ -62,7 +62,6 @@ from repomatic.matrix.axes import (
     TEST_RUNNERS_PR,
 )
 from repomatic.metadata.core import Metadata
-from repomatic.metadata.project import MYPY_VERSION_MIN
 from repomatic.release.binary import NUITKA_BUILD_TARGETS
 from repomatic.tooling.registry import (
     _DIRECTIVE_YAML_OPTIONS_RE,
@@ -105,7 +104,6 @@ from repomatic.tooling.runner import (
     run_tool,
     verify_via_write_path,
 )
-from tests.conftest import skip_unless_tool_runs
 
 # ---------------------------------------------------------------------------
 # ToolSpec and registry validation
@@ -193,7 +191,7 @@ def test_tool_spec_integrity(name, spec):
     if spec.computed_params:
         with patch.object(Metadata, "__init__", lambda self: None):
             m = Metadata()
-            # Provide minimal stubs for mypy_params.
+            # No project file: the computed params fall back to their defaults.
             m.pyproject = None
             params = spec.computed_params(m) or []
             for flag in params:
@@ -2063,80 +2061,49 @@ def test_store_config_falls_back_to_a_temp_file(tmp_path, monkeypatch):
 
 
 @patch("repomatic.tooling.runner.subprocess.run")
-@patch("repomatic.tooling.runner.Metadata")
 @patch("repomatic.tooling.runner.is_github_ci", return_value=False)
-def test_run_tool_mypy_with_computed_params(
+def test_run_tool_ty_checks_from_the_project_venv(
     mock_ci,
-    mock_metadata_cls,
     mock_run,
     tmp_path,
     monkeypatch,
 ):
-    """mypy runs via uv run with computed --python-version param."""
+    """ty runs its `check` subcommand from a `uv run` layer over the project venv."""
     monkeypatch.chdir(tmp_path)
     (tmp_path / "uv.lock").touch()
-    mock_metadata_cls.return_value.mypy_params = ["--python-version", "3.10"]
     mock_run.return_value = MagicMock(returncode=0)
 
-    run_tool("mypy", extra_args=("repomatic/",))
+    run_tool("ty", extra_args=("check", "repomatic/"))
 
     cmd = mock_run.call_args[0][0]
     assert cmd[0] == "uv"
     assert "--no-progress" in cmd
     assert "run" in cmd
     assert "--frozen" in cmd
-    assert f"mypy=={TOOL_REGISTRY['mypy'].version}" in " ".join(cmd)
-    assert "--color-output" in cmd
-    assert "--python-version" in cmd
-    assert "3.10" in cmd
-    assert "repomatic/" in cmd
+    assert f"ty=={TOOL_REGISTRY['ty'].version}" in cmd
+    assert cmd[cmd.index("ty") + 1 :] == ["check", "repomatic/"]
 
 
 @patch("repomatic.tooling.runner.subprocess.run")
-@patch("repomatic.tooling.runner.Metadata")
 @patch("repomatic.tooling.runner.is_github_ci", return_value=False)
-def test_run_tool_mypy_without_computed_params(
+def test_run_tool_ty_no_lockfile_falls_back_isolated(
     mock_ci,
-    mock_metadata_cls,
     mock_run,
     tmp_path,
     monkeypatch,
 ):
-    """mypy runs without computed params when Metadata returns None."""
-    monkeypatch.chdir(tmp_path)
-    mock_metadata_cls.return_value.mypy_params = None
-    mock_run.return_value = MagicMock(returncode=0)
-
-    run_tool("mypy", extra_args=("repomatic/",))
-
-    cmd = mock_run.call_args[0][0]
-    assert "--color-output" in cmd
-    assert "--python-version" not in cmd
-
-
-@patch("repomatic.tooling.runner.subprocess.run")
-@patch("repomatic.tooling.runner.Metadata")
-@patch("repomatic.tooling.runner.is_github_ci", return_value=False)
-def test_run_tool_mypy_no_lockfile_falls_back_isolated(
-    mock_ci,
-    mock_metadata_cls,
-    mock_run,
-    tmp_path,
-    monkeypatch,
-):
-    """Without a uv.lock, mypy runs isolated instead of demanding `--frozen`.
+    """Without a uv.lock, ty runs isolated instead of demanding `--frozen`.
 
     A repository holding a `pyproject.toml` with only `[tool.*]` tables (a
     dotfiles repo linting standalone scripts) has no lockfile, so
     `uv run --frozen` aborts with "Unable to find lockfile at `uv.lock`"
-    before mypy ever starts.
+    before ty ever starts.
     """
     monkeypatch.chdir(tmp_path)
-    (tmp_path / "pyproject.toml").write_text("[tool.mypy]\n", encoding="UTF-8")
-    mock_metadata_cls.return_value.mypy_params = None
+    (tmp_path / "pyproject.toml").write_text("[tool.ty]\n", encoding="UTF-8")
     mock_run.return_value = MagicMock(returncode=0)
 
-    run_tool("mypy", extra_args=("script.py",))
+    run_tool("ty", extra_args=("check", "script.py"))
 
     cmd = mock_run.call_args[0][0]
     assert cmd[0] == "uv"
@@ -2148,29 +2115,18 @@ def test_run_tool_mypy_no_lockfile_falls_back_isolated(
     assert "script.py" in cmd
 
 
-@pytest.mark.once
-@pytest.mark.real_http
-def test_mypy_version_floor_matches_the_pinned_mypy(tmp_path, monkeypatch):
-    """The pinned mypy accepts `MYPY_VERSION_MIN` and refuses the release before.
+def test_ty_gets_no_config_file(tmp_path, monkeypatch):
+    """ty finds its configuration itself, so it keeps the `requires-python` floor.
 
-    `mypy_params` floors `--python-version` at this value, so a project that
-    declares an older `requires-python` still hands mypy a dialect it runs.
+    Handed a `--config-file`, ty stops reading `pyproject.toml`, so it checks
+    against its newest Python version instead of the project's floor. With no
+    `default_config`, a repository without `[tool.ty]` runs ty bare.
     """
     monkeypatch.chdir(tmp_path)
-    skip_unless_tool_runs("mypy")
-    (tmp_path / "orchard.py").write_text("apples = 3\n", encoding="UTF-8")
-    major, minor = MYPY_VERSION_MIN
-
-    floor = run_tool(
-        "mypy", extra_args=("--python-version", f"{major}.{minor}", "orchard.py")
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "orchard"\nrequires-python = ">=3.11"\n', encoding="UTF-8"
     )
-    below = run_tool(
-        "mypy", extra_args=("--python-version", f"{major}.{minor - 1}", "orchard.py")
-    )
-
-    assert floor == 0
-    # Exit code 2 is how mypy refuses an argument.
-    assert below == 2
+    assert resolve_config(TOOL_REGISTRY["ty"]) == ([], None)
 
 
 @patch("repomatic.tooling.runner.subprocess.run")
@@ -2959,7 +2915,9 @@ def test_resolve_default_args_appends_the_inventory(tmp_path, monkeypatch):
     (tmp_path / "harvest.py").write_text("mango = 1\n", encoding="UTF-8")
     (tmp_path / "orchard.py").write_text("papaya = 2\n", encoding="UTF-8")
 
-    assert resolve_default_args(TOOL_REGISTRY["mypy"]) == [["harvest.py", "orchard.py"]]
+    assert resolve_default_args(TOOL_REGISTRY["ty"]) == [
+        ["check", "harvest.py", "orchard.py"]
+    ]
 
 
 def test_resolve_default_args_keeps_default_args_ahead_of_paths(tmp_path, monkeypatch):
@@ -3003,8 +2961,8 @@ def test_resolve_default_args_leaves_out_excluded_paths(tmp_path, monkeypatch):
     (tmp_path / "orchard.py").write_text("papaya = 2\n", encoding="UTF-8")
 
     exclude = [re.compile("^orchard")]
-    assert resolve_default_args(TOOL_REGISTRY["mypy"], exclude=exclude) == [
-        ["harvest.py"]
+    assert resolve_default_args(TOOL_REGISTRY["ty"], exclude=exclude) == [
+        ["check", "harvest.py"]
     ]
 
 
@@ -3014,7 +2972,7 @@ def test_resolve_default_args_excluding_every_path_means_skip(tmp_path, monkeypa
     (tmp_path / "harvest.py").write_text("mango = 1\n", encoding="UTF-8")
 
     exclude = [re.compile("[.]py$")]
-    assert resolve_default_args(TOOL_REGISTRY["mypy"], exclude=exclude) is None
+    assert resolve_default_args(TOOL_REGISTRY["ty"], exclude=exclude) is None
 
 
 @patch("repomatic.tooling.binaries.install_binary")
@@ -3493,7 +3451,7 @@ def test_run_rejects_an_unknown_tool_as_a_usage_error():
     assert result.exit_code == 2, result.output
     assert result.exception is None or isinstance(result.exception, SystemExit)
     assert "papaya" in result.output
-    for tool in ("ruff", "mypy"):
+    for tool in ("ruff", "ty"):
         assert tool in result.output
 
 

@@ -15,7 +15,7 @@ A Python CLI and `pyproject.toml` configuration that let you **release Python pa
 - Python package building and PyPI publishing with supply chain attestations
 - Cross-platform binary compilation (Linux / macOS / Windows, x86_64 / arm64)
 - Formatting autofix for Python, Markdown, JSON, Shell, and typos
-- Linting: Python code with ruff, Python types with mypy, YAML, shell scripts, GitHub Actions, workflow security, URLs, secrets, and Awesome lists
+- Linting: Python code with ruff, Python types with ty, YAML, shell scripts, GitHub Actions, workflow security, URLs, secrets, and Awesome lists
 - Synchronization of `uv.lock`, GitHub Action pins, workflow version literals, and `repomatic run` tool versions with configurable stabilization cooldowns
 - Synchronization of `.gitignore`, `.mailmap`, and Mermaid dependency graph
 - Label management with file-based and content-based rules
@@ -40,7 +40,7 @@ repomatic does for the release process what ruff did for linting and uv did for 
 - Credential scanning with [`gitleaks`](https://repomatic.net/workflows#github-workflows-lint-yaml-jobs) to prevent secret leakage
 - Single [`pyproject.toml` configuration](https://repomatic.net/configuration)
 - The CLI itself [ships as standalone binaries](https://repomatic.net/install#binaries) (Linux / macOS / Windows, x86_64 / arm64)
-- [15+ code quality tools](https://repomatic.net/tool-runner) (ruff, mypy, biome, typos, mdformat, shfmt, yamllint, actionlint, lychee, oxipng, pyproject-fmt, labelmaker, gitleaks, zizmor, awesome-lint, shellcheck) managed through one `repomatic run <tool>` interface with automatic installation and platform-specific binary caching
+- [15+ code quality tools](https://repomatic.net/tool-runner) (ruff, ty, biome, typos, mdformat, shfmt, yamllint, actionlint, lychee, oxipng, pyproject-fmt, labelmaker, gitleaks, zizmor, awesome-lint, shellcheck) managed through one `repomatic run <tool>` interface with automatic installation and platform-specific binary caching
 
 ## Quick start
 

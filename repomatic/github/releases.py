@@ -119,7 +119,7 @@ def _release_date(release: dict) -> str:
     Prefers `published_at`, falling back to `created_at`. Empty when neither
     is present.
     """
-    raw_date = release.get("published_at") or release.get("created_at", "")
+    raw_date: str = release.get("published_at") or release.get("created_at", "")
     return raw_date[:10] if raw_date else ""
 
 
@@ -447,7 +447,7 @@ def resolve_tag_to_sha(repo_url: str, tag: str) -> str | None:
         return None
     obj = data.get("object", {})
 
-    sha = obj.get("sha", "")
+    sha: str = obj.get("sha", "")
     # Lightweight tag: the ref already points at the commit.
     if obj.get("type") != "tag":
         return sha or None
@@ -459,7 +459,8 @@ def resolve_tag_to_sha(repo_url: str, tag: str) -> str | None:
     except FetchError as exc:
         logging.debug(f"Annotated tag deref failed for {owner}/{repo}@{tag}: {exc}")
         return None
-    return data.get("object", {}).get("sha") or None
+    commit_sha: str = data.get("object", {}).get("sha", "")
+    return commit_sha or None
 
 
 def extract_version(tag: str, tag_pattern: str | None) -> str | None:
@@ -472,7 +473,10 @@ def extract_version(tag: str, tag_pattern: str | None) -> str | None:
     """
     if tag_pattern:
         match = re.match(tag_pattern, tag)
-        return match.group("version") if match else None
+        if not match:
+            return None
+        version: str | None = match.group("version")
+        return version
     return tag.removeprefix("v")
 
 

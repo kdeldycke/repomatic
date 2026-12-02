@@ -185,7 +185,7 @@ def write_lock(tmp_path, requested: list[str], resolved: list[str] | None):
             name = "orchard"
 
             [dependency-groups]
-            # types-boltons and types-pyyaml cover the stubs mypy needs.
+            # types-boltons and types-pyyaml cover the stubs ty needs.
             typing = [
               "types-boltons>=25.0",
               "types-pyyaml>=6.0",

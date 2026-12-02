@@ -277,7 +277,8 @@ def _enabled_operation(ctx: Context, name: str) -> tuple[SyncOperation, Config]:
     """Look an updater up, exiting when its `[tool.repomatic]` flag is off."""
     op = OPERATIONS_BY_NAME[name]
     exit_if_disabled(ctx, op.config_key)
-    return op, get_tool_config(ctx)
+    config: Config = get_tool_config(ctx)
+    return op, config
 
 
 def _run_version_sync(

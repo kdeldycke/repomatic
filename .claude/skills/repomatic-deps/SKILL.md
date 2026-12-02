@@ -276,7 +276,7 @@ The usage catalog of step 1 also shows when the project uses a dependency so lit
 - **Compare the replacement with the old package over generated or exhaustive inputs, then run the suite without it.** Keep the package installed as the oracle until the comparison is done. A test may keep it as the oracle after.
 - **Classify each mismatch as accepted, as a bug of the old package or as a regression, then pin the verdict with a test.** A date parser that truncates where the old one rounded is accepted when the test says so. A merge that appended lists, against the documented rule, was the old bug.
 - **Match what current installs get from the lockfile, not the floor or the docs.** A path that the installed release resolves one way keeps resolving that way.
-- **Make one commit per dependency, each gated by the tests and mypy.** A dropped untyped stub typed its calls as `Any`, so the drop exposes type errors the stub hid: read them as findings.
+- **Make one commit per dependency, each gated by the tests and ty.** A dropped untyped stub typed its calls as `Any`, so the drop exposes type errors the stub hid: read them as findings.
 - **Move a helper that several projects of the maintainer need into the dependency that owns the domain, never into this project.** A consumer on an older pin of that dependency keeps its copy, with a `{todo}` naming the release that lets it go.
 - **Rerun the audit after a `requires-python` raise.** A stdlib API the new floor provides turns a keep into a drop: `datetime.fromisoformat` for a date library, `glob` on Python 3.13 for a glob library.
 
@@ -314,7 +314,7 @@ The usage catalog of step 1 also shows when the project uses a dependency so lit
 
 4. **Apply one dependency at a time.** Make the edits for a single package, keeping each behavior-preserving. If adopting an API needs a higher floor, raise it and rewrite the comment per [Floor bumps to adopt new APIs](#floor-bumps-to-adopt-new-apis), then run `uv lock`. Under `--no-bump`, report it instead.
 
-5. **Verify before moving on.** Run the project's tests, `mypy`, and `ruff` (the same fast local channel `/babysit-ci` and `/repomatic-ship` rely on). If anything fails, fix it within the same change or revert that package's edits. Only move to the next dependency once green. A change that cannot be made green is reverted, not forced.
+5. **Verify before moving on.** Run the project's tests, `ty`, and `ruff` (the same fast local channel `/babysit-ci` and `/repomatic-ship` rely on). If anything fails, fix it within the same change or revert that package's edits. Only move to the next dependency once green. A change that cannot be made green is reverted, not forced.
 
 6. **Report.** Summarize per dependency: the version delta, what was adopted or dropped, the files touched, and anything skipped with the reason. A dependency whose changelog offers nothing actionable is a valid no-op.
 

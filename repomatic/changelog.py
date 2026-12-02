@@ -616,7 +616,8 @@ class Changelog:
         )
         if not match:
             return ""
-        return match.group("repo")
+        repo_url: str = match.group("repo")
+        return repo_url
 
     def extract_all_releases(self) -> list[tuple[str, str]]:
         """Extract all released versions and their dates from the changelog.
@@ -627,7 +628,8 @@ class Changelog:
         :return: List of `(version, date)` tuples ordered as they
             appear in the changelog (newest first).
         """
-        return RELEASED_VERSION_PATTERN.findall(self.content)
+        releases: list[tuple[str, str]] = RELEASED_VERSION_PATTERN.findall(self.content)
+        return releases
 
     def is_first_release(self, version: str) -> bool:
         """Whether no released section of the changelog predates *version*.

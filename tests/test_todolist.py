@@ -83,7 +83,8 @@ def _autodoc_default_options() -> dict[str, object]:
         if "autodoc_default_options" in names:
             options = ast.literal_eval(node.value)
             assert isinstance(options, dict), options
-            return options
+            declared: dict[str, object] = options
+            return declared
     raise AssertionError(f"No autodoc_default_options found in {CONF_PY}.")
 
 

@@ -132,7 +132,7 @@ sequenceDiagram
         par tests
             Ship->>Local: pytest
         and types
-            Ship->>Local: mypy
+            Ship->>Local: ty
         and lint
             Ship->>Local: ruff and lint-changelog
         end

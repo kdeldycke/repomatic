@@ -120,7 +120,7 @@ def docs_heading_anchors(page: str) -> set[str]:
     :param page: Name of the page, without its `.md` extension.
     """
     text = (PROJECT_ROOT / "docs" / f"{page}.md").read_text(encoding="UTF-8")
-    anchors = set()
+    anchors: set[str] = set()
     for line in text.splitlines():
         if re.match(r"#{1,6} ", line):
             title = line.lstrip("#").strip()

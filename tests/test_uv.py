@@ -1344,6 +1344,7 @@ def _uv_locking(lock: str):
     """A `run_uv` whose `uv lock` writes *lock* to the project it runs in."""
 
     def run(cmd, *, cwd=None, check=True):
+        assert cwd is not None
         (cwd / "uv.lock").write_text(lock, encoding="UTF-8")
         return subprocess.CompletedProcess(cmd, 0, "", "")
 

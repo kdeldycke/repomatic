@@ -155,7 +155,7 @@ def squashed_release_pr(message: str) -> str | None:
     """
     if not message.startswith(SQUASHED_RELEASE_PREFIX):
         return None
-    references = _PR_REFERENCE_RE.findall(message)
+    references: list[str] = _PR_REFERENCE_RE.findall(message)
     return references[-1] if references else ""
 
 

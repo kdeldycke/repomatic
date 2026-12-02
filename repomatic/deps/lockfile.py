@@ -151,7 +151,7 @@ class LockFile:
         Packages with no `sdist` or no upload time are absent: a git or path
         source has no release to date.
         """
-        upload_times = {}
+        upload_times: dict[str, str] = {}
         for pkg in self.data.get("package", []):
             name = pkg.get("name", "")
             upload_time = pkg.get("sdist", {}).get("upload-time", "")

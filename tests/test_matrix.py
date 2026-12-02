@@ -33,7 +33,7 @@ def test_matrix_constructor_takes_no_arguments():
     returned an empty matrix instead of raising.
     """
     with pytest.raises(TypeError):
-        Matrix({"os": ["ubuntu-slim"]})  # type: ignore[call-arg]
+        Matrix({"os": ["ubuntu-slim"]})  # ty: ignore[too-many-positional-arguments]
 
 
 def test_matrix():
@@ -72,13 +72,13 @@ def test_matrix():
     assert repr(matrix) == "<Matrix: {'foo': ('a', 'b', 'c', 'd')}>"
 
     with pytest.raises(ValueError):
-        matrix.add_variation("variation_1", None)  # type: ignore[arg-type]
+        matrix.add_variation("variation_1", None)  # ty: ignore[invalid-argument-type]
 
     with pytest.raises(ValueError):
         matrix.add_variation("variation_1", [])
 
     with pytest.raises(ValueError):
-        matrix.add_variation("variation_1", [None])  # type: ignore[list-item]
+        matrix.add_variation("variation_1", [None])  # ty: ignore[invalid-argument-type]
 
     with pytest.raises(ValueError):
         matrix.add_variation("include", ["a", "b", "c"])
@@ -167,15 +167,9 @@ def test_prune(caplog):
 
     matrix.prune()
 
-    # Only the effective exclude remains. Reassign with an explicit
-    # annotation to widen the type back to a variable-length tuple. The
-    # ``assert len(...) == 4`` above narrows ``matrix.exclude`` to a
-    # fixed-length 4-tuple; mypy cannot track the mutation performed by
-    # ``prune()``, so without this it considers the ``len(...) == 1``
-    # assert unreachable.
-    exclude: tuple[dict[str, str], ...] = matrix.exclude
-    assert len(exclude) == 1
-    assert {"os": "macos-26", "version": "3.10"} in exclude
+    # Only the effective exclude remains.
+    assert len(matrix.exclude) == 1
+    assert {"os": "macos-26", "version": "3.10"} in matrix.exclude
 
     assert "Dropping no-op exclude" in caplog.text
     assert "'windows-11-arm'" in caplog.text

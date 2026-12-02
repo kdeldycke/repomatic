@@ -516,6 +516,7 @@ def _domain_api(attached, records, zones=None, calls=None, dns_write_fails=False
             return SOLO_ACCOUNT
         if "/domains" in path:
             if method == "POST":
+                assert body is not None
                 attached.append({"name": body["name"], "status": "pending"})
                 return attached[-1]
             return attached
@@ -526,6 +527,7 @@ def _domain_api(attached, records, zones=None, calls=None, dns_write_fails=False
             if method == "POST":
                 if dns_write_fails:
                     raise CloudflareError("POST failed: HTTP 403")
+                assert body is not None
                 records.append({
                     "type": "CNAME",
                     "name": body["name"],

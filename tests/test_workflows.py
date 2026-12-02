@@ -634,7 +634,7 @@ def _site_deploy_gates() -> list[tuple[str, str, str]]:
 
     :return: One `(workflow, job_id, target)` per comparison found.
     """
-    found = []
+    found: list[tuple[str, str, str]] = []
     for workflow, job_id, job in _iter_jobs():
         conditions = [job.get("if")]
         conditions.extend(step.get("if") for step in job.get("steps") or ())
@@ -886,7 +886,8 @@ def _prepare_release_step(name: str) -> str:
     steps = load_workflow("changelog.yaml")["jobs"]["prepare-release"]["steps"]
     matching = [step for step in steps if step.get("name") == name]
     assert len(matching) == 1, f"changelog.yaml must have one {name!r} step"
-    return " ".join(matching[0]["run"].split())
+    run: str = matching[0]["run"]
+    return " ".join(run.split())
 
 
 def test_release_commit_prefix_in_changelog_workflow() -> None:
@@ -1062,14 +1063,15 @@ def pr_sync_branch(step: dict[str, Any]) -> str:
     """
     match = re.search(r"--branch \"?(\S+?)\"?(?:\s|$)", step["run"])
     if match:
-        branch = match.group(1)
+        branch: str = match.group(1)
         if branch.startswith("$"):
             env = step.get("env") or {}
-            branch = env[branch.lstrip("${").rstrip("}")]
+            branch = str(env[branch.lstrip("${").rstrip("}")])
         return branch
     template = re.search(r"--template (\S+)", step["run"])
     assert template, f"neither --branch nor --template in {step['run']!r}"
-    return template.group(1)
+    template_name: str = template.group(1)
+    return template_name
 
 
 def test_pull_requests_are_opened_by_the_cli_not_an_action() -> None:

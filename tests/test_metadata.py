@@ -513,7 +513,6 @@ expected: dict[str, Any] = {
     "project_description": (
         "🏭 Automate repository maintenance, releases, and CI/CD workflows"
     ),
-    "mypy_params": StringList(["--python-version", "3.11"]),
     "current_version": regex(r"[0-9\.]+(\.dev[0-9]+)?"),
     # released_version is None during development, but contains a version string
     # on release branches (e.g., "5.5.0" when a "[changelog] Release v5.5.0"
@@ -1036,7 +1035,7 @@ def test_inventory_skips_a_virtualenv_without_gitignore(tmp_path, monkeypatch):
     """A virtualenv never reaches a file group, even with no `.gitignore` yet.
 
     A new repository gets its `.gitignore` from `sync-gitignore`, after the
-    first CI run has already created `.venv` and handed its files to mypy.
+    first CI run has already created `.venv` and handed its files to ty.
     """
     venv = tmp_path / ".venv"
     (venv / "bin").mkdir(parents=True)

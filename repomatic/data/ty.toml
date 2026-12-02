@@ -1,0 +1,10 @@
+# ty type checking configuration for Python projects.
+#
+# Native format - can be used standalone as ty.toml. When merged into
+# pyproject.toml via `repomatic init ty`, the [tool.ty] prefix is added
+# automatically.
+
+# https://docs.astral.sh/ty/reference/rules/#unsound-return
+# Flag a value returned under a declared type it fits only through `Any`, even
+# in part, like a `str | Any` returned as a `str`.
+rules.unsound-return = "error"

@@ -99,7 +99,7 @@ def uv_lock_command(
         the same package.
     :return: The argv to run, with `cwd` set to the project directory.
     """
-    cmd = [*uv_cmd("lock"), *extra]
+    cmd: list[str] = [*uv_cmd("lock"), *extra]
     for name, value in sorted((exclude_newer_packages or {}).items()):
         cmd += ["--exclude-newer-package", f"{name}={value}"]
     if exclude_newer:

@@ -32,7 +32,7 @@ Keep the message itself short: an imperative subject naming the fix, under 72 ch
 ### Determine invocation method
 
 - If the context above shows `CANONICAL_REPO`, use `uv run --frozen repomatic`: without `--frozen`, an edit to `pyproject.toml` makes the local uv relock `uv.lock`.
-- Otherwise, use `uvx --exclude-newer '{window}' --exclude-newer-package repomatic=P0D --from 'repomatic==X.Y.Z' -- repomatic`, with `X.Y.Z` the `WORKFLOW_PIN` the context shows. Read `{window}` from the workflow-level `UV_EXCLUDE_NEWER` of `.github/workflows/tests.yaml` or `release.yaml`, which `repomatic init` renders from `[tool.repomatic] minimum-release-age`. `--exclude-newer-package` exempts repomatic itself, so a fresh release stays installable while its dependency tree stays gated. The pin keeps the tool registry (`ruff`, `mypy` versions) identical to what CI runs. Drop the `--from` clause only when the context shows no `WORKFLOW_PIN`.
+- Otherwise, use `uvx --exclude-newer '{window}' --exclude-newer-package repomatic=P0D --from 'repomatic==X.Y.Z' -- repomatic`, with `X.Y.Z` the `WORKFLOW_PIN` the context shows. Read `{window}` from the workflow-level `UV_EXCLUDE_NEWER` of `.github/workflows/tests.yaml` or `release.yaml`, which `repomatic init` renders from `[tool.repomatic] minimum-release-age`. `--exclude-newer-package` exempts repomatic itself, so a fresh release stays installable while its dependency tree stays gated. The pin keeps the tool registry (`ruff`, `ty` versions) identical to what CI runs. Drop the `--from` clause only when the context shows no `WORKFLOW_PIN`.
 
 References to `<cmd>` below resolve to one or the other.
 
@@ -51,7 +51,7 @@ When `/repomatic-ship` or another orchestrator spawns this loop as a sub-agent, 
 
    Use the detected branch for all `--branch=` flags below.
 
-2. **Watch five workflows.** `docs.yaml` may have no run: its `paths:` filter skips pushes touching nothing docs-relevant. The `tests.yaml` run exercises the full test matrix; `lint.yaml` runs ruff and mypy over every tracked Python file and lints YAML; `autofix.yaml` runs the mechanical fix jobs (`format-*`, `sync-*`, `update-*`, `fix-typos`, `fix-vulnerable-deps`) and turns red when one *crashes* instead of committing a fix; `docs.yaml` builds and deploys the Sphinx site and runs the broken-links check (an externally cancelled or link-flaky run re-runs cleanly via `gh workflow run docs.yaml --ref <BRANCH>`, no commit needed); `release.yaml` runs the Nuitka binary matrix (dev binaries: an ordinary push rebuilds only the `[tool.repomatic] nuitka.dev-targets` canary subset, while release commits, the weekly `schedule` and `workflow_dispatch` build the full target fleet) — but only on projects with `[tool.repomatic] nuitka.enabled` and a CLI entry point; with Nuitka disabled the per-platform jobs skip on every push, release commits included, and a green `release.yaml` means package build plus dev pre-release sync only. Even with Nuitka enabled, a single push can still skip the matrix: `Metadata.skip_binary_build` (`repomatic/metadata/git.py`) is the authoritative signal, true when the head commit is on a non-code branch, is a user-initiated version-bump commit, or (the common case) its changed files fall entirely outside `Metadata.binary_affecting_paths` — a docs-only commit, say, or a workflow-only one that leaves `release.yaml` and `_release-engine.yaml` alone. `nuitka_matrix` is empty whenever `skip_binary_build` is true. An empty matrix in the logged `metadata=` output of `build / 🧬 Project metadata` does not say which condition fired. Check `skip_binary_build`'s three conditions before asserting why a matrix skipped, since any one of them is enough on its own. All five workflows must pass — see § Autofix job failures and § Nuitka binary build failures in `references/failure-patterns.md` for how to triage them without stalling the loop.
+2. **Watch five workflows.** `docs.yaml` may have no run: its `paths:` filter skips pushes touching nothing docs-relevant. The `tests.yaml` run exercises the full test matrix; `lint.yaml` runs ruff and ty over every tracked Python file and lints YAML; `autofix.yaml` runs the mechanical fix jobs (`format-*`, `sync-*`, `update-*`, `fix-typos`, `fix-vulnerable-deps`) and turns red when one *crashes* instead of committing a fix; `docs.yaml` builds and deploys the Sphinx site and runs the broken-links check (an externally cancelled or link-flaky run re-runs cleanly via `gh workflow run docs.yaml --ref <BRANCH>`, no commit needed); `release.yaml` runs the Nuitka binary matrix (dev binaries: an ordinary push rebuilds only the `[tool.repomatic] nuitka.dev-targets` canary subset, while release commits, the weekly `schedule` and `workflow_dispatch` build the full target fleet) — but only on projects with `[tool.repomatic] nuitka.enabled` and a CLI entry point; with Nuitka disabled the per-platform jobs skip on every push, release commits included, and a green `release.yaml` means package build plus dev pre-release sync only. Even with Nuitka enabled, a single push can still skip the matrix: `Metadata.skip_binary_build` (`repomatic/metadata/git.py`) is the authoritative signal, true when the head commit is on a non-code branch, is a user-initiated version-bump commit, or (the common case) its changed files fall entirely outside `Metadata.binary_affecting_paths` — a docs-only commit, say, or a workflow-only one that leaves `release.yaml` and `_release-engine.yaml` alone. `nuitka_matrix` is empty whenever `skip_binary_build` is true. An empty matrix in the logged `metadata=` output of `build / 🧬 Project metadata` does not say which condition fired. Check `skip_binary_build`'s three conditions before asserting why a matrix skipped, since any one of them is enough on its own. All five workflows must pass — see § Autofix job failures and § Nuitka binary build failures in `references/failure-patterns.md` for how to triage them without stalling the loop.
 
    When a later command needs a run ID that `ci-status` did not print, list the runs of the commit with `gh api 'repos/<OWNER>/<REPO>/actions/runs?head_sha=<FULL_SHA>'`. Give `head_sha` the full 40-character SHA, and quote the whole path. Never use `gh run list`: it can put weeks-old runs first.
 
@@ -59,15 +59,15 @@ When `/repomatic-ship` or another orchestrator spawns this loop as a sub-agent, 
 
    ```shell-session
    $ uv run --frozen --all-extras --group test pytest --no-header -q
-   $ UV_PROJECT_ENVIRONMENT={scratch}/mypy-venv <cmd> run mypy
+   $ UV_PROJECT_ENVIRONMENT={scratch}/ty-venv <cmd> run ty
    $ <cmd> run ruff -- check
    ```
 
-   Run mypy in an environment synced like CI's lint job, which installs every dependency group. Sync it with `UV_PROJECT_ENVIRONMENT={scratch}/mypy-venv uv sync --frozen --all-extras --all-groups`, with `{scratch}` a directory outside the repository, and sync it again after any change to `uv.lock`. A venv synced with the test groups alone reports each missing type stub as an `import-untyped` error.
+   Run ty in an environment synced like CI's lint job, which installs every dependency group. Sync it with `UV_PROJECT_ENVIRONMENT={scratch}/ty-venv uv sync --frozen --all-extras --all-groups`, with `{scratch}` a directory outside the repository, and sync it again after any change to `uv.lock`. A venv synced with the test groups alone reports each import of a package from another group as `import-not-found`.
 
    Never append `&` to one of them instead: a non-interactive shell starts a `&` job with `SIGINT` ignored, which fails every test that expects Python's `KeyboardInterrupt` handler.
 
-   Give `run mypy` and `run ruff` no paths: the tool runner then checks the same files CI's `lint.yaml` does, so the two cannot diverge.
+   Give `run ty` and `run ruff` no paths: the tool runner then checks the same files CI's `lint.yaml` does, so the two cannot diverge.
 
    **Gate 1 (local, ~30s):** if any local check fails, you already have the diagnosis: skip straight to step 5 without waiting for CI.
 
@@ -83,7 +83,7 @@ When `/repomatic-ship` or another orchestrator spawns this loop as a sub-agent, 
 
    **A queue is not a hang, and elapsed time alone cannot tell them apart.** Two readings settle it, and neither is the elapsed clock. Get a **baseline** from that workflow's recent successful runs (`gh api 'repos/<OWNER>/<REPO>/actions/workflows/<wf>/runs?status=success&created=>=<DATE>' --jq '.workflow_runs[] | [.created_at, .updated_at] | @tsv'`): a suite whose normal duration is two hours is not hung at ninety minutes. Then read **per-job `completedAt` timestamps** (`gh run view <id> --json jobs`) rather than an aggregate: a flat count of `in_progress` jobs is not evidence of a stall, since jobs finish and others start into the freed slots, holding the count steady while real progress continues. Two smaller traps live here too: `gh` reports a pending job's `conclusion` as `""`, not `null`, so a `select(.conclusion == null)` filter silently matches nothing and reads as "no pending jobs"; and jobs queue against the runner pool their `runs-on` names, so a stall confined to macOS cells says nothing about Linux capacity. **Never cancel another repository's run to free slots without the maintainer's explicit go-ahead**, and never ask for that go-ahead on a diagnosis you have not backed with a baseline and timestamps.
 
-   **Gate 2 (lint.yaml, ~4 min):** `lint.yaml` finishes before `tests.yaml`. If "Lint Python" (ruff) or "Lint types" (mypy) fails, proceed to step 4 immediately.
+   **Gate 2 (lint.yaml, ~4 min):** `lint.yaml` finishes before `tests.yaml`. If "Lint Python" (ruff) or "Lint types" (ty) fails, proceed to step 4 immediately.
 
    **Gate 3 (tests.yaml, ~5-8 min):** once the first stable job fails, or all fast platforms (Linux, Windows) pass, proceed.
 
@@ -99,7 +99,7 @@ When `/repomatic-ship` or another orchestrator spawns this loop as a sub-agent, 
 
    One file per failed required job, control sequences stripped, readable the moment the job settled: a failed cell is diagnosed twenty minutes into its slowest sibling's build, since the job-scoped log endpoint answers at once where `gh run view --log-failed` waits for the whole run. Fix them as one batch: different sources surface different issues. Batch only what has *already failed*, never what might still fail. Once every harvested failure is root-caused and fixed, push immediately rather than waiting for undrained cells to surface more: the fresh run supersedes the stale one, and serially waiting out each full matrix is the slow path. Analyze following the [error triage discipline](#error-triage-discipline): stable-job `FAILED`/`AssertionError` lines only. Then match each failure against `references/failure-patterns.md` before fixing anything.
 
-5. **Fix the root cause** using the combined picture from CI logs and local results. Fix the codebase, not the tests, unless the tests are genuinely wrong. Address mypy and ruff failures together.
+5. **Fix the root cause** using the combined picture from CI logs and local results. Fix the codebase, not the tests, unless the tests are genuinely wrong. Address ty and ruff failures together.
 
    If the root cause is in a third-party dependency, check whether a change *this cycle* exposed it before treating it as upstream: `git log <last-release-tag>..HEAD` for a runner/image swap, a dependency bump, or a config change that put the dependency in a context it cannot satisfy (a Rust-built package forced to compile from an sdist on an architecture with no published wheel, say). Such a build fails with `Failed to build <pkg>`, or with a `maturin`, `cargo` or native-compiler error during install. When a cycle change is the trigger, revert or adjust *that* change; only a failure independent of everything the cycle touched warrants `/file-bug-report` for an upstream report.
 
@@ -107,7 +107,7 @@ When `/repomatic-ship` or another orchestrator spawns this loop as a sub-agent, 
 
    ```shell-session
    $ uv run --frozen --all-extras --group test pytest --no-header -q
-   $ UV_PROJECT_ENVIRONMENT={scratch}/mypy-venv <cmd> run mypy
+   $ UV_PROJECT_ENVIRONMENT={scratch}/ty-venv <cmd> run ty
    $ <cmd> run ruff -- check
    $ <cmd> run ruff -- format
    ```
@@ -140,7 +140,7 @@ When `/repomatic-ship` or another orchestrator spawns this loop as a sub-agent, 
 
    **If commit signing fails, do not loop on it.** The sandbox can block the SSH key or socket under `~/.ssh/*` (`Operation not permitted`): fix with `dangerouslyDisableSandbox: true` for the `git commit` and `git push` calls only. A hardware-backed key (Secretive, YubiKey, TPM) then prompts the maintainer per signature, and a refused or missed prompt surfaces as `agent refused operation?`, indistinguishable from a real failure. Retry once at most after disabling the sandbox; if it still refuses, hand off cleanly: stage the specific files you fixed (never `git add -A`), return the exact commit message and `git push` command verbatim, and exit the loop. The fix is done — only the signature is missing. For a denied `gh pr merge`, see [§ PR-merge permission wall](references/failure-patterns.md#pr-merge-permission-wall).
 
-8. **Repeat from step 2** until the five monitored workflows are green: every required job of each one passes. That covers every stable (✅) job of `tests.yaml`, and the ruff and mypy jobs of `lint.yaml` (test and docs files included). **Stop after 5 iterations without progress** (the set of distinct failing stable jobs did not shrink): report what was fixed and what remains, and ask for guidance rather than churning. Productive iterations never trip the cap: a release paying down a long test-debt tail legitimately takes more than five pushes.
+8. **Repeat from step 2** until the five monitored workflows are green: every required job of each one passes. That covers every stable (✅) job of `tests.yaml`, and the ruff and ty jobs of `lint.yaml` (test and docs files included). **Stop after 5 iterations without progress** (the set of distinct failing stable jobs did not shrink): report what was fixed and what remains, and ask for guidance rather than churning. Productive iterations never trip the cap: a release paying down a long test-debt tail legitimately takes more than five pushes.
 
 ### Early exit (human-invoked runs only)
 
@@ -194,7 +194,7 @@ Read the exact error messages before forming a hypothesis. The most common diagn
 1. **Filter first.** Gating and loop cadence read stable (✅) jobs only: an unstable (⁉️) failure never blocks the loop, never sets its tempo, and never queue-jumps a stable red. When an orchestrator like `/repomatic-ship` spawned this loop for a release, ⁉️ reds are still work owed under its genuinely-green goal: once no stable red is outstanding, read their logs and fix what is repo-fixable (a crash converted to a clean availability-gated skip, a flaky live install folded into a tolerated-exit set), leaving only genuine dev-interpreter breakage unfixed and named in the final report. Human-invoked runs keep the strict filter: discard ⁉️ logs entirely unless asked.
 2. **Quote the error.** Before proposing a fix, quote the exact failing line(s) from the log. If you cannot quote a specific error, you have not diagnosed the problem.
 3. **One cause at a time.** Multiple failing jobs often share a root cause: identify the common thread before treating each job as independent.
-4. **Distinguish test failures from lint failures.** A pytest `AssertionError` and a mypy `error:` have different fixes, but always analyze mypy and ruff failures together before fixing either.
+4. **Distinguish test failures from lint failures.** A pytest `AssertionError` and a ty `error[rule]` have different fixes, but always analyze ty and ruff failures together before fixing either.
 5. **Do not fix warnings.** Deprecation and informational messages are not failures; ignore them unless they cause a stable job to fail.
 
 ## Common failure patterns

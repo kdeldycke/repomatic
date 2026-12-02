@@ -399,7 +399,7 @@ def render_pr(
             if value is None:
                 msg = f"--{arg} is required for template {template.name!r}"
                 raise TemplateArgumentError(msg)
-            kwargs[arg] = value() if callable(value) else value
+            kwargs[arg] = value if isinstance(value, str) else value()
         content = render_template(template, **kwargs)
         prefix = f"{prefix}\n\n{content}" if prefix else content
         title = template.title(**kwargs)

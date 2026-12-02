@@ -150,7 +150,7 @@ class Rule:
         leftover = self.destination
         for token in SOURCE_TOKEN_REGEX.findall(self.source):
             leftover = leftover.replace(":splat" if token == "*" else token, "")
-        tokens = dict.fromkeys(PLACEHOLDER_REGEX.findall(leftover))
+        tokens: dict[str, None] = dict.fromkeys(PLACEHOLDER_REGEX.findall(leftover))
         if "*" in self.source and "*" in self.destination:
             tokens["*"] = None
         return tuple(tokens)

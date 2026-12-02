@@ -630,10 +630,7 @@ def _direct_labels(plot: _Plot, labels: list[tuple[float, str, str]]) -> list[st
     placed = sorted(labels)
     for index in range(1, len(placed)):
         if placed[index][0] - placed[index - 1][0] < 15:
-            # Rebuilt field by field rather than with a starred unpack, which
-            # widens the tuple to a homogeneous type mypy cannot match.
-            _label_y, label_name, label_text = placed[index]
-            placed[index] = (placed[index - 1][0] + 15, label_name, label_text)
+            placed[index] = (placed[index - 1][0] + 15, *placed[index][1:])
     return [
         f'<text class="lbl s-{css_class(label_name)}" '
         f'x="{plot.left + plot.plot_width + 12}" '

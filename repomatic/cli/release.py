@@ -139,6 +139,7 @@ from .main import (
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from typing import Literal
 
     from click import Context as ClickContext, Parameter
     from click_extra import Context
@@ -338,7 +339,7 @@ def lint_changelog(
     help="The version part to bump.",
 )
 @pass_context
-def bump_version_cmd(ctx: Context, part: str) -> None:
+def bump_version_cmd(ctx: Context, part: Literal["minor", "major"]) -> None:
     """Bump a version part and converge its draft pull request.
 
     When the bump is allowed, bumps the part with bump-my-version, re-locks
@@ -351,7 +352,7 @@ def bump_version_cmd(ctx: Context, part: str) -> None:
 
     Requires the gh CLI to be authenticated.
     """
-    if not is_version_bump_allowed(part):  # type: ignore[arg-type]
+    if not is_version_bump_allowed(part):
         closed = ", ".join(f"#{number}" for number in close_stale_bump_prs(part))
         echo(f"{part} bump not allowed. Closed stale PR(s): {closed or 'none'}.")
         return

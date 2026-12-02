@@ -256,7 +256,7 @@ A dependency can stand in for a feature that a preferred library lacks:
 
 Pull requests and features that upstream maintainers rejected.
 
-- [`mypy#13294` - Auto-detect minimal Python for `--python-version` option](https://github.com/python/mypy/issues/13294): repomatic derives `--python-version` from `requires-python` when it runs `mypy`.
+- [`mypy#13294` - Auto-detect minimal Python for `--python-version` option](https://github.com/python/mypy/issues/13294)
 - [`pyupgrade#688` - Auto-detect minimal Python version](https://github.com/asottile/pyupgrade/issues/688)
 - [`sh#1268` - Support configuration in `[tool.shfmt]` section of `pyproject.toml`](https://github.com/mvdan/sh/issues/1268): `shfmt` reads its style from `.editorconfig` only, so repomatic has no `[tool.shfmt]` section.
 

@@ -59,10 +59,11 @@ def parse_github_repo(url: str) -> tuple[str, str] | None:
     match = GITHUB_REPO_RE.search(url.strip())
     if match is None:
         return None
-    name = match["name"].removesuffix(".git")
+    owner: str = match["owner"]
+    name: str = match["name"].removesuffix(".git")
     if not name:
         return None
-    return match["owner"], name
+    return owner, name
 
 
 def split_slug(slug: str) -> tuple[str, str]:

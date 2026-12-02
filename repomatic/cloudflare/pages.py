@@ -293,7 +293,7 @@ def _is_unset(value: Any) -> bool:
     against the empty string declaring exactly that, and `--create` closes by
     reporting a fault in the project it just made correctly.
     """
-    return value is MISSING or value is None or value == ""
+    return value in (MISSING, None, "")
 
 
 def _lookup(project: dict[str, Any], path: tuple[str, ...]) -> Any:

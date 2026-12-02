@@ -283,7 +283,9 @@ def _machine_architecture() -> Architecture:
     Windows for ARM must still fetch ARM64 tools. Older releases already read the
     machine with `current_architecture()`.
     """
-    detect = getattr(extra_platforms, "machine_architecture", current_architecture)
+    detect: Callable[[], Architecture] = getattr(
+        extra_platforms, "machine_architecture", current_architecture
+    )
     return detect()
 
 
@@ -298,7 +300,7 @@ class ToolBackend(Enum):
 
     ```{note}
     Code that *dereferences* a backend's payload still tests the field
-    directly (`spec.binary is not None` narrows the optional for mypy in a
+    directly (`spec.binary is not None` narrows the optional for ty in a
     way an enum comparison cannot); this enum serves the sites that only
     need to know *which* backend, not its payload.
     ```
@@ -872,15 +874,18 @@ class ToolSpec:
     needs_venv: bool = False
     """If `True`, use `uv run` (project venv) instead of `uvx` (isolated).
 
-    Required when the tool imports project code (mypy, pytest). The project
-    venv materializes from the frozen `uv.lock`; in a repository without one
-    the runner degrades to an isolated, cooldown-gated environment
-    (`uv run --no-project`), see `_build_install_args` in `tooling/runner.py`.
+    Required when the tool imports project code (pytest), reads the project
+    environment (ty), or needs the `exclude-newer-package` entry of a pin
+    ahead of the cooldown: `uvx` does not read that table from
+    `pyproject.toml`. The project venv materializes from the frozen `uv.lock`;
+    in a repository without one the runner degrades to an isolated,
+    cooldown-gated environment (`uv run --no-project`), see
+    `_build_install_args` in `tooling/runner.py`.
     """
 
     computed_params: Callable[[Metadata], list[str]] | None = None
     """Callable that receives a `Metadata` instance and returns extra CLI args
-    derived from project metadata (e.g., mypy's `--python-version` from
+    derived from project metadata (e.g., ruff's `target-version` from
     `requires-python`). `None` if no computed params.
     """
 
@@ -1241,8 +1246,8 @@ publishes it onto the todo list; a private name renders nowhere.
 
 def _yaml_block_to_field_list(match: re.Match[str]) -> str:
     """Convert a single YAML-block directive option to field-list syntax."""
-    directive_line = match.group(1)
-    yaml_lines = match.group(2)
+    directive_line: str = match.group(1)
+    yaml_lines: str = match.group(2)
     # Prepend ":" to each non-empty line: `key: value` → `:key: value`.
     field_lines = re.sub(r"^(?=\S)", ":", yaml_lines, flags=re.MULTILINE)
     return directive_line + field_lines
@@ -2128,56 +2133,6 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             `[tool.mdformat]` in your `pyproject.toml` overrides it.
             """),
     ),
-    "mypy": ToolSpec(
-        name="mypy",
-        default_paths="python_files",
-        version="2.4.1",
-        source_url="https://github.com/python/mypy",
-        config_docs_url="https://mypy.readthedocs.io/en/stable/config_file.html",
-        cli_docs_url="https://mypy.readthedocs.io/en/stable/command_line.html",
-        # mypy also auto-discovers standalone `mypy.ini`/`.mypy.ini`, but those use
-        # INI syntax, which `NativeFormat` cannot represent — so `native_config_files`
-        # is intentionally left empty. `reads_pyproject=True` (for `[tool.mypy]`) plus
-        # `config_flag` cover how repomatic resolves mypy's configuration.
-        config_flag="--config-file",
-        reads_pyproject=True,
-        needs_venv=True,
-        default_flags=("--color-output",),
-        computed_params=lambda m: m.mypy_params or [],
-        docs_notes=cleandoc(r"""
-            **Try it:**
-
-            ```shell-session
-            $ repomatic run mypy -- .
-            ```
-
-            **Minimal `[tool.mypy]`:**
-
-            ```toml
-            [tool.mypy]
-            strict = true
-            ```
-
-            mypy runs inside the project virtualenv (via `uv run`) so it can import your
-            dependencies. repomatic derives `--python-version` from `requires-python`,
-            so the check matches your lowest supported interpreter. In a repository
-            without a `uv.lock` there is no project virtualenv to freeze, so mypy runs
-            in an isolated environment instead and only resolves the standard library:
-            fine for standalone scripts, but dependency imports then report
-            `import-not-found`.
-
-            `uv run` provisions only the default dependency groups, so a module that
-            imports a dep declared solely in a non-default group (`docs`, `typing`, …)
-            sees it as missing and mypy reports `import-not-found`. Either move the
-            stub/dependency somewhere mypy resolves, or silence it with an override:
-
-            ```toml
-            [[tool.mypy.overrides]]
-            module = "the_docs_only_package.*"
-            ignore_missing_imports = true
-            ```
-            """),
-    ),
     "npm": ToolSpec(
         name="npm",
         version="12.2.3",
@@ -2485,6 +2440,60 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             shfmt formats shell scripts in place. It has no `[tool.shfmt]` section:
             indentation and style come from `.editorconfig` (`indent_size`,
             `shell_variant`, and the `shfmt`-specific keys).
+            """),
+    ),
+    "ty": ToolSpec(
+        name="ty",
+        version="1.0.0",
+        source_url="https://github.com/astral-sh/ty",
+        config_docs_url="https://docs.astral.sh/ty/reference/configuration/",
+        cli_docs_url="https://docs.astral.sh/ty/reference/cli/",
+        native_config_files=("ty.toml",),
+        config_flag="--config-file",
+        native_format=NativeFormat.TOML,
+        reads_pyproject=True,
+        # ty takes its options after the `check` subcommand, and refuses them
+        # before it.
+        config_after_subcommand=True,
+        default_args=("check",),
+        default_paths="python_files",
+        # ty reads the project virtualenv for the types of third-party packages.
+        needs_venv=True,
+        docs_notes=cleandoc(r"""
+            **Try it:**
+
+            ```shell-session
+            $ repomatic run ty -- check .
+            ```
+
+            **Minimal `[tool.ty]`:**
+
+            ```toml
+            [tool.ty]
+            rules.unsound-return = "error"
+            ```
+
+            ty runs from a `uv run --with` layer over the project virtualenv, so it
+            reads the types of your dependencies. It targets the `requires-python`
+            floor, and checks the body of every function, annotated or not. In a
+            repository without a `uv.lock` there is no project virtualenv to freeze,
+            so ty runs in an isolated environment instead and only resolves the
+            standard library: fine for standalone scripts, but dependency imports then
+            report `import-not-found`.
+
+            `uv run` provisions only the default dependency groups, so a module that
+            imports a dependency declared solely in a non-default group (`docs`,
+            `typing`, …) sees it as missing, and ty reports `import-not-found`. Either
+            move the dependency somewhere ty resolves, or allow the import:
+
+            ```toml
+            [tool.ty]
+            analysis.allowed-unresolved-imports = ["the_docs_only_package.**"]
+            ```
+
+            ty skips each code of a mypy-style `# type: ignore[code]` comment, so
+            such a comment suppresses nothing: write `# ty: ignore[rule]` instead. A
+            bare `# type: ignore` still suppresses the whole line.
             """),
     ),
     "typos": ToolSpec(

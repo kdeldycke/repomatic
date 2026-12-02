@@ -335,7 +335,7 @@ def test_lint_repo_declined_keeps_its_keys_verbatim():
                     "declined": {
                         "ruff": {"lint": {"extend-select": {"PLW1514": "Orchard."}}},
                         "pytest": {"addopts": {"--numprocesses=logical": "Harvest."}},
-                        "mypy": {"warn_unreachable": "Season."},
+                        "ty": {"rules": {"unsound-return": "Season."}},
                         "gitignore": {"extra-content": {"docs/_linkcheck/": "Rain."}},
                     }
                 }
@@ -345,7 +345,7 @@ def test_lint_repo_declined_keeps_its_keys_verbatim():
     assert config.lint_repo.declined_entries() == {
         ("ruff", "lint", "extend-select", "PLW1514"): "Orchard.",
         ("pytest", "addopts", "--numprocesses=logical"): "Harvest.",
-        ("mypy", "warn_unreachable"): "Season.",
+        ("ty", "rules", "unsound-return"): "Season.",
         ("gitignore", "extra-content", "docs/_linkcheck/"): "Rain.",
     }
 
@@ -425,7 +425,7 @@ def test_config_reference():
     for f in dc_fields(Config):
         default = f.default_factory() if f.default_factory is not MISSING else f.default
         if hasattr(default, "__dataclass_fields__"):
-            expected_rows += len(dc_fields(type(default)))  # type: ignore[arg-type]
+            expected_rows += len(dc_fields(type(default)))
         else:
             expected_rows += 1
     assert len(rows) == expected_rows

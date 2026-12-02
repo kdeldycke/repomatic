@@ -67,6 +67,10 @@ from extra_platforms import is_unix
 
 from repomatic.lint_repo.site import OcticonRegistry
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
 AGENT_PATH = Path(__file__).parent.parent / ".claude" / "agents" / "sphinx-docs.md"
 """The `sphinx-docs` agent, which carries the octicon registry as a table."""
 
@@ -316,7 +320,7 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    deterministic: list[tuple[str, object]] = [
+    deterministic: list[tuple[str, Callable[[Path], None]]] = [
         *(
             (filename, lambda t, b=background, th=theme: capture_help(t, b, th))
             for filename, background, theme in HELP_CAPTURES
@@ -329,14 +333,14 @@ def main() -> None:
     for filename, capture in deterministic:
         committed = ASSETS_DIR / filename
         if not args.check:
-            capture(committed)  # type: ignore[operator]
+            capture(committed)
             print(f"Captured {committed}.")
             continue
         # Same filename in a scratch directory, so the stem-derived CSS class
         # names match and the comparison is byte-for-byte.
         with tempfile.TemporaryDirectory() as scratch:
             fresh = Path(scratch) / filename
-            capture(fresh)  # type: ignore[operator]
+            capture(fresh)
             if not committed.is_file() or committed.read_bytes() != fresh.read_bytes():
                 stale.append(filename)
 
