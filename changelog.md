@@ -25,6 +25,7 @@
 - Fix `gh` reads, `gh pr edit` and `gh pr create` failing on a GitHub `5xx` error such as `504`: they now retry.
 - Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
 - Fix `ci-status --wait` ending on a failure of an earlier commit while the tip's own runs are still due: it now waits for them to settle.
+- Fix `ci-status` reading a run that GitHub could not start (`startup_failure`) as green: it is now a workflow-level failure that blocks the merge.
 - Fix the `test-package-install` job of `tests.yaml` logging two `setup-uv` warnings: it sets `enable-cache: false` and `ignore-empty-workdir: true`. Edit an existing copy by hand: `repomatic init` keeps the job body.
 - Fix uv copying every file it installs into the venv in the `compile-binaries` job of `release.yaml`, on a Windows x86 runner and in a `manylinux` container: the uv cache now sits beside the checkout.
 - Fix `lint-deps` and the release PR banner awaiting a `sync-dep-sources` swap for a git `rev` or `tag` pin, which only a `branch` track gets.

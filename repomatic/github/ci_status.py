@@ -33,11 +33,13 @@ specific ways this module exists to settle:
   "is anything broken".
 - **A run that failed around its jobs.** A `failure` conclusion with no
   failed and no cancelled job is a workflow-level error: an invalid
-  `strategy.matrix` expression, malformed YAML, a missing secret. There is no
-  job log to read, and treating it as benign is how a persistently red
-  workflow gets written off as a known artifact. A job that GitHub cancelled,
-  like one no runner picked up, fails its run the same way: that job is named
-  instead. A required one still gates the merge, and a probe still does not.
+  `strategy.matrix` expression, malformed YAML, a missing secret. So is a
+  `startup_failure`, which ends a run GitHub could not start, before it
+  created any job. There is no job log to read, and treating it as benign is
+  how a persistently red workflow gets written off as a known artifact. A job
+  that GitHub cancelled, like one no runner picked up, fails its run the same
+  way: that job is named instead. A required one still gates the merge, and a
+  probe still does not.
 - **A run that settled without a result.** A newer push cancels the run of
   the commit under it, and a job-level `if:` skips every job of a run: the
   bundled `tests.yaml` does that for a version-bump commit. Neither run has a
@@ -98,6 +100,14 @@ it can: see the `repomatic-ship` skill on the genuinely-green goal.
 
 TERMINAL_STATUSES = frozenset({"completed"})
 """Job statuses meaning the job will not change again."""
+
+FAILED_RUN_CONCLUSIONS = frozenset({"failure", "startup_failure"})
+"""Run conclusions meaning the run failed.
+
+GitHub concludes `startup_failure` for a run it could not start, like a call to a
+reusable workflow whose jobs ask for a permission the caller never granted. That
+run has no job at all, so its conclusion is the only signal that it failed.
+"""
 
 CI_STATUS_HEADER_DEFS: tuple[ColumnSpec, ...] = (
     ColumnSpec("workflow", "Workflow"),
@@ -251,11 +261,12 @@ class RunStatus:
         """Whether the run failed around its jobs rather than inside one.
 
         No job log explains this one: read the run's error annotations and
-        fix the workflow itself. A run that failed on a job GitHub cancelled is
-        not one, whether that job is required or a probe: see
+        fix the workflow itself. A run GitHub could not start is one too: see
+        {data}`FAILED_RUN_CONCLUSIONS`. A run that failed on a job GitHub
+        cancelled is not one, whether that job is required or a probe: see
         {attr}`stopped_required` and {attr}`stopped_probes`.
         """
-        return self.conclusion == "failure" and not any(
+        return self.conclusion in FAILED_RUN_CONCLUSIONS and not any(
             job.failed or job.cancelled for job in self.jobs
         )
 

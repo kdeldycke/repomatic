@@ -227,6 +227,15 @@ def test_workflow_level_failure_has_no_failed_job():
     assert status.verdict == "workflow-level failure"
 
 
+def test_a_run_github_could_not_start_is_workflow_level():
+    """A run that never started has no job: only its conclusion says it failed."""
+    status = run(conclusion="startup_failure")
+    assert status.workflow_level_failure is True
+    assert status.blocking is True
+    assert status.inconclusive is False
+    assert status.verdict == "workflow-level failure"
+
+
 def test_a_normal_failure_is_not_read_as_workflow_level():
     """With a failed job to point at, the run failed inside a job."""
     status = run(job("Lint types", "failure"), conclusion="failure")
