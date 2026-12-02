@@ -203,6 +203,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 ### 🔄 Sync bumpversion config (`sync-bumpversion`)
 
 - Re-derives the `[tool.bumpversion]` configuration in `pyproject.toml` from the bundled template on every run using [`repomatic sync-bumpversion`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/cli/release.py), overwriting canonical entries while preserving local-only additions
+- Keeps the `current_version` that the section already sets. A new section, or one without that key, takes `[project] version`, and keeps the template placeholder only when the project declares no version
 - **Requires**:
   - A Python project that builds a distributable, gated on the `is_python_package` metadata key rather than `is_python_project`: a uv virtual project (`[tool.uv] package = false`) has a `[project]` table but nothing to version
 - **Skipped if**:

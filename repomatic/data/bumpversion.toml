@@ -36,8 +36,10 @@ search = '(?m)^version = "{current_version}"'
 replace = 'version = "{new_version}"'
 
 [[files]]
-# Update version in download URL.
+# Update the version in the `urls.Download` link of [project], when present.
+# ignore_missing_version makes this a no-op in projects without that link.
 filename = "./pyproject.toml"
+ignore_missing_version = true
 search = "releases/tag/v{current_version}"
 replace = "releases/tag/v{new_version}"
 

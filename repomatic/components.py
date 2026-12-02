@@ -39,7 +39,8 @@ from .upstream import AWESOME_TEMPLATE_SLUG
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Mapping, Sequence
+    from typing import Any
 
 
 class InitDefault(Enum):
@@ -432,6 +433,21 @@ class ToolConfigComponent(Component):
     overwritten by the template placeholder.
     """
 
+    seeded_keys: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    """Top-level keys whose template value is a placeholder for a project value.
+
+    Each entry pairs a key of the section with the path of keys to its source
+    in `pyproject.toml`, so `("current_version", ("project", "version"))`
+    reads `[project] version`. The merge writes the source value in place of
+    the template value. The placeholder stays only when the project declares
+    no source value, and a local value that `preserved_keys` keeps wins over
+    both.
+
+    For `bumpversion`, the `[[files]]` rule for `[project] version` searches the
+    file for `current_version`. A placeholder that differs from the project
+    version makes the first bump fail.
+    """
+
     graft_identity_keys: tuple[str, ...] = ()
     """Keys that identify the "slot" of an array-of-tables entry during a graft.
 
@@ -479,6 +495,23 @@ class ToolConfigComponent(Component):
         consumer of `tool_section`.
         """
         return self.tool_section.removeprefix("tool.")
+
+    def seed_values(self, document: Mapping[str, Any]) -> dict[str, Any]:
+        """Read the source value of each `seeded_keys` entry from *document*.
+
+        :param document: The parsed `pyproject.toml`.
+        :return: Each seeded key whose source *document* declares, mapped to
+            the value there.
+        """
+        values = {}
+        for key, path in self.seeded_keys:
+            value: Any = document
+            for part in path:
+                value = value.get(part) if isinstance(value, dict) else None
+            # TOML has no null, so `None` only means the source is absent.
+            if value is not None:
+                values[key] = value
+        return values
 
     def __post_init__(self) -> None:
         """Validate required fields."""
@@ -918,6 +951,7 @@ COMPONENTS: tuple[Component, ...] = (
         tool_section="tool.bumpversion",
         sync_mode=SyncMode.ONGOING,
         preserved_keys=("current_version",),
+        seeded_keys=(("current_version", ("project", "version")),),
         graft_identity_keys=("filename", "glob", "key_path", "replace"),
     ),
     ToolConfigComponent(

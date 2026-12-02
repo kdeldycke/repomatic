@@ -3220,15 +3220,13 @@ def _make_pyproject_with_template_bumpversion(
 ) -> str:
     """Generate a pyproject.toml with the bumpversion section from the template.
 
-    Used as a fixture for tests that need an already-up-to-date config.
+    Used as a fixture for tests that need an already-up-to-date config. The
+    merge takes `current_version` from the `[project] version` of the seed.
     """
     base = f'[project]\nname = "test-project"\nversion = "{version}"\n'
     result = init_config("bumpversion", toml_file(base))
     assert result is not None
-    return result.replace(
-        'current_version = "0.0.0.dev0"',
-        f'current_version = "{version}"',
-    )
+    return result
 
 
 def test_syncs_bumpversion_template_keys(tmp_path: Path) -> None:
@@ -3292,6 +3290,92 @@ def test_skips_already_up_to_date(tmp_path: Path, toml_file) -> None:
     result = init_config("bumpversion", pyproject)
 
     assert result is None
+
+
+@pytest.mark.parametrize(
+    ("content", "expected"),
+    (
+        pytest.param(
+            '[project]\nname = "papaya"\nversion = "0.0.1"\n',
+            "0.0.1",
+            id="new-section",
+        ),
+        pytest.param(
+            '[project]\nname = "papaya"\nversion = "3.1.4"\n\n'
+            "[tool.bumpversion]\nallow_dirty = true\n",
+            "3.1.4",
+            id="section-without-current-version",
+        ),
+        pytest.param(
+            '[project]\nname = "papaya"\nversion = "2.0.0"\n\n'
+            '[tool.bumpversion]\ncurrent_version = "1.9.0"\n',
+            "1.9.0",
+            id="local-current-version-wins",
+        ),
+        pytest.param(
+            '[project]\nname = "papaya"\ndynamic = ["version"]\n',
+            # The template placeholder, read in the test body.
+            None,
+            id="no-project-version",
+        ),
+    ),
+)
+def test_bumpversion_current_version_follows_the_project(
+    toml_file, content: str, expected: str | None
+) -> None:
+    """The synced `current_version` is the version the project declares.
+
+    The `[[files]]` rule for `[project] version` searches for
+    `current_version`, so a template placeholder that differs from the project
+    version fails the first bump. A `current_version` the section already sets
+    is kept, and the placeholder lands only in a project that declares no
+    version.
+    """
+    result = init_config("bumpversion", toml_file(content))
+
+    assert result is not None
+    synced = tomlrt.loads(result)["tool"]["bumpversion"]["current_version"]
+    placeholder = _template("bumpversion.toml")["current_version"]
+    assert synced == (expected or placeholder)
+
+
+def test_bumpversion_rules_tolerate_a_bare_project(toml_file) -> None:
+    """Every rule for `pyproject.toml` matches a bare project, or tolerates a miss.
+
+    bump-my-version fails the whole bump when the `search` of a rule finds
+    nothing in its file, unless the rule sets `ignore_missing_version`. A bare
+    project has a `pyproject.toml` with only `[project] name` and `version`, so
+    a rule for an optional line, like the `urls.Download` link or the
+    `[tool.nuitka]` versions, must set it. Rules for the other files need
+    nothing: the global `ignore_missing_files` skips a file that is absent.
+
+    The match is the one bump-my-version makes: the `search` of the rule with
+    `current_version` filled in, regex-escaped for a `regex` rule, against the
+    whole file. A version with no `.devN` suffix renders the same under every
+    `serialize` format.
+    """
+    version = "3.1.4"
+    path = toml_file(f'[project]\nname = "papaya"\nversion = "{version}"\n')
+    merged = init_config("bumpversion", path)
+    assert merged is not None
+
+    failing = []
+    for rule in tomlrt.loads(merged)["tool"]["bumpversion"]["files"]:
+        if rule.get("filename") != "./pyproject.toml":
+            continue
+        if rule.get("regex"):
+            pattern = rule["search"].format(current_version=re.escape(version))
+            found = re.search(pattern, merged) is not None
+        else:
+            found = rule["search"].format(current_version=version) in merged
+        if not found and not rule.get("ignore_missing_version"):
+            failing.append(rule["search"])
+
+    assert not failing, (
+        "These [tool.bumpversion] rules find nothing in a bare pyproject.toml, "
+        f"so every bump fails there: {failing}. Set ignore_missing_version on "
+        "them in repomatic/data/bumpversion.toml and in pyproject.toml."
+    )
 
 
 def _tool_section(text: str, tool_section: str) -> str:

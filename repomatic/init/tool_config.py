@@ -112,7 +112,9 @@ def _strip_header_comments(native_source: str) -> str:
     return "".join(lines[header_end:])
 
 
-def _template_section(comp: ToolConfigComponent) -> tomlrt.Document:
+def _template_section(
+    comp: ToolConfigComponent, document: Mapping[str, Any]
+) -> tomlrt.Document:
     """Parse the bundled template of *comp*, without its file-level header.
 
     The template is kept as a parsed `Document`, not lifted via
@@ -121,8 +123,18 @@ def _template_section(comp: ToolConfigComponent) -> tomlrt.Document:
     ([dimbleby/tomlrt#171](https://github.com/dimbleby/tomlrt/issues/171)),
     so standalone comments above scalar keys and inline-array bracket pad carry
     over with the values.
+
+    Each key of {attr}`~repomatic.components.ToolConfigComponent.seeded_keys`
+    then takes the value *document* declares at its source. The assignment
+    replaces the placeholder where it stands, so the key keeps its position.
+
+    :param comp: The component whose template is parsed.
+    :param document: The parsed `pyproject.toml` the section goes into.
     """
-    return tomlrt.loads(_strip_header_comments(get_data_content(comp.source_file)))
+    section = tomlrt.loads(_strip_header_comments(get_data_content(comp.source_file)))
+    for key, value in comp.seed_values(document).items():
+        section[key] = value
+    return section
 
 
 def _entry_identity(
@@ -290,7 +302,7 @@ def _graft_local_additions(
         # Scalar in both: the canonical template value wins, nothing to graft.
 
 
-def _overlay_owned_keys(existing_section: Any, comp: ToolConfigComponent) -> None:
+def _overlay_owned_keys(doc: tomlrt.Document, comp: ToolConfigComponent) -> None:
     """Update only the template's keys in place within an existing section.
 
     The overlay sync for a partial template ({attr}`ToolConfigComponent.overlay`):
@@ -303,15 +315,16 @@ def _overlay_owned_keys(existing_section: Any, comp: ToolConfigComponent) -> Non
     there the template is the base and local keys graft on; here the existing
     section is the base and the template overlays its owned keys.
 
-    :param existing_section: The live `[tool.X]` table being overlaid, mutated
-        in place.
+    :param doc: The parsed `pyproject.toml`, whose `[tool.X]` table is
+        overlaid in place.
     :param comp: The component whose owned keys are being synced.
     """
-    for key, value in _template_section(comp).to_dict().items():
+    existing_section = doc["tool"][comp.tool_name]
+    for key, value in _template_section(comp, doc).to_dict().items():
         existing_section[key] = value
 
 
-def _rebuild_section(tool_table: Any, comp: ToolConfigComponent) -> None:
+def _rebuild_section(doc: tomlrt.Document, comp: ToolConfigComponent) -> None:
     """Re-derive an existing `[tool.X]` section from the bundled template.
 
     Rebuilds the section from the canonical template, then grafts local-only
@@ -321,11 +334,13 @@ def _rebuild_section(tool_table: Any, comp: ToolConfigComponent) -> None:
     that share a `graft_identity_keys` slot; `comp.preserved_keys` overrides
     that for named top-level keys, like `current_version`.
 
-    :param tool_table: The `[tool]` table holding the section, mutated in place.
+    :param doc: The parsed `pyproject.toml`, whose `[tool]` table holds the
+        section. Mutated in place.
     :param comp: The component whose config is being synced.
     """
+    tool_table = doc["tool"]
     existing_section = tool_table[comp.tool_name]
-    new_section = _template_section(comp)
+    new_section = _template_section(comp, doc)
     _graft_local_additions(
         new_section,
         new_section.to_dict(),
@@ -357,7 +372,7 @@ def merge_tool_config(content: str, comp: ToolConfigComponent) -> str | None:
     doc = tomlrt.loads(content)
     tool_table = doc.get("tool")
     if not tool_table or comp.tool_name not in tool_table:
-        doc.install(("tool", comp.tool_name), _template_section(comp))
+        doc.install(("tool", comp.tool_name), _template_section(comp, doc))
         logging.info(f"Added [{comp.tool_section}] from bundled template.")
         return tomlrt.dumps(doc)
 
@@ -383,11 +398,10 @@ def _update_tool_config(
     :param comp: The component whose section is synced.
     :return: The new content, or `None` when the section needs no change.
     """
-    tool_table = doc["tool"]
     if comp.overlay:
-        _overlay_owned_keys(tool_table[comp.tool_name], comp)
+        _overlay_owned_keys(doc, comp)
     else:
-        _rebuild_section(tool_table, comp)
+        _rebuild_section(doc, comp)
     modified = tomlrt.dumps(doc)
     if _same_modulo_comment_gaps(modified, content):
         logging.info(f"[{comp.tool_section}] already up to date.")
