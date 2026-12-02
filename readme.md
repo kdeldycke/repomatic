@@ -52,7 +52,7 @@ $ git commit -m "Add repomatic"
 $ git push
 ```
 
-Works for new and existing repositories. Managed files are always regenerated to the latest version; `changelog.md` is never overwritten. Push, and the workflows guide you through remaining setup via issues and PRs.
+Works for new and existing repositories. Managed files are always regenerated to the latest version; `changelog.md` is never overwritten. Push, and the workflows guide you through remaining setup via issues and PRs. To start a project from an empty repository, see [Start a new project](https://repomatic.net/install#start-a-new-project).
 
 The workflows only call CLI commands, so every automated step can also be run and previewed locally:
 

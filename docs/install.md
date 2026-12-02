@@ -16,6 +16,40 @@ $ git push
 
 Works for both new and existing repositories. Run `repomatic init --help` to see available components and options: the workflows then take it from there, opening issues and PRs to guide any remaining setup.
 
+## Start a new project
+
+In a repository without `pyproject.toml`, `repomatic init` sets up only the workflows that need no Python project. For a Python project, write a minimal `pyproject.toml` first:
+
+```toml
+[build-system]
+build-backend = "uv_build"
+requires = ["uv-build>=0.8"]
+
+[project]
+name = "papaya"
+version = "0.0.1"
+description = "Sort papayas by ripeness"
+requires-python = ">=3.11"
+
+[tool.uv]
+build-backend.module-root = ""
+```
+
+`module-root = ""` keeps the package folder at the root of the repository, beside `pyproject.toml`. Then create the package, lock its dependencies, and copy the `description` to the GitHub repository, which `lint-repo` compares with it:
+
+```shell-session
+$ mkdir papaya
+$ touch papaya/__init__.py
+$ uv lock
+$ gh repo edit --description "Sort papayas by ripeness"
+$ uvx -- repomatic init
+$ git add .
+$ git commit -m "Start the project"
+$ git push
+```
+
+The first push opens the setup guide issue, which asks for the `REPOMATIC_PAT` secret and the repository settings.
+
 ## Try it now
 
 Thanks to `uv`, you can run it in one command, without installation or venv:

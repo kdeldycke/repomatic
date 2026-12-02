@@ -32,6 +32,7 @@
 - Fix the file lists of `run` and `show-metadata` taking in the files of a virtualenv when the repository has no `.gitignore` yet.
 - Fix `repomatic init` crashing on a local comment with a `tomlrt` older than `2.2.10`, which is now the floor.
 - Keep `run` downloading the tool binaries of the machine under `extra-platforms` `15.0.0`, not of an emulated Python.
+- Document how to start a project from an empty repository, with a minimal `pyproject.toml`.
 
 ## [`8.5.0` (2026-11-27)](https://github.com/kdeldycke/repomatic/compare/v8.4.0...v8.5.0)
 
