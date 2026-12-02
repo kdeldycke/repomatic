@@ -93,6 +93,14 @@ filter has to match what git itself honors, and git reads the root
 `.gitignore` from this path alone.
 """
 
+VIRTUALENV_MARKER = "pyvenv.cfg"
+"""File that marks the root of a Python virtual environment, per PEP 405.
+
+The inventory drops every file below such a root, as it drops `.git/`: a
+virtualenv is never repository content. A new repository has no `.gitignore`
+yet, until `sync-gitignore` writes one, so no rule excludes its `.venv`.
+"""
+
 
 class FileInventory:
     """The repository's files, grouped by what a job needs to act on them.
@@ -113,6 +121,13 @@ class FileInventory:
         never re-includes anything below an ignored directory, so a single
         `True` recorded for `.venv` answers for its entire subtree through
         dictionary lookups instead of one parser match per file.
+        """
+
+        self._dir_virtualenv: dict[str, bool] = {}
+        """Per-directory verdicts: the directory holds {data}`VIRTUALENV_MARKER`.
+
+        Each directory is checked on disk once per inventory, however many of
+        the files below it the walk yields.
         """
 
         self._file_ignored: dict[str, bool] = {}
@@ -209,6 +224,20 @@ class FileInventory:
             verdicts[key] = ignored
         return verdicts.get(str(parent), ignored)
 
+    def _in_virtualenv(self, file_path: str) -> bool:
+        """Whether *file_path* sits inside a Python virtual environment."""
+        for parent in PurePath(file_path).parents:
+            key = str(parent)
+            if key == ".":
+                return False
+            verdict = self._dir_virtualenv.get(key)
+            if verdict is None:
+                verdict = Path(parent, VIRTUALENV_MARKER).is_file()
+                self._dir_virtualenv[key] = verdict
+            if verdict:
+                return True
+        return False
+
     def gitignore_match(self, file_path: Path | str) -> bool:
         if self.gitignore_parser is None:
             return False
@@ -234,13 +263,17 @@ class FileInventory:
         `.git/` internals are dropped up front: they are git's bookkeeping,
         never repository content, and no `.gitignore` rule covers them, so
         each of those hundreds of object files would otherwise pay a full
-        parser match just to be discarded by every group pattern.
+        parser match just to be discarded by every group pattern. The files of
+        a virtual environment are dropped the same way, whatever `.gitignore`
+        says: see {data}`VIRTUALENV_MARKER`.
         """
         git_dir = f".git{os.sep}"
         return tuple(
             file_path
             for file_path in iglob(["**/*"], flags=_GLOB_FLAGS)
-            if not file_path.startswith(git_dir) and not self.gitignore_match(file_path)
+            if not file_path.startswith(git_dir)
+            and not self._in_virtualenv(file_path)
+            and not self.gitignore_match(file_path)
         )
 
     def glob_files(self, *patterns: str) -> list[Path]:

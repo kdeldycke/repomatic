@@ -1032,6 +1032,22 @@ def test_exclude_file_rules_apply_below_gitignore(tmp_path, monkeypatch):
     ]
 
 
+def test_inventory_skips_a_virtualenv_without_gitignore(tmp_path, monkeypatch):
+    """A virtualenv never reaches a file group, even with no `.gitignore` yet.
+
+    A new repository gets its `.gitignore` from `sync-gitignore`, after the
+    first CI run has already created `.venv` and handed its files to mypy.
+    """
+    venv = tmp_path / ".venv"
+    (venv / "bin").mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = /usr/bin\n", encoding="UTF-8")
+    (venv / "bin" / "activate_this.py").write_text("", encoding="UTF-8")
+    (tmp_path / "orchard").mkdir()
+    (tmp_path / "orchard" / "__init__.py").write_text("", encoding="UTF-8")
+    monkeypatch.chdir(tmp_path)
+    assert FileInventory().python_files == [Path("orchard/__init__.py")]
+
+
 def test_linked_worktree_reads_the_exclude_file_of_its_main_checkout(
     tmp_path, monkeypatch
 ):
