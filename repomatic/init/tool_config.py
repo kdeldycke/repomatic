@@ -184,10 +184,8 @@ def _graft_local_additions(
 ) -> None:
     """Graft local-only content from an existing section onto a template table.
 
-    Walks the *existing* tomlrt section against the *template* (a plain-dict
-    view) and copies into *target* (the tomlrt table built from the template)
-    every piece of local configuration the canonical template does not already
-    carry:
+    The function looks up each key of *existing* in *template*. The type of
+    the two values then decides what it copies into *target*:
 
     - **Keys the template does not define** are grafted verbatim, so a
       project-specific table like `[tool.typos.type.po]` survives untouched.
@@ -213,11 +211,11 @@ def _graft_local_additions(
     {data}`PYPROJECT_FMT_INDENT`. A comment beside a key the template also
     defines is not carried: the template's own comment wins, like its value.
 
-    :param target: tomlrt table built from the bundled template, mutated in
-        place.
+    :param target: The bundled template section, as a tomlrt table. The
+        function writes the local additions into it.
     :param template: Plain-dict view of the bundled template section.
-    :param existing: tomlrt view of the local section being synced, walked for
-        structure and used as the source of grafted nodes.
+    :param existing: The local section, as parsed by tomlrt. The function
+        reads its keys and copies each local addition from it as a node.
     :param identity_keys: Keys identifying an array-of-tables entry's slot. When
         set, a local entry sharing a slot with a template entry is dropped in
         favour of the template rather than appended as a duplicate.
@@ -225,19 +223,15 @@ def _graft_local_additions(
     for key, existing_value in existing.items():
         template_value = template.get(key, _MISSING)
         if template_value is _MISSING:
-            # Key the canonical template does not define: keep it verbatim.
-            target[key] = existing_value
+            target[key] = existing_value  # Not in the template: keep it verbatim.
             # The section root parses as a `Document`, which is not a `Table`.
             containers = (tomlrt.Document, tomlrt.Table)
             if isinstance(existing, containers) and isinstance(target, containers):
                 _carry_comments(existing, key, target, key)
         elif isinstance(template_value, dict) and isinstance(existing_value, dict):
-            # Standard or inline table: recurse so local-only sub-keys survive.
+            # A table in both, inline or not: graft its local-only keys too.
             _graft_local_additions(
-                target[key],
-                template_value,
-                existing_value,
-                identity_keys,
+                target[key], template_value, existing_value, identity_keys
             )
         elif isinstance(template_value, list) and isinstance(existing_value, list):
             # Slots already claimed by the canonical template: a local entry
@@ -332,8 +326,6 @@ def _rebuild_section(tool_table: Any, comp: ToolConfigComponent) -> None:
     """
     existing_section = tool_table[comp.tool_name]
     new_section = _template_section(comp)
-    # Graft before assigning: the assignment deep-clones `new_section`, so
-    # grafted entries must be in place first to carry over with their comments.
     _graft_local_additions(
         new_section,
         new_section.to_dict(),
