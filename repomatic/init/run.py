@@ -456,7 +456,7 @@ class InitResult:
         ):
             steps.append(
                 "On first push, workflows will detect missing configuration and"
-                " open issues\nwith setup instructions."
+                " open issues with setup instructions."
             )
         return steps
 

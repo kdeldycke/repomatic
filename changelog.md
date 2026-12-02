@@ -25,6 +25,7 @@
 - Fix `lint-deps` and the release PR banner awaiting a `sync-dep-sources` swap for a git `rev` or `tag` pin, which only a `branch` track gets.
 - Fix `pr-sync` reporting `Base branch 'main' does not exist` on any failed fetch: it now shows git's error unless the branch is really missing.
 - Fix thin callers aborting at startup on a new repository, whose default token is read-only: each caller job now grants its reusable workflow's scopes.
+- Fix `repomatic init` wrapping its first-push next step over two lines: it now prints on one line, like the other steps.
 - Keep `run` downloading the tool binaries of the machine under `extra-platforms` `15.0.0`, not of an emulated Python.
 
 ## [`8.5.0` (2026-11-27)](https://github.com/kdeldycke/repomatic/compare/v8.4.0...v8.5.0)
