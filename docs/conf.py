@@ -23,6 +23,10 @@ from pathlib import Path
 from click_extra.sphinx.announcement import years_since
 from extra_platforms import is_github_ci
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from sphinx.application import Sphinx
+
 project_path = Path(__file__).parent.parent.resolve()
 
 # Fetch general information about the project from pyproject.toml.
@@ -406,7 +410,7 @@ copybutton_prompt_text = r"\$ |>>> |\.\.\. "
 copybutton_prompt_is_regexp = True
 
 
-def prune_build_artifacts(app, exception):
+def prune_build_artifacts(app: Sphinx, exception: Exception | None) -> None:
     """Delete what Sphinx leaves in the output tree that is not content.
 
     `.buildinfo` records the configuration hash an incremental build compares
@@ -440,7 +444,7 @@ def prune_build_artifacts(app, exception):
         sources.rmdir()
 
 
-def setup(app):
+def setup(app: Sphinx) -> None:
     """Sphinx extension entry point.
 
     Removes what the build leaves in the output tree that is not content, with
