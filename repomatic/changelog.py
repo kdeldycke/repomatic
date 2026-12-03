@@ -180,6 +180,17 @@ CHANGELOG_HEADER = "# Changelog\n"
 FIRST_AVAILABLE_VERB = "is the *first version* available on"
 """Verb phrase for the inaugural release on a platform."""
 
+COMMITS_LINK_MARKER = "/commits/"
+"""The path part of the heading link of a version no released section precedes.
+
+No tag comes before that version, so no comparison range can start anywhere.
+The link lists the commits its tag holds instead, which always resolves. A range
+from the root commit would also work, but the shallow checkout of a release job
+does not hold that commit. {meth}`Changelog.freeze` writes this link for a first
+release, and {meth}`Changelog.insert_version_section` for a version older than
+every section.
+"""
+
 GITHUB_LABEL = "🐙 GitHub"
 """Display label for GitHub releases in admonitions."""
 
@@ -226,11 +237,6 @@ The shape every changelog admonition takes (the development warning, the PyPI
 availability note, a yanked caution), matched wherever a section's blocks are
 inventoried.
 """
-
-VERSION_COMPARE_PATTERN = re.compile(
-    rf"v{RELEASE_VERSION_TOKEN}\.\.\.v{RELEASE_VERSION_TOKEN}"
-)
-"""Pattern matching GitHub comparison URLs like `v1.0.0...v1.0.1`."""
 
 RELEASED_VERSION_PATTERN = re.compile(
     rf"^{SECTION_START}\s*\[`?(?P<version>{RELEASE_VERSION_TOKEN})`?"
@@ -402,9 +408,51 @@ class VersionElements:
     def tag_range(self) -> str:
         """The tag range the comparison URL names, like `v1.1.0...v2.0.0`.
 
-        Empty when the heading carries no comparison URL.
+        A first release links to the commit list of its tag, and names that tag
+        alone, like `v0.0.1`. Empty when the heading carries no comparison URL.
         """
-        return self.compare_url.rsplit("/compare/", 1)[-1] if self.compare_url else ""
+        if not self.compare_url:
+            return ""
+        _repo, separator, tag = self.compare_url.rpartition(COMMITS_LINK_MARKER)
+        if separator:
+            return tag
+        return self.compare_url.rsplit("/compare/", 1)[-1]
+
+    @property
+    def compare_base(self) -> str:
+        """The ref the comparison range starts from, like `v1.1.0`.
+
+        Empty when the URL names no `/compare/` range.
+        """
+        _repo, separator, compared = self.compare_url.rpartition("/compare/")
+        return compared.partition("...")[0] if separator else ""
+
+    def retarget(self, base: str, head: str) -> None:
+        """Point the comparison URL at the range from *base* to *head*.
+
+        The whole range is replaced, whatever refs it named before. The
+        commit-list link of a first release becomes a range too. A URL that
+        names neither stays as it is.
+
+        :param base: The ref the range starts from, like `v1.1.0`.
+        :param head: The ref the range ends at, like `v2.0.0` or `main`.
+        """
+        for marker in ("/compare/", COMMITS_LINK_MARKER):
+            repo, separator, _rest = self.compare_url.rpartition(marker)
+            if separator:
+                self.compare_url = f"{repo}/compare/{base}...{head}"
+                return
+
+    def link_commits(self, tag: str) -> None:
+        """Point the URL at the commit list of *tag*: see {data}`COMMITS_LINK_MARKER`.
+
+        A URL that names no `/compare/` range stays as it is.
+
+        :param tag: The tag of a version no released section precedes.
+        """
+        repo, separator, _compared = self.compare_url.rpartition("/compare/")
+        if separator:
+            self.compare_url = f"{repo}{COMMITS_LINK_MARKER}{tag}"
 
 
 class Changelog:
@@ -463,8 +511,9 @@ class Changelog:
 
         Decomposes the current version section, transforms it into an
         unreleased entry (date set to `unreleased`, comparison URL
-        retargeted to the default branch, body replaced with the
-        development warning), and prepends it to the changelog.
+        retargeted to the range from the release tag to the default branch,
+        body replaced with the development warning), and prepends it to the
+        changelog.
 
         Idempotent: the content stays unchanged when an unreleased entry
         already exists, and when there is no current version or no section
@@ -490,12 +539,10 @@ class Changelog:
             # No existing section to clone.
             return False
 
-        # Transform frozen entry into an unreleased entry.
+        # Transform frozen entry into an unreleased entry. The new section
+        # compares from the release tag, whatever range the released one names.
         elements.date = "unreleased"
-        elements.compare_url = VERSION_COMPARE_PATTERN.sub(
-            f"v{self.current_version}...{default_branch}",
-            elements.compare_url,
-        )
+        elements.retarget(f"v{self.current_version}", default_branch)
         elements.development_warning = render_template("development-warning")
         elements.changes = ""
         elements.availability_admonition = ""
@@ -521,6 +568,13 @@ class Changelog:
         freezes the comparison URL to the release tag, clears the
         development warning, and re-renders via the `release-notes`
         template.
+
+        The comparison range ends at the release tag. It keeps its base, except
+        a base naming the default branch: that one marks a section with no tag
+        to compare from, like the stub `repomatic init` writes. The range then
+        starts from the previous release. When no released section precedes it,
+        the link lists the commits of the release tag: see
+        {data}`COMMITS_LINK_MARKER`.
 
         Returns `False` for three different situations, only one of which is
         benign: an already-frozen section (idempotent no-op), no version to
@@ -556,9 +610,15 @@ class Changelog:
             return False
 
         elements.date = release_date
-        elements.compare_url = elements.compare_url.replace(
-            f"...{default_branch}", f"...v{self.current_version}"
-        )
+        tag = f"v{self.current_version}"
+        base = elements.compare_base
+        if base == default_branch:
+            previous = self.previous_release(self.current_version)
+            base = f"v{previous}" if previous else ""
+        if base:
+            elements.retarget(base, tag)
+        else:
+            elements.link_commits(tag)
         elements.development_warning = ""
 
         new_section = render_template("release-notes", **asdict(elements))
@@ -603,14 +663,15 @@ class Changelog:
     def extract_repo_url(self) -> str:
         """Extract the repository URL from changelog comparison links.
 
-        Parses the first `## [...](<repo_url>/compare/...)` heading
-        and returns the base repository URL (e.g.
-        `https://github.com/user/repo`).
+        Parses the first `## [...](<repo_url>/compare/...)` heading, or the
+        `<repo_url>/commits/...` heading of a first release, and returns the
+        base repository URL (e.g. `https://github.com/user/repo`).
 
         :return: The repository URL, or empty string if not found.
         """
         match = re.search(
-            rf"^{SECTION_START}\s*\[.+?\]\((?P<repo>https?://[^/]+/[^/]+/[^/]+)/compare/",
+            rf"^{SECTION_START}\s*\[.+?\]\((?P<repo>https?://[^/]+/[^/]+/[^/]+)"
+            r"/(?:compare|commits)/",
             self.content,
             flags=re.MULTILINE,
         )
@@ -631,6 +692,23 @@ class Changelog:
         releases: list[tuple[str, str]] = RELEASED_VERSION_PATTERN.findall(self.content)
         return releases
 
+    def previous_release(self, version: str) -> str | None:
+        """The newest version whose released section predates *version*.
+
+        :param version: Version string (like `1.2.3`).
+        :return: `None` when *version* does not parse, or when no released
+            section predates it.
+        """
+        parsed = safe_version(version)
+        if parsed is None:
+            return None
+        older = [
+            (released, other)
+            for other, _date in self.extract_all_releases()
+            if (released := safe_version(other)) is not None and released < parsed
+        ]
+        return max(older)[1] if older else None
+
     def is_first_release(self, version: str) -> bool:
         """Whether no released section of the changelog predates *version*.
 
@@ -638,10 +716,8 @@ class Changelog:
         :return: `False` when *version* does not parse, or when an older version
             carries a dated section.
         """
-        parsed = safe_version(version)
-        return parsed is not None and not any(
-            (released := safe_version(other)) is not None and released < parsed
-            for other, _date in self.extract_all_releases()
+        return (
+            safe_version(version) is not None and self.previous_release(version) is None
         )
 
     def extract_all_version_headings(self) -> set[str]:
@@ -716,12 +792,12 @@ class Changelog:
             (other for parsed_other, other in reversed(known) if parsed_other < parsed),
             None,
         )
-        compare_base = f"v{lower_version}" if lower_version else "v0.0.0"
-        elements = VersionElements(
-            compare_url=f"{repo_url}/compare/{compare_base}...v{version}",
-            date=date,
-            version=version,
+        compare_url = (
+            f"{repo_url}/compare/v{lower_version}...v{version}"
+            if lower_version
+            else f"{repo_url}{COMMITS_LINK_MARKER}v{version}"
         )
+        elements = VersionElements(compare_url=compare_url, date=date, version=version)
         heading = render_template("release-notes", **asdict(elements)) + "\n"
 
         # Find the right insertion point: before the first heading whose
@@ -757,18 +833,22 @@ class Changelog:
         """Replace the base version in a version heading's comparison URL.
 
         Changes `compare/vOLD...vX.Y.Z` to `compare/vNEW...vX.Y.Z`
-        in the heading for the given version.
+        in the heading for the given version. The `commits/vX.Y.Z` link of a
+        first release becomes `compare/vNEW...vX.Y.Z` the same way.
 
         :param version: The version whose heading to update.
         :param new_base: New base version (without `v` prefix).
         :return: True if the content was modified.
         """
         pattern = re.compile(
-            rf"({_heading_fragment(version)}[^\n]*/compare/)"
-            rf"v{RELEASE_VERSION_TOKEN}(\.\.\.v{re.escape(version)}\))",
+            rf"({_heading_fragment(version)}[^\n]*/)"
+            rf"(?:compare/v{RELEASE_VERSION_TOKEN}\.\.\.|commits/)"
+            rf"(v{re.escape(version)}\))",
             re.MULTILINE,
         )
-        updated = pattern.sub(rf"\g<1>v{new_base}\g<2>", self.content, count=1)
+        updated = pattern.sub(
+            rf"\g<1>compare/v{new_base}...\g<2>", self.content, count=1
+        )
         if updated == self.content:
             return False
         self.content = updated

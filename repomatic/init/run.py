@@ -1427,6 +1427,8 @@ def _changelog_stub(output_dir: Path, repo_slug: str | None) -> str:
     )
     if not version or not repo_slug:
         return CHANGELOG_HEADER
+    # No tag precedes the first release, so the range starts from the branch.
+    # The release freeze replaces that base with the one a first release takes.
     section = render_template(
         "release-notes",
         version=version,

@@ -33,6 +33,7 @@
 - Fix `gh` reads, `gh pr edit` and `gh pr create` failing on a GitHub `5xx` error such as `504`: they now retry.
 - Fix an automation pull request that never opens once a run pushed its branch and then failed to create it.
 - Fix `lint-deps` explaining a direct reference in a dependency group or `[build-system]` as a transitive dependency that nothing declares.
+- Fix the changelog comparison links stuck on `main` after a project's first release: each release compares from the previous tag, the first lists its commits.
 - Fix `repomatic run` failing to install an npm tool like `wrangler` on one transient registry error: it now runs `npm audit signatures` up to three times.
 - Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
 - Fix `ci-status --wait` ending on a failure of an earlier commit while the tip's own runs are still due: it now waits for them to settle.

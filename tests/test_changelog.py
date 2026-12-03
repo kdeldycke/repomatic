@@ -501,10 +501,28 @@ def test_insert_version_section_at_end():
 
     assert result is True
     assert "## [`0.5.0` (2025-06-01)]" in changelog.content
-    # Should be at the end, with comparison base v0.0.0 (no lower version).
-    assert "compare/v0.0.0...v0.5.0" in changelog.content
+    # Should be at the end, linking the commits of its tag (no lower version).
+    assert "/commits/v0.5.0)" in changelog.content
+    assert "v0.0.0" not in changelog.content
     # 1.0.0 should now point to 0.5.0.
     assert "compare/v0.5.0...v1.0.0" in changelog.content
+
+
+def test_insert_version_section_below_a_first_release():
+    """An older version takes over the commit-list link of the first release."""
+    changelog = Changelog(
+        "# Changelog\n\n"
+        "## [`0.1.0` (2026-02-01)](https://github.com/fruit/papaya/commits/v0.1.0)\n\n"
+        "- Add a papaya ripeness check.\n"
+    )
+    assert changelog.extract_repo_url() == "https://github.com/fruit/papaya"
+    assert changelog.insert_version_section(
+        "0.0.5", "2026-01-01", "https://github.com/fruit/papaya", ["0.1.0", "0.0.5"]
+    )
+    assert changelog.decompose_version("0.1.0").tag_range == "v0.0.5...v0.1.0"
+    assert changelog.decompose_version("0.0.5").compare_url == (
+        "https://github.com/fruit/papaya/commits/v0.0.5"
+    )
 
 
 @pytest.mark.parametrize(
@@ -601,6 +619,166 @@ def test_update_retargets_comparison_url_to_default_branch(kwargs, expected):
     changelog = Changelog(FROZEN_CHANGELOG, current_version="1.2.3")
     assert changelog.update(**kwargs) is True
     assert expected in changelog.content
+
+
+@pytest.mark.parametrize(
+    "released_range",
+    [
+        pytest.param("v0.0.0...v0.0.1", id="from-tag"),
+        pytest.param("main...v0.0.1", id="from-branch"),
+        pytest.param("5cbdbb...v0.0.1", id="from-commit"),
+    ],
+)
+def test_update_compares_from_the_release_tag(released_range):
+    """The new unreleased section compares from the tag just released.
+
+    The range of the released section is replaced whole, so a first release
+    that compares from a branch or a commit does not leak into the next one.
+    """
+    changelog = Changelog(
+        "# Changelog\n\n"
+        f"## [`0.0.1` (2026-12-02)](https://github.com/fruit/papaya/compare/{released_range})\n\n"
+        "- Add a papaya ripeness check.\n",
+        current_version="0.0.1",
+    )
+    assert changelog.update() is True
+    assert changelog.decompose_version("0.0.1").tag_range == "v0.0.1...main"
+
+
+@pytest.mark.parametrize(
+    ("content", "version", "kwargs", "expected"),
+    [
+        pytest.param(
+            SAMPLE_CHANGELOG, "1.2.3", {}, "v1.2.2...v1.2.3", id="from-previous-tag"
+        ),
+        pytest.param(
+            "# Changelog\n\n"
+            "## [`0.0.1` (unreleased)](https://github.com/fruit/papaya/compare/main...main)\n",
+            "0.0.1",
+            {},
+            "v0.0.1",
+            id="init-stub",
+        ),
+        pytest.param(
+            "# Changelog\n\n"
+            "## [`0.0.3` (unreleased)](https://github.com/fruit/papaya/compare/main...v0.0.1)\n\n"
+            "## [`0.0.2` (2026-12-03)](https://github.com/fruit/papaya/compare/main...v0.0.1)\n\n"
+            "## [`0.0.1` (2026-12-02)](https://github.com/fruit/papaya/compare/main...v0.0.1)\n",
+            "0.0.3",
+            {},
+            "v0.0.2...v0.0.3",
+            id="branch-base-after-releases",
+        ),
+        pytest.param(
+            "# Changelog\n\n"
+            "## [`0.0.1` (unreleased)](https://github.com/fruit/papaya/compare/5cbdbb...main)\n",
+            "0.0.1",
+            {},
+            "5cbdbb...v0.0.1",
+            id="commit-base-kept",
+        ),
+        pytest.param(
+            "# Changelog\n\n"
+            "## [`2.0.0` (unreleased)](https://github.com/fruit/papaya/compare/trunk...trunk)\n\n"
+            "## [`1.0.0` (2026-01-01)](https://github.com/fruit/papaya/compare/v0.9.0...v1.0.0)\n",
+            "2.0.0",
+            {"default_branch": "trunk"},
+            "v1.0.0...v2.0.0",
+            id="custom-branch",
+        ),
+    ],
+)
+def test_freeze_compares_to_the_release_tag(content, version, kwargs, expected):
+    """The frozen section compares from the previous release to its own tag.
+
+    A base naming the default branch has no tag to compare from: the section
+    of the `init` stub, or one copied from it. The freeze swaps it for the
+    previous release, or links a first release to the commits of its tag. Any
+    other base is kept.
+    """
+    changelog = Changelog(content, current_version=version)
+    assert changelog.freeze(release_date="2026-12-04", **kwargs) is True
+    assert changelog.decompose_version(version).tag_range == expected
+
+
+STUB_CHANGELOG = dedent(
+    """\
+    # Changelog
+
+    ## [`0.0.1.dev0` (unreleased)](https://github.com/fruit/papaya/compare/main...main)
+
+    > [!WARNING]
+    > This version is **not released yet** and is under active development.
+
+    - Add a papaya ripeness check.
+    """
+)
+"""The changelog `repomatic init` writes, with a first entry added."""
+
+
+def _bump_unreleased_heading(content: str, current: str, new: str) -> str:
+    """Rename the unreleased heading, the way `bump-my-version` does it."""
+    search = f"## [`{current}` (unreleased)]("
+    assert search in content
+    return content.replace(search, f"## [`{new}` (unreleased)](")
+
+
+def test_release_cycles_chain_the_comparison_ranges():
+    """Each release compares from the one before it, from the `init` stub on.
+
+    Replays two release cycles in the order `changelog.yaml` runs them: strip
+    the `.dev0` suffix, freeze, open the next section, bump the patch part.
+    """
+    content = STUB_CHANGELOG
+    for released, development in (("0.0.1", "0.0.2.dev0"), ("0.0.2", "0.0.3.dev0")):
+        content = _bump_unreleased_heading(content, f"{released}.dev0", released)
+        changelog = Changelog(content, current_version=released)
+        assert changelog.freeze(release_date="2026-12-02") is True
+        assert changelog.update() is True
+        content = _bump_unreleased_heading(changelog.content, released, development)
+
+    changelog = Changelog(content)
+    assert [
+        changelog.decompose_version(version).tag_range
+        for version in ("0.0.3.dev0", "0.0.2", "0.0.1")
+    ] == ["v0.0.2...main", "v0.0.1...v0.0.2", "v0.0.1"]
+    # No tag precedes the first release: its link lists the commits of its tag.
+    assert changelog.decompose_version("0.0.1").compare_url.endswith("/commits/v0.0.1")
+
+
+@pytest.mark.parametrize(
+    ("version", "expected"),
+    [
+        pytest.param("3.0.0", "1.1.0", id="skips-unreleased"),
+        pytest.param("1.1.0", "1.0.0", id="skips-itself"),
+        pytest.param("1.0.0", None, id="first"),
+        pytest.param("papaya", None, id="unparsable"),
+    ],
+)
+def test_previous_release(version, expected):
+    """Only a dated section counts: the unreleased `2.0.0` is no release."""
+    assert Changelog(MULTI_RELEASE_CHANGELOG).previous_release(version) == expected
+
+
+@pytest.mark.parametrize(
+    ("compare_url", "base", "retargeted"),
+    [
+        pytest.param(
+            "https://github.com/fruit/papaya/compare/main...v0.0.1",
+            "main",
+            "https://github.com/fruit/papaya/compare/v0.0.1...main",
+            id="compare-range",
+        ),
+        pytest.param(
+            "https://example.com", "", "https://example.com", id="no-compare-range"
+        ),
+    ],
+)
+def test_version_elements_retarget(compare_url, base, retargeted):
+    elements = VersionElements(compare_url=compare_url)
+    assert elements.compare_base == base
+    elements.retarget("v0.0.1", "main")
+    assert elements.compare_url == retargeted
 
 
 def test_freeze_warns_when_section_is_missing(caplog):
@@ -737,6 +915,15 @@ def test_insert_version_section_ignores_unparsable_versions():
             True,
             "v1.0.0...v1.1.0",
             id="released",
+        ),
+        pytest.param(
+            VersionElements(
+                compare_url="https://github.com/user/repo/commits/v0.0.1",
+                changes="- Add kiwis.",
+            ),
+            True,
+            "v0.0.1",
+            id="first-release",
         ),
         pytest.param(
             VersionElements(development_warning="> [!WARNING]\n> Unreleased."),
