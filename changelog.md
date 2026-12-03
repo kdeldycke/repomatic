@@ -26,6 +26,7 @@
 - The bundled `sphinx-docs` agent now exempts a self-contained library from the split of guide and API pages, when each guide page documents the objects it explains.
 - The bundled `sphinx-docs-sync` skill now says that `-D` cannot override a setting whose default is a set, like `myst_enable_extensions`.
 - The bundled `sphinx-docs-sync` skill now builds in an isolated environment into a fresh output directory, and overrides through `-c` a setting `-D` cannot express.
+- The bundled `file-bug-report` skill now writes a fact sheet where AI text is barred, links confirmations from other projects, and checks a regenerated environment report.
 - The bundled `babysit-ci` skill now says that a filtered run listing, like `head_sha`, can stay empty for minutes after a push.
 - Fix `[tool.uv] exclude-newer` keeping `1 week` when `minimum-release-age` sets another window, which made CI resolve `uv.lock` again: `repomatic init` now writes that window.
 - Fix `gh` reads, `gh pr edit` and `gh pr create` failing on a GitHub `5xx` error such as `504`: they now retry.
