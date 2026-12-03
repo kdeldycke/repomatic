@@ -274,16 +274,19 @@ class InitResult:
     def record(self, path: str, *, existed: bool, verb: str = "") -> None:
         """File a written *path* as created or updated, and log it.
 
+        Each write is logged, but a path stays in the list of its first write. A
+        workflow gets two writes when the run syncs its jobs or its header, then
+        realigns an inline pin in a job it does not own. The report and the
+        upgrade record list such a file once.
+
         :param path: The repository-relative path of the file written.
         :param existed: Whether the file was on disk before the write.
         :param verb: Overrides the log line's leading word (`Synced header`).
         """
-        if existed:
-            self.updated.append(path)
-            logging.info(f"{verb or 'Updated'}: {path}")
-        else:
-            self.created.append(path)
-            logging.info(f"{verb or 'Created'}: {path}")
+        logging.info(f"{verb or ('Updated' if existed else 'Created')}: {path}")
+        if path in self.created or path in self.updated:
+            return
+        (self.updated if existed else self.created).append(path)
 
     def warn(self, message: str) -> None:
         """Log *message* and keep it for the closing summary of the run."""

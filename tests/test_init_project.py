@@ -2456,6 +2456,36 @@ def test_init_realigns_an_inline_pin_in_downstream_jobs(tmp_path, monkeypatch, p
     assert "--exclude-newer-package repomatic=P0D" in content
 
 
+def test_init_lists_a_workflow_written_twice_once(tmp_path, monkeypatch):
+    """A workflow the run writes twice is one updated file in the result.
+
+    The header sync rewrites the stale header of this `tests.yaml`, then the
+    inline pin realignment rewrites the pin in its job body. The report and the
+    upgrade record read the result, so a second entry counts one file twice.
+    """
+    target = tmp_path / ".github" / "workflows" / "tests.yaml"
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        _DOWNSTREAM_TESTS_YAML.replace(
+            "echo hello",
+            "uvx --exclude-newer-package repomatic=P0D 'repomatic==7.4.1' metadata",
+        ),
+        encoding="UTF-8",
+    )
+    monkeypatch.setattr(init_upgrade, "__version__", "7.4.2")
+    monkeypatch.setattr(init_upgrade, "__git_tag_sha__", "a" * 40)
+
+    result = run_init(
+        output_dir=tmp_path,
+        components=("workflows/tests.yaml",),
+        cooldown=False,
+        config=load_repomatic_config(),
+    )
+
+    assert result.updated == [".github/workflows/tests.yaml"]
+    assert result.created == []
+
+
 @pytest.mark.parametrize(
     "pinned",
     (
