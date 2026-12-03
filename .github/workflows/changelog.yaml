@@ -135,7 +135,9 @@ jobs:
         # See repomatic/github/release_sync.py for rationale.
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uv --no-progress run --frozen -- repomatic sync-github-releases --live --latest
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          sync-github-releases --live --latest
       - name: Sync pull request
         # This job checks out a detached HEAD at `github.sha`; pr-sync falls
         # back to the default branch from the event payload as its base.
