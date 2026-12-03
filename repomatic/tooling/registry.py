@@ -1376,27 +1376,27 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "b1278c75107423d818f1937fd92cafc9e5e9b606631568f68d7fb816f5885a02",
+        ): "5e8a0c51e1a8345f36bd0b8bb88604b6a5388df16f3ab3e3b9b6d794fa223a67",
         (
             LINUX,
             X86_64,
-        ): "79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f",
+        ): "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033",
         (
             MACOS,
             AARCH64,
-        ): "2a5d03103ae444927383b93d9ffd65579a26e2eb900ce1cf11f55258d5319ded",
+        ): "22b2b723dfbc69b6022b1b08604ff51c0db5aa8b6774b4ced1a47b8413a995d6",
         (
             MACOS,
             X86_64,
-        ): "23602cbccbbdc6285a8520745b714cb927ce2ca621779373c2a20cd8e33fda66",
+        ): "f43a04a5ffe0717e2e39d7591cbc50db24c6c38d09d0ea4998be27cd197758e3",
         (
             WINDOWS,
             AARCH64,
-        ): "5282a09c7757210c6e2dfb11a56b11e14e646df9b3b6a49f155465f5f881c3b7",
+        ): "6099b15d88eb96b7955050e84bd002432f9572857402d7f342c87cfaeaa83082",
         (
             WINDOWS,
             X86_64,
-        ): "8813a72c899900afaa10e3fec8fbc64b908c89dbfe837e95ed2fa500fc140627",
+        ): "d406f442ca0baa3d3e9c695e9cded1aa48e67dad3294b8947e5ab84f980b4844",
     },
     "gitleaks": {
         (
@@ -1572,7 +1572,7 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 VERSIONS: dict[str, str] = {
     "actionlint": "1.7.12",
     "biome": "2.6.9",
-    "gh": "2.105.0",
+    "gh": "2.106.0",
     "gitleaks": "8.30.1",
     "labelmaker": "0.6.5",
     "lychee": "0.24.2",
@@ -1854,7 +1854,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "gh": ToolSpec(
         name="gh",
         display_name="GitHub CLI",
-        version="2.105.0",
+        version="2.106.0",
         source_url="https://github.com/cli/cli",
         cli_docs_url="https://cli.github.com/manual/",
         binary=BinarySpec(
