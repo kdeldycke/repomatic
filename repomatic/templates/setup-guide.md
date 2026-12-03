@@ -1,5 +1,5 @@
 ---
-args: [missing_permissions_section, step_token, step_dependabot, immutable_releases_step, step_branch_ruleset, step_fork_pr_approval, step_sha_pinning_required, step_secret_scanning, step_pull_request_policy, step_pypi_trusted_publisher, step_pages_source, step_cloudflare_pages, step_cloudflare_r2, step_virustotal, step_notifications_pat, step_verify, org_tip, repo_url]
+args: [missing_permissions_section, step_token, step_dependabot, immutable_releases_step, step_branch_ruleset, step_fork_pr_approval, step_sha_pinning_required, step_secret_scanning, step_pull_request_policy, step_repository_features, step_commit_and_issue_settings, step_pypi_trusted_publisher, step_pages_source, step_cloudflare_pages, step_cloudflare_r2, step_virustotal, step_notifications_pat, step_verify, org_tip, repo_url]
 ---
 
 \$missing_permissions_section
@@ -19,6 +19,10 @@ args: [missing_permissions_section, step_token, step_dependabot, immutable_relea
 \$step_secret_scanning
 
 \$step_pull_request_policy
+
+\$step_repository_features
+
+\$step_commit_and_issue_settings
 
 \$step_pypi_trusted_publisher
 

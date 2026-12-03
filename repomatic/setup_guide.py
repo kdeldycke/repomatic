@@ -35,6 +35,7 @@ from datetime import UTC, datetime
 
 from click_extra import TableFormat, render_table
 
+from .checks import CheckResult
 from .github.issue import manage_issue_lifecycle
 from .github.threads import BOT_ISSUE_LABEL
 from .lint_repo.settings import (
@@ -43,6 +44,7 @@ from .lint_repo.settings import (
     check_immutable_releases,
     check_pull_request_creation_policy,
     check_pypi_trusted_publisher,
+    check_repository_features,
     check_secret_scanning,
     check_sha_pinning_required,
 )
@@ -55,9 +57,8 @@ from .templating import render_template
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
-    from .checks import CheckResult
     from .lint_repo.context import LintContext
 
 
@@ -163,17 +164,26 @@ def _dependabot_ok(ctx: LintContext) -> bool:
 
 
 def _probe_setting(
-    ctx: LintContext, check: Callable[[LintContext], CheckResult]
+    ctx: LintContext,
+    check: Callable[[LintContext], CheckResult | Iterable[CheckResult]],
 ) -> bool | None:
     """Run a repository-settings *check*, or report it as failed.
 
     Without a PAT or a repository there is nothing to read, and the step is
     reported incomplete rather than indeterminate: the reader still has to
-    perform it.
+    perform it. A check answering one result per setting fails when one of
+    them fails, and is indeterminate while one of them could not be read.
     """
     if not (ctx.has_pat and ctx.repo):
         return False
-    return check(ctx).passed
+    produced = check(ctx)
+    results = (produced,) if isinstance(produced, CheckResult) else tuple(produced)
+    verdicts = {result.passed for result in results}
+    if False in verdicts:
+        return False
+    if None in verdicts:
+        return None
+    return True
 
 
 def _probe_trusted_publisher(ctx: LintContext) -> bool | None:
@@ -260,9 +270,10 @@ class SetupStep:
     gates_closure: bool = True
     """Whether this step's outcome can hold the issue open.
 
-    `False` for the two steps with nothing to probe (immutable releases,
-    the final verification), which would otherwise wedge the issue open
-    forever.
+    `False` for a step with nothing to probe, like the final verification,
+    which would otherwise wedge the issue open forever. `False` too for a
+    recommendation a project may decline, since no setting records that
+    choice.
     """
 
     tolerates_unknown: bool = False
@@ -399,6 +410,30 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         # requests, so the step never holds the issue open.
         gates_closure=False,
         tolerates_unknown=True,
+    ),
+    SetupStep(
+        placeholder="step_repository_features",
+        title="Turn off wikis, projects and discussions, and delete merged branches",
+        template="setup-guide-repository-features",
+        probe=lambda ctx: _probe_setting(ctx, check_repository_features),
+        # A recommendation: a project may keep its wiki or its discussions on
+        # purpose, and no setting records that choice.
+        gates_closure=False,
+        # No `CANNOT_VERIFY` note: it names the Administration permission, which
+        # none of these settings needs. Only `delete_branch_on_merge` needs one,
+        # `Contents: Read and write`, and the token step already asks for it.
+        tolerates_unknown=True,
+    ),
+    SetupStep(
+        placeholder="step_commit_and_issue_settings",
+        title="Turn off commit comments and close linked issues on merge",
+        # No REST or GraphQL field reads or writes either setting, so neither
+        # `lint-repo` nor this step can check them. Like the final
+        # verification, the step keeps the default probe: it renders ❌ on
+        # every run and never holds the issue open.
+        template="setup-guide-commit-and-issue-settings",
+        args=lambda ctx: {"repo_url": ctx.md.repo_url},
+        gates_closure=False,
     ),
     SetupStep(
         placeholder="step_pypi_trusted_publisher",

@@ -36,6 +36,7 @@ from click.testing import CliRunner
 from repomatic.checks import CheckResult
 from repomatic.cli.main import repomatic as repomatic_cli
 from repomatic.github.gh import GhCommandError
+from repomatic.lint_repo.settings import REPOSITORY_FEATURES
 from repomatic.setup_guide import CANNOT_VERIFY, SETUP_STEPS
 from repomatic.templating import PrTemplate
 from tests.conftest import PLAN_WITHOUT_RULESETS_403, pat_results
@@ -75,6 +76,7 @@ def _offline_setup_guide(
     sha_pinning_ok: CheckResult | None = None,
     secret_scanning_ok: CheckResult | None = None,
     pr_policy_ok: CheckResult | None = None,
+    features_ok: list[CheckResult] | None = None,
     pypi_ok: CheckResult | None = None,
     pages_ok: CheckResult | None = None,
     owner_type: str = "User",
@@ -98,6 +100,8 @@ def _offline_setup_guide(
     :param sha_pinning_ok: Return of the SHA-pinning-required check.
     :param secret_scanning_ok: Return of the secret scanning check.
     :param pr_policy_ok: Return of the pull request creation policy check.
+    :param features_ok: Results of the repository features check, one per
+        setting.
     :param pypi_ok: Return of the PyPI Trusted Publisher check.
     :param pages_ok: Return of the Pages deployment-source check.
     :param owner_type: Owner `type` of the repository object the context reads.
@@ -123,6 +127,8 @@ def _offline_setup_guide(
         secret_scanning_ok = CheckResult(True, "Push protection is enabled.")
     if pr_policy_ok is None:
         pr_policy_ok = CheckResult(True, "Only collaborators can open a pull request.")
+    if features_ok is None:
+        features_ok = [CheckResult(True, "Wikis: off.")]
     if pypi_ok is None:
         pypi_ok = CheckResult(True, "Trusted publisher is configured.")
     if pages_ok is None:
@@ -177,6 +183,12 @@ def _offline_setup_guide(
             patch(
                 "repomatic.setup_guide.check_pull_request_creation_policy",
                 return_value=pr_policy_ok,
+            )
+        )
+        enter(
+            patch(
+                "repomatic.setup_guide.check_repository_features",
+                return_value=features_ok,
             )
         )
         enter(
@@ -537,6 +549,11 @@ GATE_EXEMPT_STEPS = {
     "Enable immutable releases",
     # A recommendation: a project may want outside pull requests.
     "Restrict pull requests to collaborators",
+    # A recommendation: a project may keep its wiki or its discussions.
+    "Turn off wikis, projects and discussions, and delete merged branches",
+    # Settings no API reaches, like the walkthrough above: it renders ❌ on
+    # every run.
+    "Turn off commit comments and close linked issues on merge",
 }
 """Setup steps deliberately left out of the issue's close gate."""
 
@@ -561,6 +578,85 @@ def test_setup_guide_pull_request_policy_never_holds_the_issue_open():
         )
     assert lifecycle.call_args_list[0][1]["has_issues"] is False
     assert "Restrict pull requests to collaborators" in bodies[0]
+
+
+FEATURES_STEP = "Turn off wikis, projects and discussions, and delete merged branches"
+"""Title of the step that applies the four feature settings in one command."""
+
+MANUAL_SETTINGS_STEP = "Turn off commit comments and close linked issues on merge"
+"""Title of the step for the two settings no API reaches."""
+
+
+@pytest.mark.parametrize(
+    ("features_ok", "summary"),
+    (
+        pytest.param(
+            [CheckResult(True, "Wikis: off."), CheckResult(True, "Projects: off.")],
+            f"<details>\n<summary>✅ <strong>{FEATURES_STEP}</strong>",
+            id="all-recommended",
+        ),
+        pytest.param(
+            [CheckResult(True, "Wikis: off."), CheckResult(False, "Projects: on.")],
+            f"<details open>\n<summary>❌ <strong>{FEATURES_STEP}</strong>",
+            id="one-to-change",
+        ),
+        pytest.param(
+            [
+                CheckResult(True, "Wikis: off."),
+                CheckResult(None, "Automatically delete head branches check: skipped."),
+            ],
+            f"<details>\n<summary>ℹ️ <strong>{FEATURES_STEP}</strong>",
+            id="one-unread",
+        ),
+    ),
+)
+def test_setup_guide_repository_features_never_holds_the_issue_open(
+    features_ok, summary
+):
+    """The step folds the four settings into one state, and never gates closure.
+
+    One setting to change opens the step, one that could not be read marks it
+    unknown. The issue closes either way: the step is a recommendation.
+    """
+    with _offline_setup_guide(features_ok=features_ok) as (lifecycle, bodies):
+        _invoke(
+            ["setup-guide", "--has-pat", "--repo", REPO_SLUG, "--has-virustotal-key"],
+            env=FULLY_CONFIGURED,
+        )
+    assert summary in bodies[0]
+    assert lifecycle.call_args_list[0][1]["has_issues"] is False
+
+
+def test_setup_guide_repository_features_command_sets_every_setting():
+    """The one command writes each setting the check reads, in its wanted state."""
+    with _offline_setup_guide() as (_lifecycle, bodies):
+        _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
+    prefix = f"gh api --method PATCH --silent repos/{REPO_SLUG} --field has_wiki="
+    commands = [line for line in bodies[0].splitlines() if line.startswith(prefix)]
+    assert len(commands) == 1
+    for toggle in REPOSITORY_FEATURES:
+        assert f"--field {toggle.field}={str(toggle.wanted).lower()}" in commands[0]
+
+
+def test_setup_guide_asks_by_hand_for_the_settings_no_api_reaches():
+    """The two settings with no API field render open on every run.
+
+    Nothing can read them, so the step can never pass, and it never holds the
+    issue open either.
+    """
+    with _offline_setup_guide() as (lifecycle, bodies):
+        _invoke(
+            ["setup-guide", "--has-pat", "--repo", REPO_SLUG, "--has-virustotal-key"],
+            env=FULLY_CONFIGURED,
+        )
+    body = bodies[0]
+    assert (
+        f"<details open>\n<summary>❌ <strong>{MANUAL_SETTINGS_STEP}</strong>" in body
+    )
+    page = f"**[Settings → General](https://github.com/{REPO_SLUG}/settings)**"
+    assert f"{page} → **Commits** → uncheck **Allow comments on individual" in body
+    assert f"{page} → **Issues** → check **Auto-close issues with merged" in body
+    assert lifecycle.call_args_list[0][1]["has_issues"] is False
 
 
 def test_setup_guide_requests_administration_permission():

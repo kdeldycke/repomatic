@@ -18,10 +18,10 @@
 
 The Actions policies and the immutable releases setting each read one endpoint,
 through a {class}`RepoSettingProbe`. The rulesets and the branch protection
-rules decide how the default branch is protected. The Secret Protection settings
-and the pull request policy come with the repository object the context reads.
-The PyPI Trusted Publisher entry, the repository secrets and the `REPOMATIC_PAT`
-permissions complete the list.
+rules decide how the default branch is protected. The Secret Protection settings,
+the pull request policy and the repository features come with the repository
+object the context reads. The PyPI Trusted Publisher entry, the repository
+secrets and the `REPOMATIC_PAT` permissions complete the list.
 
 ```{note}
 Most of these endpoints need the `Administration: Read-only` permission. A
@@ -168,6 +168,64 @@ SECRET_SCANNING_SETTINGS: Final = {
 """The `security_and_analysis` fields {func}`check_secret_scanning` reads, each
 with the name the GitHub settings page gives it."""
 
+
+@dataclass(frozen=True)
+class RepoToggle:
+    """One on-or-off setting of the repository object, and the state repomatic wants.
+
+    ``GET /repos/{repo}`` reports the setting under {attr}`field`, and
+    ``PATCH /repos/{repo}`` takes it back under the same name. So one row names
+    what {func}`check_repository_features` reads and what the setup guide step
+    writes.
+    """
+
+    field: str
+    """Field of the repository object, and the `PATCH` parameter of the same name."""
+
+    label: str
+    """Name of the setting on the settings page."""
+
+    wanted: bool
+    """The state repomatic recommends."""
+
+    def check(self, ctx: LintContext) -> CheckResult:
+        """Read this setting off the repository object of *ctx*.
+
+        :return: A `CheckResult`. `passed` is `None` when the object carries no
+            on-or-off value under {attr}`field`.
+        """
+        value = (ctx.repo_object or {}).get(self.field)
+        if not isinstance(value, bool):
+            return CheckResult(
+                None, f"{self.label} check: skipped (the setting could not be read)."
+            )
+        state = "on" if value else "off"
+        if value is self.wanted:
+            return CheckResult(True, f"{self.label}: {state}.")
+        return CheckResult(
+            False,
+            f"{self.label}: {state}. Turn it {'on' if self.wanted else 'off'} under"
+            f" https://github.com/{ctx.slug}/settings",
+        )
+
+
+REPOSITORY_FEATURES: Final = (
+    RepoToggle("has_wiki", "Wikis", wanted=False),
+    RepoToggle("has_projects", "Projects", wanted=False),
+    RepoToggle("has_discussions", "Discussions", wanted=False),
+    RepoToggle(
+        "delete_branch_on_merge", "Automatically delete head branches", wanted=True
+    ),
+)
+"""The settings {func}`check_repository_features` reads, each with its wanted state.
+
+```{note}
+GitHub's OpenAPI description leaves `has_discussions` out of the
+``PATCH /repos/{repo}`` parameters, but the endpoint takes it:
+`gh repo edit --enable-discussions` sends that field there.
+```
+"""
+
 BRANCH_PROTECTION_RULES_QUERY = """
 query($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
@@ -310,6 +368,41 @@ def check_pull_request_creation_policy(ctx: LintContext) -> CheckResult:
     return CheckResult(
         None, "Pull request policy check: skipped (the policy could not be read)."
     )
+
+
+def check_repository_features(ctx: LintContext) -> Iterator[CheckResult]:
+    """Check that wikis, projects and discussions are off, and merged branches go.
+
+    Documentation lives in the repository, where its Sphinx project builds it,
+    and conversations go to issues: a wiki or a discussion forum splits one of
+    them away from where it is kept. Projects are off because nothing in the
+    repomatic workflows reads them. Deleting the head branch of a merged pull
+    request keeps finished work out of the branch list.
+
+    Yields one result per row of {data}`REPOSITORY_FEATURES`, so a setting that
+    cannot be read skips alone while the others still report.
+
+    ```{note}
+    GitHub returns `delete_branch_on_merge` only to a token with the
+    `Contents: Read and write` permission. `REPOMATIC_PAT` holds it. The
+    `GITHUB_TOKEN` the `lint-repo` job falls back to does not, so that row then
+    reports as skipped.
+    ```
+
+    Two more settings on the same settings page have no API field, in REST or
+    in GraphQL: **Allow comments on individual commits** and **Auto-close
+    issues with merged linked pull requests**. Neither GitHub's OpenAPI
+    description nor its GraphQL `Repository` and `UpdateRepositoryInput` types
+    name them. No check can read them, so only the setup guide asks for them.
+
+    ```{todo}
+    Once GitHub returns both settings on the repository object, add them to
+    {data}`REPOSITORY_FEATURES` and to the command of its setup guide step,
+    and drop the step that asks for them by hand.
+    ```
+    """
+    for toggle in REPOSITORY_FEATURES:
+        yield toggle.check(ctx)
 
 
 def check_tag_protection_rules(ctx: LintContext) -> CheckResult:

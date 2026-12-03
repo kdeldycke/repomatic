@@ -13,6 +13,8 @@
 - `lint-repo` now flags a job that calls a reusable workflow without its own `permissions:` block, not only under a top-level `permissions: {}`.
 - `lint-repo` and `setup-guide` now recommend that a public awesome list restrict pull requests to collaborators, so outsiders suggest links through its `new-link` issue form.
 - When GitHub refuses a pull request from `GITHUB_TOKEN`, the error and the `setup-guide` issue now name `REPOMATIC_PAT` and the repository setting that allows it.
+- `lint-repo` and `setup-guide` now recommend turning off wikis, projects and discussions, and deleting each head branch once its pull request merges.
+- `setup-guide` now asks, as a manual step, to turn off comments on individual commits and to turn on the auto-close of linked issues.
 - The bundled awesome template drops its pull request template, which `repomatic init` deletes when unmodified, and its contribution guides ask for links through the `new-link` issue form.
 - The bundled `awesome-triage` skill now fails a link suggested in a blank issue, and asks the maintainer to clear the queue of outside pull requests.
 - Bump the `repomatic run` pins of `biome` to `2.6.9`, `nuitka` to `4.4`, `pyproject-fmt` to `2.31.2`, `ruff` to `0.17.6`, `wrangler` to `4.168.0` and `zizmor` to `1.33.1`.

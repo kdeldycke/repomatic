@@ -61,6 +61,7 @@ from .settings import (
     check_pat_scope,
     check_pull_request_creation_policy,
     check_pypi_trusted_publisher,
+    check_repository_features,
     check_secret_scanning,
     check_sha_pinning_required,
     check_tag_protection_rules,
@@ -582,6 +583,23 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " leaves it out"
         ),
         applies=lambda ctx: bool(ctx.repo) and not ctx.is_private and ctx.is_awesome,
+    ),
+    RepoCheck(
+        # Advisory: a project may keep its wiki or its discussions on purpose,
+        # and no setting records that choice.
+        "repository-features",
+        check_repository_features,
+        summary="Wikis, Projects and Discussions off, and merged head branches deleted",
+        description=(
+            "Warns when Wikis, Projects or Discussions are on, or when Automatically"
+            " delete head branches is off, with one line per setting. Documentation"
+            " lives in the repository and conversations go to issues. A setting the"
+            " repository object leaves out is reported as skipped. GitHub returns"
+            " `delete_branch_on_merge` only to a token with `Contents: Read and"
+            " write`, like `REPOMATIC_PAT`. Two related settings have no API field,"
+            " so only the [setup guide](#setup-guide-setup-guide) asks for them"
+        ),
+        applies=lambda ctx: bool(ctx.repo),
     ),
     RepoCheck(
         # Gated on `is_package`, not on `package_name`: a uv virtual project

@@ -92,6 +92,7 @@ from repomatic.lint_repo.roster import (
     run_repo_lint,
 )
 from repomatic.lint_repo.settings import (
+    REPOSITORY_FEATURES,
     check_branch_ruleset_on_default,
     check_classic_branch_protection,
     check_fork_pr_approval_policy,
@@ -100,6 +101,7 @@ from repomatic.lint_repo.settings import (
     check_pat_scope,
     check_pull_request_creation_policy,
     check_pypi_trusted_publisher,
+    check_repository_features,
     check_secret_scanning,
     check_sha_pinning_required,
     check_tag_protection_rules,
@@ -504,7 +506,13 @@ def test_description_unreadable_repository():
 
 
 @pytest.mark.parametrize(
-    "name", ("website-for-sphinx", "description-matches", "topics-subset-of-keywords")
+    "name",
+    (
+        "website-for-sphinx",
+        "description-matches",
+        "topics-subset-of-keywords",
+        "repository-features",
+    ),
 )
 def test_repository_object_checks_need_a_repository(name):
     """A check reading the repository object never runs without a repository.
@@ -4520,6 +4528,100 @@ def test_pull_request_creation_policy_applies_to_a_public_awesome_list_only(
         repo_object={"private": private},
     )
     assert _roster_check("pull-request-creation-policy").applies(ctx) is applies
+
+
+def _features(**fields: object) -> dict[str, object]:
+    """A repository object holding every recommended feature state, then *fields*."""
+    return {toggle.field: toggle.wanted for toggle in REPOSITORY_FEATURES} | fields
+
+
+def test_check_repository_features_passes_on_the_recommended_states():
+    """Each setting in its recommended state passes on a line of its own."""
+    ctx = _offline(repo="owner/repo", repo_object=_features())
+    assert list(check_repository_features(ctx)) == [
+        CheckResult(True, "Wikis: off."),
+        CheckResult(True, "Projects: off."),
+        CheckResult(True, "Discussions: off."),
+        CheckResult(True, "Automatically delete head branches: on."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    (
+        pytest.param(
+            "has_wiki",
+            True,
+            "Wikis: on. Turn it off under https://github.com/owner/repo/settings",
+            id="wikis-on",
+        ),
+        pytest.param(
+            "has_projects",
+            True,
+            "Projects: on. Turn it off under https://github.com/owner/repo/settings",
+            id="projects-on",
+        ),
+        pytest.param(
+            "has_discussions",
+            True,
+            "Discussions: on. Turn it off under https://github.com/owner/repo/settings",
+            id="discussions-on",
+        ),
+        pytest.param(
+            "delete_branch_on_merge",
+            False,
+            "Automatically delete head branches: off. Turn it on under"
+            " https://github.com/owner/repo/settings",
+            id="head-branches-kept",
+        ),
+    ),
+)
+def test_check_repository_features_names_the_setting_to_change(field, value, message):
+    """A setting in the other state fails alone, and names its fix and its page."""
+    ctx = _offline(repo="owner/repo", repo_object=_features(**{field: value}))
+    results = list(check_repository_features(ctx))
+    assert [result for result in results if result.passed is not True] == [
+        CheckResult(False, message)
+    ]
+
+
+@pytest.mark.parametrize("toggle", REPOSITORY_FEATURES, ids=lambda toggle: toggle.field)
+def test_check_repository_features_skips_a_setting_it_cannot_read(toggle):
+    """A field the repository object leaves out skips its own line only.
+
+    GitHub returns `delete_branch_on_merge` only to a token with
+    `Contents: Read and write`, so a `lint-repo` run without `REPOMATIC_PAT`
+    meets this case. The three settings it can still read keep reporting.
+    """
+    repo_object = _features()
+    del repo_object[toggle.field]
+    ctx = _offline(repo="owner/repo", repo_object=repo_object)
+    verdicts = [result.passed for result in check_repository_features(ctx)]
+    assert verdicts == [None if row is toggle else True for row in REPOSITORY_FEATURES]
+
+
+def test_check_repository_features_skips_an_unreadable_repository():
+    """No repository object means no setting read, and no failure either."""
+    ctx = _offline(repo="owner/repo", repo_object=None)
+    results = list(check_repository_features(ctx))
+    assert len(results) == len(REPOSITORY_FEATURES)
+    assert all(result.passed is None for result in results)
+    assert all("skipped" in result.message for result in results)
+
+
+@pytest.mark.parametrize("private", (False, True), ids=("public", "private"))
+def test_repository_features_warn_without_failing_the_run(private):
+    """Every setting in the other state warns, and the run stays green.
+
+    A project may keep its wiki or its discussions on purpose, so the check is
+    a recommendation. GitHub offers the four settings on a private repository
+    too, which the check therefore does not leave out.
+    """
+    flipped = {toggle.field: not toggle.wanted for toggle in REPOSITORY_FEATURES}
+    ctx = _offline(repo="owner/repo", repo_object={"private": private, **flipped})
+    found = _findings(ctx).get("repository-features", [])
+    assert [result.passed for result in found] == [False] * len(REPOSITORY_FEATURES)
+    assert not any(_roster_check("repository-features").fails(r) for r in found)
 
 
 # ---------------------------------------------------------------------------
