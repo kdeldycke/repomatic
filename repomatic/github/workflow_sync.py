@@ -719,7 +719,10 @@ def generate_thin_caller(
     pinned `uses:` line of a thin caller. With a 64-character pin and its
     `# vX.Y.Z` comment, the `uses:` line of the `_release-engine.yaml` lane is
     142 characters long. `allow-non-breakable-inline-mappings` exempts a long
-    pin alone on its line, but not a pin followed by a comment.
+    pin alone on its line, but not a pin followed by a comment. Also wait for a
+    zizmor release that fixes
+    [zizmorcore/zizmor#2608](https://github.com/zizmorcore/zizmor/issues/2608):
+    until then, its `unpinned-uses` audit reports each 64-character pin.
     ```
 
     Every caller pins a deny-by-default top-level `permissions: {}`, and grants
