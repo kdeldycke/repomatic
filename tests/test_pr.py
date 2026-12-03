@@ -353,13 +353,30 @@ def test_upsert_pr_skips_the_push_when_the_branch_already_matches(git, gh):
         BASE_SHA if name == "main" else REMOTE_SHA
     )
     git.tree_sha.side_effect = lambda sha: "same"
+    gh.side_effect = [json.dumps([{"number": 88, "isDraft": False}])]
     result = upsert_pr(BRANCH, "Title", "Body", "Message")
 
     assert result.operation == PrOperation.NONE
     git.force_push_branch.assert_not_called()
-    gh.assert_not_called()
+    # The listing finds the pull request open: no edit and no create follow.
+    assert verbs(gh) == ["pr list"]
     # Even on the no-op path the checkout is restored.
     git.checkout.assert_called_once_with("main")
+
+
+def test_upsert_pr_opens_the_missing_pr_of_a_matching_branch(git, gh):
+    """A branch pushed by a run whose `gh pr create` failed gets its pull request."""
+    git.fetch_remote_branch.side_effect = lambda name, remote="origin": (
+        BASE_SHA if name == "main" else REMOTE_SHA
+    )
+    git.tree_sha.side_effect = lambda sha: "same"
+    gh.side_effect = ["[]", "https://github.com/kate/fruits/pull/91", ""]
+    result = upsert_pr(BRANCH, "Title", "Body", "Message")
+
+    assert result.operation == PrOperation.CREATED
+    assert result.number == 91
+    git.force_push_branch.assert_not_called()
+    assert verbs(gh)[:2] == ["pr list", "pr create"]
 
 
 def _race_lost_to_a_concurrent_run(git) -> None:

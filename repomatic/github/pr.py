@@ -135,7 +135,8 @@ class PrOperation(StrEnum):
     """The change evaporated: branch deleted and any open pull request closed."""
 
     NONE = "none"
-    """Nothing to do: the branch already carried exactly this change."""
+    """Nothing to do: the branch already carried exactly this change, with its pull
+    request open, or a concurrent run published it."""
 
 
 class PrSyncResult(NamedTuple):
@@ -503,6 +504,9 @@ class _Candidate(NamedTuple):
     pushed: bool
     """Whether the remote branch was overwritten with the candidate."""
 
+    matched: bool
+    """Whether the remote branch already carried the candidate, so no push ran."""
+
 
 def _build_candidate(
     branch: str,
@@ -524,12 +528,14 @@ def _build_candidate(
     :param commit_message: Message for the commit capturing uncommitted changes.
     :param add_paths: Git pathspecs limiting what that commit picks up.
     :param remote: Remote to publish to.
-    :return: How many commits the candidate carries, and whether it was pushed.
+    :return: How many commits the candidate carries, whether it was pushed, and
+        whether the remote branch already carried it.
     """
     restore_ref = git_ops.current_branch() or git_ops.head_sha()
     temp_branch = f"{TEMP_BRANCH_PREFIX}{uuid4().hex[:12]}"
     carried = 0
     pushed = False
+    matched = False
     try:
         git_ops.create_branch(temp_branch)
         if git_ops.stage_all(add_paths):
@@ -551,10 +557,12 @@ def _build_candidate(
                 pushed = _push_candidate(
                     temp_branch, branch, remote_sha, base_sha, remote
                 )
+            else:
+                matched = True
     finally:
         git_ops.checkout(restore_ref)
         git_ops.delete_branch(temp_branch)
-    return _Candidate(carried, pushed)
+    return _Candidate(carried, pushed, matched)
 
 
 def _publish_pr(
@@ -565,6 +573,7 @@ def _publish_pr(
     labels: Sequence[str],
     assignees: Sequence[str],
     draft: bool,
+    open_prs: list[dict[str, Any]] | None = None,
 ) -> PrSyncResult:
     """Refresh the open pull request of *branch*, or open one.
 
@@ -575,9 +584,12 @@ def _publish_pr(
     :param labels: Labels to attach, best-effort.
     :param assignees: Assignees to attach, best-effort.
     :param draft: Hold the pull request in draft.
+    :param open_prs: The open pull requests of *branch*, when the caller already
+        listed them.
     :return: The created or updated pull request.
     """
-    open_prs = list_open_prs_by_branch(branch)
+    if open_prs is None:
+        open_prs = list_open_prs_by_branch(branch)
     fitted = fit_github_body(body)
     if fitted != body:
         logging.warning("PR body exceeds GitHub's size limit, trimming.")
@@ -645,7 +657,9 @@ def upsert_pr(
 
     Idempotent by construction: a second call over an unchanged checkout
     performs no write at all and reports {attr}`PrOperation.NONE`. The four
-    outcomes are those of {class}`PrOperation`.
+    outcomes are those of {class}`PrOperation`. A branch that already carries
+    the change but has no open pull request, as after a run whose
+    `gh pr create` failed, gets its pull request.
 
     The candidate branch is whatever this checkout has that the base does not:
     commits the job made itself are carried through as separate commits, and
@@ -710,7 +724,18 @@ def upsert_pr(
             PrOperation.CLOSED, branch, number=closed[0] if closed else None
         )
 
+    if candidate.matched:
+        open_prs = list_open_prs_by_branch(branch)
+        if open_prs:
+            return PrSyncResult(PrOperation.NONE, branch)
+        # A run that pushed this change, then failed to open its pull request,
+        # left the branch matching with no pull request: open it now.
+        return _publish_pr(
+            branch, base_branch, title, body, labels, assignees, draft, open_prs
+        )
+
     if not candidate.pushed:
+        # A concurrent run published this branch, and opens its pull request.
         return PrSyncResult(PrOperation.NONE, branch)
 
     return _publish_pr(branch, base_branch, title, body, labels, assignees, draft)
