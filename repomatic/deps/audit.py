@@ -581,7 +581,8 @@ def fetch_dependabot_alerts(repo: str) -> list[VulnerablePackage]:
 
     ```{todo}
     Remove the note above once the Dependabot graph update of `uv.lock` passes
-    in a SHA-256 repository.
+    in a SHA-256 repository, as asked in
+    [community/community#214647](https://github.com/orgs/community/discussions/214647).
     ```
 
     :param repo: Repository in `owner/repo` format.
