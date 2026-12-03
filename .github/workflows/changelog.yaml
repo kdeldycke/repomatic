@@ -64,13 +64,16 @@ jobs:
 
   metadata:
     name: 🧬 Project metadata
-    # Run on schedule, manual dispatch, push, or after release workflow completes successfully.
-    # Push events keep bump-version PRs conflict-free by recreating them on every main change.
+    # Run on schedule, manual dispatch, push, or after the release workflow completes with success or failure.
+    # Push events keep bump-version PRs conflict-free by recreating them on every main change. A failed
+    # release run can still have published its release: the jobs below read `release_published` for it.
     if: >
       github.event_name == 'schedule' ||
       github.event_name == 'workflow_dispatch' ||
       github.event_name == 'push' ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_run' && (
+        github.event.workflow_run.conclusion == 'success' ||
+        github.event.workflow_run.conclusion == 'failure'))
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     outputs:
@@ -88,10 +91,13 @@ jobs:
           version: "0.13.9"
       - name: Run repomatic show-metadata
         id: metadata
+        env:
+          # `release_published` reads the GitHub release of a release run that ended in failure.
+          GH_TOKEN: ${{ github.token }}
         run: >
           uv --no-progress run --frozen -- repomatic show-metadata
           --output-format github-json --output "$GITHUB_OUTPUT"
-          release_commits_matrix changelog_has_entries
+          release_commits_matrix changelog_has_entries release_published
 
   fix-changelog:
     name: 📋 Fix changelog
@@ -100,10 +106,13 @@ jobs:
     # Skip during release cycle (push event with release commits).
     # The workflow_run event after "🚀 Build & release" completes handles
     # the post-release case, when the GitHub release is published and
-    # visible to the public API.
+    # visible to the public API. A run that failed after it published the
+    # GitHub release, like on a failed PyPI upload, handles it too.
     if: >-
-      github.event_name == 'workflow_run'
-      || !fromJSON(needs.metadata.outputs.metadata).release_commits_matrix
+      (github.event_name == 'workflow_run'
+      || !fromJSON(needs.metadata.outputs.metadata).release_commits_matrix)
+      && (github.event.workflow_run.conclusion != 'failure'
+      || fromJSON(needs.metadata.outputs.metadata).release_published)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -121,6 +130,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: uv --no-progress run --frozen -- repomatic lint-changelog --fix
+      - name: Sync the newest GitHub release notes
+        # Rewrites the PyPI availability a release draft states before its upload ends.
+        # See repomatic/github/release_sync.py for rationale.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: uv --no-progress run --frozen -- repomatic sync-github-releases --live --latest
       - name: Sync pull request
         # This job checks out a detached HEAD at `github.sha`; pr-sync falls
         # back to the default branch from the event payload as its base.
@@ -135,7 +150,10 @@ jobs:
     name: 🆙 Bump versions
     needs:
       - metadata
-    # Always run since metadata already filters appropriate events.
+    # After a failed release run, run only once its release is out: the tag the bump compares against then exists.
+    if: >-
+      github.event.workflow_run.conclusion != 'failure'
+      || fromJSON(needs.metadata.outputs.metadata).release_published
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:
@@ -176,17 +194,19 @@ jobs:
     # publish empty release notes, so none opens until a bullet names what moved.
     # Skip only schedule (that trigger exists for the bump-version job alone).
     # workflow_run is intentionally allowed: after every "🚀 Build & release" run
-    # that concludes `success`, the condition of the metadata job, it re-bases the
-    # PR onto the current HEAD. That is the backstop for a push that did not match
-    # this workflow's `paths:` filter (one touching only skills, a composite
-    # action, or an unlisted markdown file), which would otherwise leave the PR
-    # stale. A failed or cancelled Build & release re-bases nothing: a failure
-    # blocks the release anyway, and a newer run supersedes a cancelled one. It
+    # that concludes `success`, it re-bases the PR onto the current HEAD. That is
+    # the backstop for a push that did not match this workflow's `paths:` filter
+    # (one touching only skills, a composite action, or an unlisted markdown
+    # file), which would otherwise leave the PR stale. A failed or cancelled
+    # Build & release re-bases nothing: a failure blocks the release anyway, and
+    # a newer run supersedes a cancelled one. The metadata job lets a failed run
+    # through for the post-release jobs, so the condition below drops it. It
     # double-runs with the push trigger on paths-matching commits, but pr-sync
     # skips the push when the branch already carries the same change, so the
     # extra run is cheap and idempotent.
     if: >-
       github.event_name != 'schedule'
+      && github.event.workflow_run.conclusion != 'failure'
       && fromJSON(needs.metadata.outputs.metadata).changelog_has_entries
     runs-on: ubuntu-26.04
     timeout-minutes: 15

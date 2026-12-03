@@ -113,6 +113,17 @@ job of `_release-build.yaml` detects this and opens an issue to notify the
 maintainer.
 """
 
+POST_RELEASE_COMMIT_PATTERN: Final[re.Pattern[str]] = re.compile(
+    rf"^{re.escape(POST_RELEASE_COMMIT_PREFIX)}v(?P<version>[0-9]+\.[0-9]+\.[0-9]+)\s"
+)
+"""Pre-compiled regex for post-release bump messages.
+
+Captures the version the bump follows, which the release commit before it
+released: {func}`post_release_commit_message` writes what this matches. Use
+`match` on the head commit message of a release push to learn which version
+that push released.
+"""
+
 SQUASHED_RELEASE_PREFIX: Final[str] = "Release `v"
 """Head-commit-message prefix of a release pull request merged by squashing.
 

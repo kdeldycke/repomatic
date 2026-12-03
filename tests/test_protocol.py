@@ -26,6 +26,7 @@ import pytest
 
 from repomatic.release.protocol import (
     CHANGELOG_COMMIT_PREFIX,
+    POST_RELEASE_COMMIT_PATTERN,
     POST_RELEASE_COMMIT_PREFIX,
     RELEASE_COMMIT_PATTERN,
     RELEASE_COMMIT_PREFIX,
@@ -121,6 +122,21 @@ def test_post_release_commit_message_names_both_versions():
     assert message.startswith(POST_RELEASE_COMMIT_PREFIX)
     assert POST_RELEASE_COMMIT_PREFIX in VERSION_BUMP_COMMIT_PREFIXES
     assert not RELEASE_COMMIT_PATTERN.fullmatch(message)
+
+
+@pytest.mark.parametrize(
+    ("message", "version"),
+    (
+        (post_release_commit_message("1.2.3", "1.2.4.dev0"), "1.2.3"),
+        (post_release_commit_message("10.0.12", "10.0.13.dev0"), "10.0.12"),
+        ("[changelog] Release v1.2.3", None),
+        ("Add a melon parser", None),
+    ),
+)
+def test_post_release_commit_pattern_reads_the_released_version(message, version):
+    """The head commit of a release push names the version that push released."""
+    match = POST_RELEASE_COMMIT_PATTERN.match(message)
+    assert (match["version"] if match else None) == version
 
 
 @pytest.mark.parametrize(

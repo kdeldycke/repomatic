@@ -128,7 +128,9 @@ def build_draft_body(
     `publish-pypi` lane, avoids a race between the lanes. That edit can run
     before the draft exists. The bake is optimistic: it assumes the parallel
     PyPI upload succeeds, which it does on the normal path, and a failed upload
-    surfaces as a red `publish-pypi` job.
+    surfaces as a red `publish-pypi` job. The `fix-changelog` job then rewrites
+    the body from the changelog, whose admonitions it fixes from what PyPI and
+    GitHub carry: see {func}`sync_github_releases`.
 
     :param changelog: Parsed changelog instance.
     :param version: Version string, like `1.2.3`.
@@ -186,6 +188,7 @@ def sync_github_releases(
     repo_url: str,
     changelog_path: Path,
     dry_run: bool = True,
+    latest: bool = False,
 ) -> SyncResult:
     """Sync GitHub release bodies from `changelog.md`.
 
@@ -200,6 +203,9 @@ def sync_github_releases(
     :param repo_url: Repository URL (like `https://github.com/user/repo`).
     :param changelog_path: Path to `changelog.md`.
     :param dry_run: If `True`, report without making changes.
+    :param latest: Sync only the newest released version of the changelog. The
+        `fix-changelog` job syncs that one after it fixes the availability
+        admonitions, so no run of it rewrites an older release.
     :return: Structured sync results.
     """
     result = SyncResult(dry_run=dry_run)
@@ -224,8 +230,9 @@ def sync_github_releases(
         logging.warning("No GitHub releases found.")
         return result
 
-    # Iterate over released versions in the changelog.
-    for version, _date in changelog.extract_all_releases():
+    # Iterate over released versions in the changelog, newest first.
+    released = changelog.extract_all_releases()
+    for version, _date in released[:1] if latest else released:
         result.total += 1
 
         if version not in releases:

@@ -67,12 +67,15 @@ from click_extra import ColumnSpec, field_docstrings
 from ..config import Config
 from ..deps.pins import min_release_age_days
 from ..file_inventory import FileInventory
+from ..github.event import WorkflowEvent
+from ..github.releases import GitHubReleasesUnavailable, get_github_releases
 from ..github.workflow_files import iter_steps
 from ..mailmap import MAILMAP_PATH
 from ..pyproject import get_current_version
 from ..release.binary import (
     FLAT_BUILD_TARGETS,
 )
+from ..release.protocol import POST_RELEASE_COMMIT_PATTERN
 from ..tooling.registry import TOOL_REGISTRY
 from .env import EnvironmentMetadata
 from .git import GitMetadata
@@ -175,6 +178,9 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
     "is_release_push": "Event lands release commits on the release branch.",
     "release_commit": (
         "Newest release commit of the event, else the event's own commit."
+    ),
+    "release_published": (
+        "The release run a `workflow_run` event follows published its GitHub release."
     ),
     "build_targets": "List of Nuitka build targets for all platforms.",
     "nuitka_matrix": (
@@ -534,6 +540,42 @@ class Metadata(
                 assert len(details) == 1
                 version = details[0].get("current_version")
         return version
+
+    @cached_property
+    def release_published(self) -> bool:
+        """Whether a `workflow_run` event follows a release published on GitHub.
+
+        The release run the event reports on can conclude `failure` after it
+        published its release, like when only the PyPI upload failed. The
+        post-release jobs of `changelog.yaml` must still run for that release:
+        this key lets them run.
+
+        A release push ends on the post-release bump, so the head commit of the
+        run names the released version. That version counts once its GitHub
+        release is published, which happens after its tag is pushed. The answer
+        is read live, since the run published the release minutes before.
+
+        :return: `False` on any other event, after a run that pushed no
+            release, and when the GitHub API cannot answer. The API is called
+            only after a release push.
+        """
+        if self.event_type is not WorkflowEvent.workflow_run:
+            return False
+        run = self.github_event.get("workflow_run") or {}
+        message = (run.get("head_commit") or {}).get("message") or ""
+        match = POST_RELEASE_COMMIT_PATTERN.match(message)
+        if not match or not self.repo_url:
+            return False
+        tag = f"v{match['version']}"
+        try:
+            published = get_github_releases(self.repo_url, force_refresh=True)
+        except GitHubReleasesUnavailable as error:
+            logging.warning(f"Cannot tell whether {tag} is published: {error}")
+            return False
+        if match["version"] not in published:
+            logging.info(f"Release {tag} is not published on GitHub.")
+            return False
+        return True
 
     def dump_factories(self) -> dict[str, Callable[[], Any]]:
         """Lazy value factories for every metadata key, in output order.

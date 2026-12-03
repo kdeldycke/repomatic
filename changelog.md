@@ -19,6 +19,7 @@
 - `repomatic run nuitka` runs Nuitka from a `uv run --with` layer again, and no longer installs it into the project virtualenv.
 - `repomatic run nuitka` no longer writes `ccache.conf`, whose `compiler_check` setting the release workflow exports as `CCACHE_COMPILERCHECK`.
 - The `sync-gitignore` job now also runs in a repository without a `.gitignore`, and opens a pull request that creates it.
+- `fix-changelog` and `bump-version` now also run after a failed release run whose GitHub release was published, through the new `release_published` metadata key.
 - The bundled `repomatic-upgrade` skill now recommends `workflow.extend-paths` for a `workflow.paths` copy that only adds entries to the canonical list.
 - The bundled `upstream-audit` skill now keeps a merged, fixed or declined item to its link, and adds prose only for what the thread lacks.
 - The bundled `repomatic-ship` skill now also reads how the pinned `repomatic` calls each API the release breaks.
@@ -34,6 +35,7 @@
 - Fix an automation pull request that never opens once a run pushed its branch and then failed to create it.
 - Fix `lint-deps` explaining a direct reference in a dependency group or `[build-system]` as a transitive dependency that nothing declares.
 - Fix the changelog comparison links stuck on `main` after a project's first release: each release compares from the previous tag, the first lists its commits.
+- Fix a GitHub release claiming PyPI availability after a failed upload: `fix-changelog` now syncs the newest release notes from the changelog. Set `github-releases.sync = false` to keep notes edited by hand.
 - Fix `repomatic run` failing to install an npm tool like `wrangler` on one transient registry error: it now runs `npm audit signatures` up to three times.
 - Fix `ci-status --wait` ending when a GitHub API call hits a TLS handshake timeout: it now polls again, as on a server error.
 - Fix `ci-status --wait` ending on a failure of an earlier commit while the tip's own runs are still due: it now waits for them to settle.

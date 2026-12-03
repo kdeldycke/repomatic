@@ -1518,15 +1518,25 @@ def sync_dev_release_cmd(
             "repomatic sync-github-releases --dry-run",
         ),
         ("Update drifted release notes", "repomatic sync-github-releases --live"),
+        (
+            "Update the newest release only",
+            "repomatic sync-github-releases --live --latest",
+        ),
     ),
 )
 @dry_run_option(default=True)
+@option(
+    "--latest/--no-latest",
+    default=False,
+    help="Sync only the newest released version of the changelog.",
+)
 @pass_context
-def sync_github_releases_cmd(ctx: Context, dry_run: bool) -> None:
+def sync_github_releases_cmd(ctx: Context, dry_run: bool, latest: bool) -> None:
     """Sync GitHub release notes from changelog.md.
 
     Compares each GitHub release body against the corresponding
-    changelog.md section and updates any that have drifted.
+    changelog.md section and updates any that have drifted. With --latest,
+    only the newest released version is compared.
     """
     exit_if_disabled(ctx, "github-releases.sync")
     loaded = load_changelog_repo(get_tool_config(ctx))
@@ -1534,5 +1544,5 @@ def sync_github_releases_cmd(ctx: Context, dry_run: bool) -> None:
         return
     changelog_path, repo_url = loaded
 
-    result = sync_github_releases(repo_url, changelog_path, dry_run)
+    result = sync_github_releases(repo_url, changelog_path, dry_run, latest=latest)
     echo(render_sync_report(result))

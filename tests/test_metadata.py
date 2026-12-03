@@ -56,6 +56,7 @@ from repomatic.file_inventory import FileInventory
 from repomatic.git_ops import FULL_SHA_PATTERN
 from repomatic.github.event import WorkflowEvent
 from repomatic.github.outputs import MAX_STEP_OUTPUT_BYTES
+from repomatic.github.releases import GitHubRelease, GitHubReleasesUnavailable
 from repomatic.matrix.axes import (
     PRERELEASE_LABEL_SUFFIX,
     SINGLE_RUNNER_PYTHON_VERSIONS,
@@ -86,6 +87,7 @@ from repomatic.metadata.matrix import NUITKA_CACHE_KEY
 from repomatic.metadata.output import Dialect, format_github_value
 from repomatic.pyproject import read_pyproject_toml
 from repomatic.release.binary import NUITKA_BUILD_TARGETS, binary_name
+from repomatic.release.protocol import post_release_commit_message
 from repomatic.tooling.registry import TOOL_REGISTRY
 from tests.conftest import (
     IN_GIT_CHECKOUT,
@@ -535,6 +537,8 @@ expected: dict[str, Any] = {
     # in CI, absent locally. A SHA rather than a version, which the optional
     # matcher takes all the same.
     "release_commit": OptionalVersionString(regex(FULL_SHA_PATTERN)),
+    # Only a `workflow_run` event reads it, and the event is scrubbed here.
+    "release_published": False,
     "build_targets": [
         {
             "target": "linux-arm64",
@@ -3022,3 +3026,56 @@ def test_changelog_has_entries_reads_the_current_section(tmp_path, monkeypatch):
     changelog.write_text(heading + "\n- Add a feature.\n", encoding="UTF-8")
     Metadata.reset()
     assert Metadata().changelog_has_entries is True
+
+
+RELEASE_PUSH_HEAD = post_release_commit_message("1.2.3", "1.2.4.dev0")
+"""The head commit of the push that released `1.2.3`."""
+
+
+def _release_run_event(monkeypatch, event_name: str, head_commit: str) -> None:
+    """Make the event a *event_name* that follows a run on *head_commit*."""
+    monkeypatch.setattr("repomatic.metadata.env.is_github_ci", lambda: True)
+    monkeypatch.setenv("GITHUB_EVENT_NAME", event_name)
+    run = {"conclusion": "failure", "head_commit": {"message": head_commit}}
+    monkeypatch.setattr(Metadata, "github_event", {"workflow_run": run})
+    monkeypatch.setattr(Metadata, "repo_url", "https://github.com/fruit/papaya")
+
+
+@pytest.mark.parametrize(
+    ("event_name", "head_commit", "published", "expected"),
+    [
+        pytest.param("workflow_run", RELEASE_PUSH_HEAD, ("1.2.3",), True, id="out"),
+        # A draft is no published release, and neither is a release never made.
+        pytest.param("workflow_run", RELEASE_PUSH_HEAD, ("1.2.2",), False, id="draft"),
+        pytest.param("workflow_run", "Add a melon parser", None, False, id="no-push"),
+        pytest.param("push", RELEASE_PUSH_HEAD, None, False, id="other-event"),
+    ],
+)
+def test_release_published(monkeypatch, event_name, head_commit, published, expected):
+    """The key holds once the release a failed release run made is out.
+
+    The GitHub releases are read live, and only after a release push: `None`
+    stands for a lookup that must not happen.
+    """
+    _release_run_event(monkeypatch, event_name, head_commit)
+
+    def releases(repo_url: str, *, force_refresh: bool = False):
+        assert published is not None, "No lookup expected."
+        assert repo_url == "https://github.com/fruit/papaya"
+        assert force_refresh is True
+        return {version: GitHubRelease("2026-12-03", "") for version in published}
+
+    monkeypatch.setattr("repomatic.metadata.core.get_github_releases", releases)
+    assert Metadata().release_published is expected
+
+
+def test_release_published_fails_closed(monkeypatch, caplog):
+    """A lookup that fails holds the jobs back: the daily run catches up."""
+    _release_run_event(monkeypatch, "workflow_run", RELEASE_PUSH_HEAD)
+
+    def unavailable(repo_url: str, *, force_refresh: bool = False):
+        raise GitHubReleasesUnavailable("The orchard API is down.")
+
+    monkeypatch.setattr("repomatic.metadata.core.get_github_releases", unavailable)
+    assert Metadata().release_published is False
+    assert "Cannot tell whether v1.2.3 is published" in caplog.text

@@ -431,6 +431,36 @@ def test_sync_without_releases_to_compare(changelog_path, repo_url, answer):
     assert result == SyncResult(dry_run=True)
 
 
+def test_sync_latest_rewrites_the_newest_release_only(changelog_path):
+    """`--latest` leaves every older release alone, drifted or not.
+
+    The post-release `fix-changelog` job syncs the newest release from the
+    changelog it just fixed: a draft bakes in a PyPI admonition that a failed
+    upload makes wrong.
+    """
+    with (
+        patch(
+            "repomatic.github.release_sync.get_github_releases",
+            return_value={
+                "2.0.0": GitHubRelease(date="2026-01-15", body="Ready on PyPI."),
+                "1.0.0": GitHubRelease(date="2026-01-01", body="Hand-made notes."),
+            },
+        ),
+        patch(
+            "repomatic.github.release_sync.edit_release_notes", return_value=True
+        ) as edit,
+    ):
+        result = sync_github_releases(
+            "https://github.com/user/repo", changelog_path, dry_run=False, latest=True
+        )
+
+    edit.assert_called_once_with("v2.0.0", "user/repo", expected_body("2.0.0"))
+    assert result.total == 1
+    assert [(row.version, row.action) for row in result.rows] == [
+        ("2.0.0", ReportAction.UPDATED)
+    ]
+
+
 def test_sync_live_failure(changelog_path):
     """Records failure when ``gh release edit`` fails."""
     result, _edit_mock = run_sync(

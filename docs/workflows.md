@@ -374,11 +374,12 @@ Opt-in: `repomatic init` only materializes this file for a repository that set `
 - **Runs on**:
   - Schedule (daily at 6:00 UTC)
   - Manual dispatch
-  - After `release.yaml` workflow completes successfully (via `workflow_run` trigger, to ensure tags exist before checking bump eligibility). Checks out the latest `main` HEAD, not the triggering workflow's commit.
+  - After `release.yaml` workflow completes successfully (via `workflow_run` trigger, to ensure tags exist before checking bump eligibility), or fails after it published its GitHub release. Checks out the latest `main` HEAD, not the triggering workflow's commit.
 
 ### 📋 Fix changelog (`fix-changelog`)
 
 - Checks and fixes changelog dates, availability admonitions, and orphaned versions using [`repomatic lint-changelog --fix`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/lint_changelog.py)
+- Rewrites the notes of the newest GitHub release from the fixed changelog, with [`repomatic sync-github-releases --live --latest`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/github/release_sync.py). A release draft states PyPI availability before the upload ends, so a failed upload would leave that claim. Set [`github-releases.sync`](configuration.md#github-releases-sync) to `false` to keep notes edited by hand.
 - Warns without failing about each unreleased entry longer than [`changelog.bullet-word-threshold`](configuration.md#changelog-bullet-word-threshold) words (`40` by default, and `0` disables the check). An entry is a release note, not a commit message. Write one sentence of 10 to 25 words that names what changed for a reader. Add a second sentence only for a breaking change or a migration step. Mechanism, rationale and history belong in the commit, the pull request, a code comment or `docs/`. Released sections are immutable and never flagged
 - Warns without failing about each released section holding no entry. The GitHub release body is rebuilt from that section, so an empty one publishes an empty release. Add one bullet that names what moved, even when the whole cycle was mechanical (a pin bump or a regenerated file). An availability or editorial admonition does not count as an entry. The unreleased section is never flagged, since the post-release bump creates it empty
 - Warns without failing about an unreleased entry filed out of the `**Breaking:**`, then `**Deprecated:**`, then unmarked order. A reader scans the notes for what breaks first, so those entries lead the section, in that order.
@@ -389,6 +390,7 @@ Opt-in: `repomatic init` only materializes this file for a repository that set `
 - **Runs on**:
   - Push to `main` when `changelog.md`, a `pyproject.toml`, `uv.lock`, a workflow file, a Python file or a file under `docs/` changes. Skipped during release cycles.
   - After `release.yaml` workflow completes successfully (via `workflow_run` trigger), when the GitHub release is published and visible to the public API.
+  - After `release.yaml` workflow fails once its GitHub release is published, like when only the PyPI upload failed. The `release_published` metadata key reads the release live, so the job does not run after a release run that left a draft or no tag.
 
 ### 🎬 Prepare release (`prepare-release`)
 

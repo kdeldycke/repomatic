@@ -906,6 +906,37 @@ def test_bump_matrix_parts_are_the_ones_the_cli_accepts() -> None:
     )
 
 
+FAILED_RUN_CLAUSE = "github.event.workflow_run.conclusion != 'failure'"
+"""The clause of a `changelog.yaml` job that drops a failed release run."""
+
+PUBLISHED_RELEASE_CLAUSE = "fromJSON(needs.metadata.outputs.metadata).release_published"
+"""The metadata key that lets a failed release run through once its release is out."""
+
+
+def test_post_release_jobs_follow_a_published_release() -> None:
+    """A release run that fails after it published its release still reaches them.
+
+    The PyPI upload runs beside the release lane, so a failed upload fails the
+    run after the tag and the GitHub release are out. The metadata job lets a
+    failed run through, and `fix-changelog` and `bump-version` then run when
+    the `release_published` key says the release is out. `prepare-release`
+    re-bases its pull request after a successful run alone.
+    """
+    jobs = load_workflow("changelog.yaml")["jobs"]
+    gate = " ".join(jobs["metadata"]["if"].split())
+    assert set(
+        re.findall(r"github\.event\.workflow_run\.conclusion == '(\w+)'", gate)
+    ) == {"failure", "success"}
+    for name in ("bump-version", "fix-changelog"):
+        condition = " ".join(str(jobs[name].get("if", "")).split())
+        assert f"({FAILED_RUN_CLAUSE} || {PUBLISHED_RELEASE_CLAUSE})" in (
+            f"({condition})"
+        ), f"{name} must run after a failed release run that published"
+    prepare = " ".join(jobs["prepare-release"]["if"].split())
+    assert FAILED_RUN_CLAUSE in prepare
+    assert PUBLISHED_RELEASE_CLAUSE not in prepare
+
+
 def _prepare_release_step(name: str) -> str:
     """The `run:` line of the step of `changelog.yaml`'s prepare-release job."""
     steps = load_workflow("changelog.yaml")["jobs"]["prepare-release"]["steps"]
