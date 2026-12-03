@@ -906,6 +906,11 @@ COMPONENTS: tuple[Component, ...] = (
         # fixpoint and a no-op when the pins already match.
         sync_mode=SyncMode.ONGOING,
         overlay=True,
+        # The `env:` block of every workflow renders `minimum-release-age`
+        # verbatim, and uv compares that span with the one of `uv.lock`
+        # literally: `7 days` against `1 week` makes every unfrozen `uv`
+        # command in CI resolve the lockfile again.
+        seeded_keys=(("exclude-newer", ("tool", "repomatic", "minimum-release-age")),),
     ),
     ToolConfigComponent(
         name="lychee",

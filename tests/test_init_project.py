@@ -807,6 +807,47 @@ def test_init_config_uv_overlay_appends_missing_pins(toml_file) -> None:
     assert uv["exclude-newer-package"]["mango"] == "0 day"
 
 
+@pytest.mark.parametrize(
+    ("uv_table", "repomatic_table", "expected"),
+    [
+        pytest.param(
+            '[tool.uv]\nexclude-newer = "1 week"\n',
+            "",
+            Config.minimum_release_age,
+            id="default-window",
+        ),
+        pytest.param(
+            '[tool.uv]\nexclude-newer = "1 week"\n',
+            '[tool.repomatic]\nminimum-release-age = "7 days"\n',
+            "7 days",
+            id="window-spelled-another-way",
+        ),
+        pytest.param(
+            "",
+            '[tool.repomatic]\nminimum-release-age = "10 days"\n',
+            "10 days",
+            id="section-installed",
+        ),
+    ],
+)
+def test_init_config_uv_exclude_newer_follows_minimum_release_age(
+    toml_file, uv_table, repomatic_table, expected
+) -> None:
+    """`[tool.uv] exclude-newer` takes the window of `minimum-release-age`.
+
+    The workflow `env:` blocks render that window verbatim, and uv compares it
+    with the span of `uv.lock` literally: `7 days` against the template's
+    `1 week` makes every unfrozen `uv` command in CI resolve the lockfile again.
+    """
+    content = (
+        f'[project]\nname = "papaya"\nversion = "1.0.0"\n\n{uv_table}\n'
+        f"{repomatic_table}"
+    )
+    result = init_config("uv", toml_file(content))
+    merged = tomlrt.loads(content if result is None else result)
+    assert merged["tool"]["uv"]["exclude-newer"] == expected
+
+
 def test_full_ruff_init(toml_file) -> None:
     """Verify full ruff config initialization."""
     result = init_config(

@@ -1133,8 +1133,9 @@ class Config:
     honors it too, while the running release is inside the window: a first
     adoption pins the newest release past it, and a repository that already
     pins an older release keeps every managed file at that pin until the pin
-    moves (override with `--no-cooldown`). The GitHub/PyPI/npm counterpart to
-    uv's `exclude-newer` (which guards `sync-uv-lock`). Accepts the same
+    moves (override with `--no-cooldown`). `repomatic init` also writes the same
+    window into `[tool.uv] exclude-newer`, which guards `sync-uv-lock`, so
+    `uv.lock` records the span the workflows install with. Accepts the same
     friendly durations (`8 days`, `2 weeks`, `36 hours`). Set to `0 days` to
     adopt releases immediately.
     """

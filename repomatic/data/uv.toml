@@ -17,8 +17,10 @@
 # sync-workflow-pins moves that pin forward. sync-uv-lock absorbs cross-minor
 # marker churn.
 required-version = ">=0.12.22"
-# Cooldown buffer before adopting newly released packages. Must equal
-# `[tool.repomatic] minimum-release-age`, which gates the `uvx` installs CI
-# runs: a lock window wider than that one resolves versions those installs
-# would refuse, so the two are pinned together by tests/test_uv.py.
+# Cooldown buffer before adopting newly released packages. The value is the
+# default of `[tool.repomatic] minimum-release-age`, and `repomatic init`
+# replaces it with the window a project sets there. That window gates the
+# `uvx` installs CI runs: a wider lock window resolves versions those installs
+# refuse, and the same window spelled another way, like `7 days` for `1 week`,
+# makes uv resolve the lockfile again.
 exclude-newer = "1 week"
