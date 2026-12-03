@@ -24,6 +24,7 @@
 - `fix-changelog` and `bump-version` now also run after a failed release run whose GitHub release was published, through the new `release_published` metadata key.
 - The bundled `repomatic-upgrade` skill now recommends `workflow.extend-paths` for a `workflow.paths` copy that only adds entries to the canonical list.
 - The bundled `repomatic-upgrade` skill now labels its proposals `Decide + Commit:` and `Implement + Commit:`: accepting one authorizes its local commit, never a push.
+- The bundled `repomatic-upgrade` skill now leaves `--has-pat` off a local `lint-repo` run, and reads the PAT checks from the CI job log.
 - The bundled `upstream-audit` skill now keeps a merged, fixed or declined item to its link, and adds prose only for what the thread lacks.
 - The bundled `repomatic-ship` skill now also reads how the pinned `repomatic` calls each API the release breaks.
 - The bundled `typos` template and its docs now say to start with `(?i)` a pattern that replaces an `extend-words` entry, so it matches every case.
