@@ -727,8 +727,45 @@ def test_read_ci_status_finds_the_tip_in_the_unfiltered_listing():
     assert status.blocking == []
 
 
-def test_read_ci_status_reads_the_unfiltered_listing_for_the_tip_only():
-    """An earlier commit with no run of its own costs no unfiltered read.
+def test_read_ci_status_finds_an_earlier_commit_in_the_unfiltered_listing():
+    """A commit under the tip whose own listing lags is read, not skipped.
+
+    Skipping it reads the run of an older commit in its place: here a green run
+    of the parent stands in for the red run of the commit above it.
+    """
+    runs_by_sha = {
+        TIP_SHA: [_run_entry(50, "changelog.yaml")],
+        PARENT_SHA: [_run_entry(31, "tests.yaml")],
+    }
+    recent = [
+        _run_entry(50, "changelog.yaml", sha=TIP_SHA),
+        _run_entry(42, "tests.yaml", sha=STALE_SHA),
+        _run_entry(31, "tests.yaml", sha=PARENT_SHA),
+    ]
+    details = {
+        50: _detail(TIP_SHA, GREEN_JOB),
+        42: _detail(STALE_SHA, RED_JOB, conclusion="failure"),
+        31: _detail(PARENT_SHA, GREEN_JOB),
+    }
+    with patch(
+        "repomatic.github.gh.run_gh_command",
+        side_effect=_gh(
+            [TIP_SHA, STALE_SHA, PARENT_SHA],
+            runs_by_sha,
+            details=details,
+            recent=recent,
+        ),
+    ):
+        status = read_ci_status(["changelog.yaml", "tests.yaml"], "main")
+    assert [(run.run_id, run.head_sha) for run in status.runs] == [
+        (50, TIP_SHA),
+        (42, STALE_SHA),
+    ]
+    assert status.blocking
+
+
+def test_read_ci_status_reads_the_unfiltered_listing_once():
+    """Commits with no run of their own cost one unfiltered read in all.
 
     A push of several commits starts runs on the newest one alone, so the
     commits under it have none.

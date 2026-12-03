@@ -64,6 +64,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field, replace
+from functools import cache
 from urllib.parse import quote
 
 from click_extra import ColumnSpec
@@ -77,6 +78,7 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator
     from pathlib import Path
+    from typing import Any
 
 TIP_HISTORY_DEPTH = 10
 """Commits {func}`read_ci_status` walks back from the branch tip, tip included.
@@ -143,9 +145,9 @@ red or green.
 
 GitHub creates the runs of a push right after it, but the `head_sha` run listing
 that finds them can lag more than 6 minutes behind. {func}`read_ci_status` then
-reads the runs of the tip from {func}`~repomatic.github.runs.recent_runs`, and
-the delay stays long in case that listing lags too: a short one judges the runs
-of the commit before the push, and reads its green as the verdict.
+reads the runs of each commit from {func}`~repomatic.github.runs.recent_runs`,
+and the delay stays long in case that listing lags too: a short one judges the
+runs of the commit before the push, and reads its green as the verdict.
 """
 
 
@@ -741,7 +743,7 @@ def _branch_history(branch: str) -> list[str]:
 
 
 def _runs_on_commit(
-    sha: str, branch: str, *, fresh: bool = False
+    sha: str, branch: str, recent: Callable[[], list[dict[str, Any]]] | None = None
 ) -> tuple[dict[str, int], dict[str, int]]:
     """The newest run of each workflow GitHub created for commit *sha*.
 
@@ -752,16 +754,16 @@ def _runs_on_commit(
     :param sha: Full commit SHA.
     :param branch: Branch the runs must belong to. The same commit also carries
         runs for a tag pushed on it, or for a pull request branch.
-    :param fresh: Read the runs of *sha* from
-        {func}`~repomatic.github.runs.recent_runs` when the listing of the
-        commit answers none. Right after a push, that listing can lag minutes
-        behind the runs GitHub already created.
+    :param recent: Reads {func}`~repomatic.github.runs.recent_runs`, which the
+        runs of *sha* come from when the listing of the commit answers none.
+        That listing can lag minutes behind the runs GitHub already created,
+        and a walk that skips such a commit reads an older one in its place.
     :return: Two maps of run ID by workflow filename: the runs that ran a job,
         then the skipped ones.
     """
     entries = commit_runs(sha)
-    if fresh and not entries:
-        entries = [entry for entry in recent_runs() if entry.get("head_sha") == sha]
+    if recent is not None and not entries:
+        entries = [entry for entry in recent() if entry.get("head_sha") == sha]
     ran: dict[str, int] = {}
     skipped: dict[str, int] = {}
     # Newest first, per the API's ordering: the first entry seen for a
@@ -822,8 +824,10 @@ def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
     found: dict[str, int] = {}
     skipped: dict[str, int] = {}
     idle_on_tip: set[str] = set()
+    # One unfiltered read at most, made when a commit's own listing is empty.
+    recent = cache(recent_runs)
     for sha in history:
-        ran, idle = _runs_on_commit(sha, branch, fresh=sha == status.tip_sha)
+        ran, idle = _runs_on_commit(sha, branch, recent)
         for filename, run_id in ran.items():
             if filename in wanted and filename not in found:
                 found[filename] = run_id
