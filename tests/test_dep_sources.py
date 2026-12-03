@@ -66,6 +66,8 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from click.testing import Result
 
+    from repomatic.deps.shippable import DepFinding
+
 PYPROJECT = """\
 [project]
 name = "basket"
@@ -748,37 +750,59 @@ def test_unshippable_sources_block(
     ]
 
 
-@pytest.mark.parametrize(
-    "table",
-    (
-        "project.dependencies",
-        "project.optional-dependencies.juice",
-        "dependency-groups.test",
-        "build-system.requires",
-    ),
-)
+SHIPPABLE_ARRAYS = {
+    "project.dependencies": '[ "cherry>=1.2" ]',
+    "project.optional-dependencies.juice": '[ "papaya>=3" ]',
+    "dependency-groups.test": '[ "mango>=2" ]',
+    "build-system.requires": '[ "uv-build>=0.8" ]',
+}
+"""Each requirement array of `SHIPPABLE_PYPROJECT`, keyed by its TOML path."""
+
+
+def _scan_direct_reference(tmp_path: Path, table: str) -> list[DepFinding]:
+    """Scan `SHIPPABLE_PYPROJECT` with a direct reference as the whole of *table*."""
+    doc = SHIPPABLE_PYPROJECT.replace(
+        SHIPPABLE_ARRAYS[table], '[ "melon @ git+https://x/melon@fix-ripening" ]'
+    )
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(doc, encoding="UTF-8")
+    return scan_project(pyproject, tmp_path / "uv.lock", "1 week")
+
+
+@pytest.mark.parametrize("table", tuple(SHIPPABLE_ARRAYS))
 def test_direct_references_block_in_every_table(tmp_path: Path, table: str) -> None:
     """A PEP 508 direct reference blocks wherever it is declared.
 
     The `v5.0.0` release shipped one in an extra, which PyPI refused at
     upload after the tag and the GitHub release had already been created.
     """
-    direct = "melon @ git+https://x/melon@fix-ripening"
-    doc = SHIPPABLE_PYPROJECT.replace(
-        {
-            "project.dependencies": '[ "cherry>=1.2" ]',
-            "project.optional-dependencies.juice": '[ "papaya>=3" ]',
-            "dependency-groups.test": '[ "mango>=2" ]',
-            "build-system.requires": '[ "uv-build>=0.8" ]',
-        }[table],
-        f'[ "{direct}" ]',
-    )
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(doc, encoding="UTF-8")
-    findings = scan_project(pyproject, tmp_path / "uv.lock", "1 week")
+    findings = _scan_direct_reference(tmp_path, table)
     assert [(f.package, f.kind, f.location, f.blocking) for f in findings] == [
         ("melon", SourceKind.DIRECT_REFERENCE, table, True)
     ]
+
+
+@pytest.mark.parametrize(
+    ("table", "expected"),
+    (
+        ("project.dependencies", "PyPI refuses an upload"),
+        ("project.optional-dependencies.juice", "PyPI refuses an upload"),
+        ("dependency-groups.test", "This never reaches published metadata"),
+        ("build-system.requires", "The sdist carries `[build-system]`"),
+    ),
+)
+def test_direct_reference_consequence_follows_its_array(
+    tmp_path: Path, table: str, expected: str
+) -> None:
+    """A direct reference declares its package, so it never reads as transitive.
+
+    Only an array that reaches published metadata carries the reference to
+    PyPI, which refuses the upload. A dependency group and the build
+    requirements keep it out of that metadata, and still name the package. The
+    build requirements go out in the sdist instead, unpinned by any lockfile.
+    """
+    (finding,) = _scan_direct_reference(tmp_path, table)
+    assert expected in finding.consequence
 
 
 def test_per_platform_source_list_reports_once_per_kind(tmp_path: Path) -> None:

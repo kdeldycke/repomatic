@@ -103,6 +103,14 @@ class RequirementArray:
         """
         return self.table in PUBLISHED_TABLES
 
+    @property
+    def builds(self) -> bool:
+        """Whether the array lists build dependencies: see {data}`BUILD_TABLE`.
+
+        The sdist carries them to every build, and no lockfile pins them.
+        """
+        return self.table == BUILD_TABLE
+
     def requirements(self) -> Iterator[tuple[int, str, Requirement]]:
         """Yield each parsable requirement, with its index and its raw string.
 

@@ -362,32 +362,27 @@ def _unreleased_floor(requirement: str) -> bool:
     return False
 
 
-def _consequence(
-    kind: SourceKind,
-    declarations: list[Declaration],
-    ships: bool | None = None,
-) -> str:
+def _consequence(kind: SourceKind, declarations: list[Declaration]) -> str:
     """Spell out what a finding costs, given where the package is declared.
 
-    Five distinct outcomes hide behind "unshippable", and telling them apart
+    Six distinct outcomes hide behind "unshippable", and telling them apart
     is most of the report's value. What a reader has to do about a release
     that cannot be uploaded, one that uploads and then fails every install,
     and one that installs a different build than was tested are three
     different jobs, and only the first announces itself.
 
     :param kind: How the package is resolved.
-    :param declarations: Output of {func}`declared_requirements`.
-    :param ships: Override for the "does it ship" question, used by the
-        direct-reference pass, which already knows the array the offending
-        string sits in.
+    :param declarations: The requirements declaring the package. A source
+        override passes the output of {func}`declared_requirements`. A direct
+        reference passes its own requirement alone, since only the array
+        holding the URL decides whether the URL ships.
     """
     shipped = [
         declaration.requirement
         for declaration in declarations
         if declaration.array.published
     ]
-    if ships is None:
-        ships = bool(shipped)
+    ships = bool(shipped)
 
     if kind is SourceKind.DIRECT_REFERENCE and ships:
         return (
@@ -416,6 +411,14 @@ def _consequence(
             " transitive dependency: published metadata still sends installers"
             " to the index version, and this release is tested against code"
             " its users never receive."
+        )
+    if kind is SourceKind.DIRECT_REFERENCE and all(
+        declaration.array.builds for declaration in declarations
+    ):
+        return (
+            "The sdist carries `[build-system]`, which no lockfile pins: every"
+            " build from the sdist fetches this reference again, and gets"
+            " whatever it holds at that time."
         )
     return (
         "This never reaches published metadata, but the lockfile pins it to a"
@@ -474,7 +477,6 @@ def _finding(
     allow: Mapping[str, str],
     declarations: list[Declaration] | None = None,
     floor: str | None = None,
-    ships: bool | None = None,
 ) -> DepFinding:
     """Assemble a blocking finding, resolving its allowlist reason and prose."""
     return DepFinding(
@@ -482,7 +484,7 @@ def _finding(
         kind=kind,
         location=location,
         detail=detail,
-        consequence=_consequence(kind, declarations or [], ships),
+        consequence=_consequence(kind, declarations or []),
         remedy=_remedy(kind, package, floor),
         allowed=allow.get(package, ""),
         # The one class of finding another job already watches: a git track
@@ -573,7 +575,7 @@ def scan_pyproject(
                     array.location,
                     f"`{raw}`",
                     allow,
-                    ships=array.published,
+                    declarations=[Declaration(array, raw)],
                 )
             )
 
