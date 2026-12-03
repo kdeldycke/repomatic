@@ -57,7 +57,7 @@ from repomatic.github.labels import (
 )
 from repomatic.github.token import PAT_PERMISSION_PROBES
 from repomatic.github.workflow_sync import generate_thin_caller
-from repomatic.gitignore import parse_rules
+from repomatic.gitignore import any_depth_rule, parse_rules
 from repomatic.http import FetchError, get_bytes
 from repomatic.lint_repo.context import (
     LintContext,
@@ -1654,6 +1654,48 @@ def test_gitignore_default_rules_names_each_rule_left_out():
     assert result.passed is False
     assert f"`{dropped}`" in result.message
     assert not [rule for rule in kept if f"`{rule}`" in result.message]
+
+
+@pytest.mark.parametrize(
+    "rule", [rule for rule in DEFAULT_GITIGNORE_RULES if any_depth_rule(rule) != rule]
+)
+def test_gitignore_default_rules_keeps_a_rule_in_its_any_depth_form(rule):
+    """A `**/` form matches every path the default rule matches, so it keeps it."""
+    value = "\n".join(
+        any_depth_rule(other) if other == rule else other
+        for other in DEFAULT_GITIGNORE_RULES
+    )
+    results = tuple(check_gitignore_default_rules(_gitignore(value)))
+    assert [result.passed for result in results] == [True]
+
+
+@pytest.mark.parametrize(
+    "rule", [rule for rule in DEFAULT_GITIGNORE_RULES if any_depth_rule(rule) == rule]
+)
+def test_gitignore_default_rules_reports_a_narrower_rule(rule):
+    """An anchored rule matches fewer paths than a default rule of any depth."""
+    narrower = rule.replace("**/", "orchard/", 1)
+    value = "\n".join(
+        narrower if other == rule else other for other in DEFAULT_GITIGNORE_RULES
+    )
+    (result,) = check_gitignore_default_rules(_gitignore(value))
+    assert result.passed is False
+    assert f"`{rule}`" in result.message
+
+
+def test_gitignore_default_rules_reports_a_decline_of_a_rule_kept_at_any_depth():
+    """A rule kept in its `**/` form declines nothing, as a rule kept verbatim."""
+    rule = next(
+        rule for rule in DEFAULT_GITIGNORE_RULES if any_depth_rule(rule) != rule
+    )
+    value = "\n".join(any_depth_rule(other) for other in DEFAULT_GITIGNORE_RULES)
+    results = tuple(
+        check_gitignore_default_rules(
+            _gitignore(value, _declining(*GITIGNORE_DECLINED_PATH, rule))
+        )
+    )
+    assert [result.passed for result in results] == [True, False]
+    assert "keeps the rule it names" in results[1].message
 
 
 @pytest.mark.parametrize("rule", DEFAULT_GITIGNORE_RULES)

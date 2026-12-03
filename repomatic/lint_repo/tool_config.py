@@ -34,7 +34,7 @@ from ..bundle import get_data_content
 from ..checks import CheckResult
 from ..components import SyncMode
 from ..config import GitignoreConfig
-from ..gitignore import orphaned_rules
+from ..gitignore import any_depth_rule, orphaned_rules, parse_rules
 from ..tooling.registry import TOOL_REGISTRY
 
 TYPE_CHECKING = False
@@ -531,7 +531,10 @@ def check_gitignore_default_rules(ctx: LintContext) -> Iterator[CheckResult]:
     {func}`~repomatic.gitignore.orphaned_rules` call compares the generated file
     with the file on disk, and a rule that no sync ever wrote is in neither. This
     check makes the same comparison between the default value and the configured
-    one: comments and blank lines do not count.
+    one: comments and blank lines do not count. A configured rule also keeps the
+    default rule whose {func}`~repomatic.gitignore.any_depth_rule` form it is,
+    like `**/orchard/harvest/` for `orchard/harvest/`: it matches every path that
+    rule matches.
 
     Advisory, and deliberately so. A repository may leave a default rule out on
     purpose, and only its maintainer can tell that from a rule it never got.
@@ -555,9 +558,11 @@ def check_gitignore_default_rules(ctx: LintContext) -> Iterator[CheckResult]:
     applied: set[tuple[str, ...]] = set()
     unreasoned: set[tuple[str, ...]] = set()
     missing: list[str] = []
-    for rule in orphaned_rules(
-        GitignoreConfig().extra_content, ctx.config.gitignore.extra_content
-    ):
+    configured = ctx.config.gitignore.extra_content
+    kept = set(parse_rules(configured))
+    for rule in orphaned_rules(GitignoreConfig().extra_content, configured):
+        if any_depth_rule(rule) in kept:
+            continue
         entry = (*GITIGNORE_DECLINED_PATH, rule)
         reason = declined.get(entry)
         if isinstance(reason, str) and reason.strip():

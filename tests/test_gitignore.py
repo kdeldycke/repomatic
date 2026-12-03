@@ -29,6 +29,7 @@ from repomatic.config import Config, GitignoreConfig
 from repomatic.gitignore import (
     GITIGNORE_BASE_CATEGORIES,
     GITIGNORE_IO_URL,
+    any_depth_rule,
     build_gitignore,
     orphaned_rules,
     parse_rules,
@@ -120,6 +121,22 @@ def test_build_gitignore_propagates_fetch_error():
 def test_parse_rules(content, expected):
     """Only the lines git matches paths against survive parsing."""
     assert parse_rules(content) == expected
+
+
+@pytest.mark.parametrize(
+    ("rule", "expected"),
+    (
+        pytest.param("harvest/", "**/harvest/", id="name"),
+        pytest.param("orchard/harvest/", "**/orchard/harvest/", id="path"),
+        pytest.param("/harvest", "**/harvest", id="root-anchor-replaced"),
+        pytest.param("!orchard/harvest/", "!**/orchard/harvest/", id="negation"),
+        pytest.param("**/harvest/", "**/harvest/", id="already-any-depth"),
+        pytest.param("!**/harvest/", "!**/harvest/", id="negation-any-depth"),
+    ),
+)
+def test_any_depth_rule(rule, expected):
+    """The `**/` prefix goes after a negation, and replaces a root anchor."""
+    assert any_depth_rule(rule) == expected
 
 
 def test_orphaned_rules_reports_what_the_sync_would_lose():

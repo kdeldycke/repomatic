@@ -103,6 +103,25 @@ def parse_rules(content: str) -> list[str]:
     )
 
 
+def any_depth_rule(rule: str) -> str:
+    """Return the form of *rule* that matches at any depth.
+
+    A `**/` prefix makes a pattern match in every directory, the root included,
+    so that form matches every path *rule* matches. A negation keeps its `!` in
+    front of the prefix. A leading `/` only anchors the pattern to the root, so
+    the prefix replaces it.
+
+    :param rule: One rule, as {func}`parse_rules` returns it.
+    :return: *rule* behind a `**/` prefix, or *rule* itself when it already
+        carries one.
+    """
+    negation = "!" if rule.startswith("!") else ""
+    pattern = rule.removeprefix("!").removeprefix("/")
+    if pattern.startswith("**/"):
+        return rule
+    return f"{negation}**/{pattern}"
+
+
 def orphaned_rules(existing: str, generated: str) -> list[str]:
     """Return the rules *generated* would drop from *existing*.
 

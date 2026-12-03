@@ -50,6 +50,7 @@
 - Fix `repomatic init` wrapping its first-push next step over two lines: it now prints on one line, like the other steps.
 - Fix the first label sync of a new repository failing on GitHub's default `invalid` and `wontfix` labels: only `wontfix` becomes `🚫 wont do/fix`.
 - Fix the file lists of `run` and `show-metadata` taking in the files of a virtualenv when the repository has no `.gitignore` yet.
+- Fix `lint-repo` reporting a default `.gitignore` rule that `gitignore.extra-content` keeps behind a `**/` prefix, which matches the same paths at any depth.
 - Fix `repomatic init` crashing on a local comment with a `tomlrt` older than `2.2.10`, which is now the floor.
 - Fix the bundled `repomatic-upgrade` skill writing `workflow.ignore-paths` and `workflow.extra-paths` as TOML tables: both are lists under `[tool.repomatic]`.
 - Keep `run` downloading the tool binaries of the machine under `extra-platforms` `15.0.0`, not of an emulated Python.
