@@ -713,6 +713,15 @@ def generate_thin_caller(
     (`@sha # version`), secure-by-default from the first commit. The
     `sync-action-pins` job bumps it once a newer release clears the cooldown.
 
+    ```{todo}
+    Before `kdeldycke/repomatic` moves to the `sha256` object format, raise the
+    `line-length` maximum of `repomatic/data/yamllint.yaml` above the longest
+    pinned `uses:` line of a thin caller. With a 64-character pin and its
+    `# vX.Y.Z` comment, the `uses:` line of the `_release-engine.yaml` lane is
+    142 characters long. `allow-non-breakable-inline-mappings` exempts a long
+    pin alone on its line, but not a pin followed by a comment.
+    ```
+
     Every caller pins a deny-by-default top-level `permissions: {}`, and grants
     its managed job the scopes the reusable workflow needs (see
     {func}`canonical_caller_permissions`). A caller job hands its token down to

@@ -573,6 +573,17 @@ def fetch_dependabot_alerts(repo: str) -> list[VulnerablePackage]:
     A network or auth failure must not break the autofix workflow: the
     `uv audit` source is still consulted independently.
 
+    ```{note}
+    In a repository created with GitHub's SHA-256 preview, the Dependabot job
+    that graphs `uv.lock` fails with HTTP 500. Dependabot then raises no alert
+    on the packages of `uv.lock`, and this source finds none.
+    ```
+
+    ```{todo}
+    Remove the note above once the Dependabot graph update of `uv.lock` passes
+    in a SHA-256 repository.
+    ```
+
     :param repo: Repository in `owner/repo` format.
     :return: List of {class}`VulnerablePackage` entries with
         a known fixed version. Alerts without `first_patched_version` are
