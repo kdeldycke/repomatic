@@ -572,6 +572,19 @@ def test_setup_guide_requests_administration_permission():
     assert "**Administration**" in content
 
 
+def test_setup_guide_names_the_pull_request_setting():
+    """The token step names the setting a repository without the token needs.
+
+    Without `REPOMATIC_PAT`, every job that opens a pull request uses
+    `GITHUB_TOKEN`, and GitHub refuses that pull request while the setting is
+    off. `GITHUB_TOKEN` cannot read the setting either, so the guide is where
+    a reader learns of it.
+    """
+    with _offline_setup_guide() as (_lifecycle, bodies):
+        _invoke(["setup-guide"])
+    assert "Allow GitHub Actions to create and approve pull requests" in bodies[0]
+
+
 def test_setup_guide_missing_administration_is_reported():
     """A PAT without Administration is named in the permission warning table."""
     with _offline_setup_guide(pat=MISSING_ADMIN_PAT) as (_lifecycle, bodies):

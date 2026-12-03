@@ -135,6 +135,8 @@ Six other Python packages were eliminated outside the ruff/uv consolidations:
 
 Several workflows need a `REPOMATIC_PAT` secret to create PRs that modify files in `.github/workflows/` and to trigger downstream workflows. Without it, those jobs silently fall back to the default `GITHUB_TOKEN`, which lacks the required permissions.
 
+Every job that opens a pull request falls back the same way. GitHub refuses a pull request from `GITHUB_TOKEN` with `GitHub Actions is not permitted to create or approve pull requests`, unless **Settings → Actions → General → Workflow permissions → Allow GitHub Actions to create and approve pull requests** is on. [GitHub turns it off by default](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#preventing-github-actions-from-creating-or-approving-pull-requests) on a repository of a personal account, and an organization repository inherits it from the organization. With it on, the pull request opens, but its workflow runs stop at `action_required` until someone approves them. `lint-repo` cannot check the setting: the API endpoint that returns it needs the Administration permission, which `GITHUB_TOKEN` cannot get.
+
 After your first push, the [`setup-guide` job](workflows.md#github-workflows-autofix-yaml-jobs) automatically opens an issue with [step-by-step instructions](https://github.com/kdeldycke/repomatic/blob/main/repomatic/templates/setup-guide.md) to create and configure the token.
 
 ## Concurrency and cancellation

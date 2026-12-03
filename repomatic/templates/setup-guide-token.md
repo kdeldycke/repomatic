@@ -5,7 +5,7 @@ footer: false
 
 \$scope_warning
 
-Some jobs create PRs touching `.github/workflows/`, which needs a **fine-grained personal access token**. Without it they fail silently.
+Some jobs create PRs touching `.github/workflows/`, which needs a **fine-grained personal access token**. Without it, every job that opens a PR falls back to `GITHUB_TOKEN`. GitHub refuses those PRs unless **[Settings → Actions → General]($repo_url/settings/actions)** → **Workflow permissions** → **Allow GitHub Actions to create and approve pull requests** is on.
 
 1. Open the [**pre-filled token form**](https://github.com/settings/personal-access-tokens/new?name=$repo_name-repomatic&description=REPOMATIC_PAT+for+$repo_owner/$repo_name&target_name=$repo_owner&administration=read&contents=write&issues=write&metadata=read&pull_requests=write&vulnerability_alerts=read&workflows=write), which arrives named `$repo_name-repomatic` with every permission below already selected.
 

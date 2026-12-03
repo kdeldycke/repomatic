@@ -157,6 +157,34 @@ A server error is a `5xx` status or a GraphQL server error. The schedule is
 shorter than the throttle one: a server error names no window to wait out. Only
 an idempotent command uses this schedule. An empty tuple disables it."""
 
+_PR_REFUSAL_MARKER = (
+    "GitHub Actions is not permitted to create or approve pull requests"
+)
+"""GitHub's refusal of a pull request that `GITHUB_TOKEN` opens or approves.
+
+`gh pr create` prints it after `pull request create failed: GraphQL:` while the
+repository setting **Allow GitHub Actions to create and approve pull requests**
+is off. A repository of a personal account has it off by default, and an
+organization repository inherits it from the organization. In the bundled
+workflows, only a job without `REPOMATIC_PAT` gets it: each step that opens a
+pull request passes `secrets.REPOMATIC_PAT || github.token`. The raised error
+then carries `_PR_REFUSAL_HINT` too.
+
+No `lint-repo` check reads the setting. The endpoint that returns it,
+`GET /repos/{owner}/{repo}/actions/permissions/workflow`, needs the
+Administration permission, and no `permissions:` key grants that permission to
+`GITHUB_TOKEN`. A PAT that holds it opens the pull requests itself, and the
+setting does not apply to a PAT.
+"""
+
+_PR_REFUSAL_HINT = (
+    "The repository does not let `GITHUB_TOKEN` open or approve a pull request."
+    " Set the `REPOMATIC_PAT` secret, or turn on Settings → Actions → General →"
+    " Workflow permissions → Allow GitHub Actions to create and approve pull"
+    " requests. See https://repomatic.net/security#permissions-and-token"
+)
+"""What to do about `_PR_REFUSAL_MARKER`, written under the error."""
+
 _CALL_TIMEOUT_SECONDS = 300
 """Seconds one `gh` call may run before it is stopped.
 
@@ -176,7 +204,8 @@ of the `8.3.0` assets at 124 KiB/s."""
 class GhCommandError(RuntimeError):
     """A `gh` command that still failed after every retry.
 
-    The message is the command's error output, with the
+    The message is the command's error output. It adds what to do when GitHub
+    refuses a pull request from `GITHUB_TOKEN`, or else the
     [githubstatus.com](https://www.githubstatus.com) annotation when an incident
     is active. The attributes keep what a caller branches on, so no caller has
     to search the message for an HTTP status.
@@ -412,7 +441,8 @@ def run_gh_command(
     failing outright on a stale PAT.  When every retry path is exhausted,
     the raised {class}`GhCommandError` carries a
     [githubstatus.com](https://www.githubstatus.com) annotation when an
-    incident is active.
+    incident is active. When GitHub refuses a pull request from
+    `GITHUB_TOKEN`, the error names the two ways to lift the refusal instead.
 
     Each attempt is stopped after `_CALL_TIMEOUT_SECONDS`, or
     `_TRANSFER_TIMEOUT_SECONDS` for a *transfer*. A stopped attempt raises a
@@ -486,11 +516,13 @@ def run_gh_command(
             logging.warning("GITHUB_TOKEN fallback also failed.")
 
         logging.debug(f"gh command failed: {stderr}")
-        raise GhCommandError(
-            with_status_annotation(stderr, sep="\n"),
-            stdout=process.stdout,
-            stderr=stderr,
-        )
+        if _PR_REFUSAL_MARKER in stderr:
+            # A repository setting refuses the call: an incident note would
+            # point at the wrong cause.
+            message = f"{stderr.rstrip()}\n{_PR_REFUSAL_HINT}\n"
+        else:
+            message = with_status_annotation(stderr, sep="\n")
+        raise GhCommandError(message, stdout=process.stdout, stderr=stderr)
 
     return process.stdout
 

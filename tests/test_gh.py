@@ -432,6 +432,35 @@ def test_failure_message_omits_status_when_no_incident():
         assert str(excinfo.value) == "some error\n"
 
 
+def test_pull_request_refusal_names_the_secret_and_the_setting():
+    """GitHub's refusal of a pull request from `GITHUB_TOKEN` says how to lift it.
+
+    GitHub's refusal names neither the secret nor the repository setting.
+    Without the hint, a reader of the job log cannot tell what to change. An
+    active incident is no cause of it, so the error leaves the incident out.
+    """
+    refusal = (
+        "pull request create failed: GraphQL: GitHub Actions is not permitted"
+        " to create or approve pull requests (createPullRequest)\n"
+    )
+    with (
+        patch("repomatic.github.gh.run") as mock_run,
+        patch(
+            "repomatic.github.status.status_annotation",
+            return_value="GitHub Status reports an active incident (major)",
+        ),
+    ):
+        mock_run.return_value = _make_result(returncode=1, stderr=refusal)
+        with pytest.raises(GhCommandError) as excinfo:
+            run_gh_command(["pr", "create", "--head", "papaya", "--base", "main"])
+    message = str(excinfo.value)
+    assert message.startswith(refusal)
+    assert "`REPOMATIC_PAT`" in message
+    assert "Allow GitHub Actions to create and approve pull requests" in message
+    assert "incident" not in message
+    assert excinfo.value.stderr == refusal
+
+
 # -- Timeouts ------------------------------------------------------------------
 
 
