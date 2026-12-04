@@ -401,6 +401,8 @@ click_extra_manpages = [{"script": "<package>.cli:<cli>", "prog_name": "<cli>"}]
 manpages_url = "man/{page}.{section}.html"
 ```
 
+Sphinx writes `manpages_url` into the page as it is, so a relative template resolves against the URL of each page that cites a man page. That works from a page at the root of an `html` build. Under `dirhtml`, each page URL ends in a directory, so the relative template points one level too deep and gives a 404: write `/man/{page}.{section}.html` there. The leading slash is safe only for a site served from the domain root. A GitHub Pages project site under `{user}.github.io/{project}/` needs `/{project}/man/{page}.{section}.html`.
+
 Mirror the same script target in `[tool.repomatic] manpages.script` so the release pipeline attaches a `<package>-manpages.tar.gz` asset to every GitHub release: the tarball and the docs site then stay in lockstep.
 
 ### `install.md`: installation page that stays accurate
