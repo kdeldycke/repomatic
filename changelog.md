@@ -6,6 +6,7 @@
 > This version is **not released yet** and is under active development.
 
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
+- `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)

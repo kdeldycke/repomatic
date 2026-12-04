@@ -28,7 +28,7 @@ import logging
 import re
 from dataclasses import asdict, dataclass, field, fields
 from enum import Enum
-from functools import cached_property
+from functools import cached_property, partial
 from importlib.resources import files
 from pathlib import Path, PurePosixPath
 
@@ -579,12 +579,23 @@ class _InitRun:
             return None
         return LocalEditGuard(repo_name(self.repo), previous)
 
-    def check_local_edits(self, target: Path, previous: bytes, content: bytes) -> None:
+    def check_local_edits(
+        self,
+        source: str,
+        target: Path,
+        relative: PurePosixPath | None,
+        previous: bytes,
+        content: bytes,
+    ) -> None:
         """Warn when *content*, about to replace *previous*, loses a local edit.
 
         See {mod}`~repomatic.init.local_edits`.
 
+        :param source: The bundled file or folder under `repomatic/data/` that
+            *target* comes from.
         :param target: The skill or agent copy about to be overwritten.
+        :param relative: The path of *target* in the folder *source* names, or
+            `None` when *source* names the file itself.
         :param previous: The bytes of *target* on disk.
         :param content: The bundled bytes about to replace them.
         """
@@ -597,7 +608,9 @@ class _InitRun:
         if guard is None:
             return
         label = self.label(target)
-        lost, message = guard.check(label, current, new)
+        if relative is not None:
+            source = f"{source}/{relative.as_posix()}"
+        lost, message = guard.check(label, source, current, new)
         if lost:
             self.result.overwritten_edits.append(label)
         if message:
@@ -1247,7 +1260,7 @@ def _write_bundled_files(
     {data}`~repomatic.init.local_edits.CHECKED_COMPONENTS` names is checked
     for local edits before it is overwritten.
     """
-    on_overwrite = run.check_local_edits if comp.name in CHECKED_COMPONENTS else None
+    check = run.check_local_edits if comp.name in CHECKED_COMPONENTS else None
     for entry in comp.files:
         if (include is not None and entry.file_id not in include) or (
             entry.file_id in exclude
@@ -1259,15 +1272,15 @@ def _write_bundled_files(
                 *_copy_template_tree(
                     files("repomatic.data").joinpath(entry.source),
                     target,
-                    on_overwrite=on_overwrite,
+                    on_overwrite=partial(check, entry.source) if check else None,
                 )
             )
             continue
         content = get_data_content(entry.source)
-        if on_overwrite is not None and target.exists():
+        if check is not None and target.exists():
             previous, new = target.read_bytes(), content.encode("UTF-8")
             if previous != new:
-                on_overwrite(target, previous, new)
+                check(entry.source, target, None, previous, new)
         run.write(target, content)
 
 
@@ -1309,7 +1322,7 @@ def _copy_template_tree(
     dest: Path,
     *,
     transform: Callable[[PurePosixPath, bytes], bytes] | None = None,
-    on_overwrite: Callable[[Path, bytes, bytes], None] | None = None,
+    on_overwrite: Callable[[Path, PurePosixPath, bytes, bytes], None] | None = None,
 ) -> tuple[list[Path], list[Path]]:
     """Recursively copy files from a traversable resource tree to disk.
 
@@ -1326,7 +1339,8 @@ def _copy_template_tree(
         its path relative to *root*. A file the rewrite already matches on disk
         is left alone, like any other.
     :param on_overwrite: Called before an existing file is overwritten, with
-        its path, its bytes on disk and the bytes about to replace them.
+        its path, its path relative to *root*, its bytes on disk and the bytes
+        about to replace them.
     :return: `(created, updated)` lists of the paths actually written.
     """
     created: list[Path] = []
@@ -1342,7 +1356,7 @@ def _copy_template_tree(
             if previous == data:
                 continue
             if on_overwrite is not None:
-                on_overwrite(target, previous, data)
+                on_overwrite(target, relative, previous, data)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
         (updated if existed else created).append(target)

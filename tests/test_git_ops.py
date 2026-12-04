@@ -61,6 +61,7 @@ from repomatic.git_ops import (
     is_shallow,
     list_commits,
     merge_base,
+    merge_texts,
     read_work_tree,
     rebase_onto,
     restore_paths,
@@ -796,6 +797,41 @@ def test_is_ancestor_reads_both_directions(git_workdir):
     assert is_ancestor(base, ahead) is True
     assert is_ancestor(ahead, base) is False
     assert merge_base(base, ahead) == base
+
+
+_FRUITS = "apple\nbanana\ncherry\ndate\nelderberry\nfig\ngrape\n"
+
+
+@pytest.mark.parametrize(
+    ("current", "other", "merged"),
+    (
+        pytest.param(
+            _FRUITS.replace("apple", "apricot"),
+            _FRUITS.replace("apple", "apricot"),
+            _FRUITS.replace("apple", "apricot"),
+            id="same-change-on-both-sides",
+        ),
+        pytest.param(
+            _FRUITS.replace("apple", "apricot"),
+            _FRUITS.replace("grape", "guava"),
+            _FRUITS.replace("apple", "apricot").replace("grape", "guava"),
+            id="changes-apart",
+        ),
+        pytest.param(
+            _FRUITS.replace("apple", "apricot"),
+            _FRUITS.replace("apple", "avocado"),
+            None,
+            id="conflict",
+        ),
+    ),
+)
+def test_merge_texts(hermetic_git, current, other, merged):
+    assert merge_texts(current, _FRUITS, other) == merged
+
+
+def test_merge_texts_raises_on_binary_texts(hermetic_git):
+    with pytest.raises(GitError, match="Cannot merge binary files"):
+        merge_texts("apple\0", "banana\0", "cherry\0")
 
 
 def test_rebase_onto_replays_carried_commits(git_workdir, tmp_path):

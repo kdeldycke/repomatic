@@ -43,6 +43,7 @@ import logging
 import subprocess
 from enum import StrEnum
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from packaging.version import Version
@@ -572,6 +573,34 @@ def merge_base(left: str, right: str) -> str | None:
     """
     common = _git("merge-base", left, right, check=False)
     return common.stdout.strip() if common.returncode == 0 else None
+
+
+def merge_texts(current: str, base: str, other: str) -> str | None:
+    """Merge the changes that turn *base* into *other* into *current*.
+
+    A probe, run through `git merge-file`, which needs no repository: the three
+    texts go through files in a temporary folder.
+
+    :return: The merged text, or `None` when the changes conflict.
+    :raises GitError: When git cannot merge the texts, like binary ones.
+    """
+    with TemporaryDirectory() as folder:
+        paths = []
+        for name, text in (("current", current), ("base", base), ("other", other)):
+            path = Path(folder) / name
+            # Bytes, so the line endings reach git unchanged on Windows too.
+            path.write_bytes(text.encode("UTF-8"))
+            paths.append(str(path))
+        merged = _git("merge-file", "--stdout", *paths, check=False)
+    # git exits with the number of conflicts, capped at 127, and with a
+    # negative status when it cannot merge at all.
+    if 0 < merged.returncode <= 127:
+        return None
+    if merged.returncode:
+        raise GitError(
+            merged.returncode, merged.args, output=merged.stdout, stderr=merged.stderr
+        )
+    return merged.stdout
 
 
 def rebase_onto(new_base: str, old_base: str, branch: str) -> bool:

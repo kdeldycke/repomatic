@@ -68,7 +68,7 @@ from repomatic.config import Config, WorkflowConfig, load_repomatic_config
 from repomatic.deps.pins import Candidate, UpstreamRefPin
 from repomatic.http import FetchError
 from repomatic.init import run as init_run, tool_config, upgrade as init_upgrade
-from repomatic.init.local_edits import shipped_digests
+from repomatic.init.local_edits import shipped_files
 from repomatic.init.removed_assets import detect_removed_assets
 from repomatic.init.run import (
     UPGRADE_RECORD,
@@ -5927,20 +5927,20 @@ def _pin_adopted(tmp_path: Path, version: str) -> None:
     _write_caller(tmp_path / ".github" / "workflows" / "lint.yaml", version, "b" * 40)
 
 
-def _ship(monkeypatch: pytest.MonkeyPatch, digests: frozenset[str] | None) -> None:
-    """Answer the read of the adopted release's wheel with *digests*."""
+def _ship(monkeypatch: pytest.MonkeyPatch, texts: dict[str, str] | None) -> None:
+    """Answer the read of the adopted release's wheel with *texts*."""
     monkeypatch.setattr(
-        "repomatic.init.local_edits.shipped_digests", lambda _pkg, _ver: digests
+        "repomatic.init.local_edits.shipped_files", lambda _pkg, _ver: texts
     )
 
 
 def _refuse_wheel(monkeypatch: pytest.MonkeyPatch) -> None:
     """Fail the test if the run reads the wheel of any release."""
 
-    def refuse(_package: str, _version: str) -> frozenset[str] | None:
+    def refuse(_package: str, _version: str) -> dict[str, str] | None:
         raise AssertionError("The run read a wheel it did not need.")
 
-    monkeypatch.setattr("repomatic.init.local_edits.shipped_digests", refuse)
+    monkeypatch.setattr("repomatic.init.local_edits.shipped_files", refuse)
 
 
 def _edit_warnings(warnings: list[str]) -> list[str]:
@@ -5948,10 +5948,10 @@ def _edit_warnings(warnings: list[str]) -> list[str]:
     return [warning for warning in warnings if "Overwrote local edits" in warning]
 
 
-def test_shipped_digests_hash_the_data_files_of_the_wheel(
+def test_shipped_files_read_the_data_files_of_the_wheel(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Every text file under `data/` is hashed, in the form `init` writes."""
+    """Every text file under `data/` is read, keyed by its path there."""
     wheel = _wheel({
         "repomatic/data/skills/papaya/SKILL.md": b"Papaya skill.",
         "repomatic/data/agent-mango.md": b"Mango agent.   ",
@@ -5965,9 +5965,9 @@ def test_shipped_digests_hash_the_data_files_of_the_wheel(
     )
     monkeypatch.setattr("repomatic.init.local_edits.get_bytes", lambda _url: wheel)
 
-    assert shipped_digests("repomatic", "7.4.1") == {
-        RemovedAsset.digest("Papaya skill."),
-        RemovedAsset.digest("Mango agent."),
+    assert shipped_files("repomatic", "7.4.1") == {
+        "skills/papaya/SKILL.md": "Papaya skill.",
+        "agent-mango.md": "Mango agent.   ",
     }
 
 
@@ -5980,7 +5980,7 @@ def test_shipped_digests_hash_the_data_files_of_the_wheel(
         pytest.param(True, b"Not a zip archive.", "", id="not-a-zip"),
     ),
 )
-def test_shipped_digests_none(
+def test_shipped_files_none(
     monkeypatch: pytest.MonkeyPatch,
     located: bool,
     body: bytes | None,
@@ -6002,7 +6002,7 @@ def test_shipped_digests_none(
 
     monkeypatch.setattr("repomatic.init.local_edits.get_bytes", download)
 
-    assert shipped_digests("repomatic", "7.4.1") is None
+    assert shipped_files("repomatic", "7.4.1") is None
 
 
 @pytest.mark.parametrize(
@@ -6031,7 +6031,8 @@ def test_init_warns_on_an_overwritten_local_edit(
     """A copy matching no file of the adopted release is named once overwritten."""
     pin_build("7.4.2")
     _pin_adopted(tmp_path, "7.4.1")
-    _ship(monkeypatch, frozenset({RemovedAsset.digest("Shipped papaya.")}))
+    # Under another path than the copy's: a match on the text is enough.
+    _ship(monkeypatch, {"skills/papaya/SKILL.md": "Shipped papaya."})
     _seed_copy(tmp_path, target, copy)
 
     result = run_init(output_dir=tmp_path, components=(component,), config=Config())
@@ -6052,7 +6053,7 @@ def test_init_ignores_a_trailing_whitespace_change(
     pin_build("7.4.2")
     _pin_adopted(tmp_path, "7.4.1")
     # Nothing shipped matches: only the normalization keeps the copy clean.
-    _ship(monkeypatch, frozenset())
+    _ship(monkeypatch, {})
     entry = COMPONENTS_BY_NAME["skills"].entry("repomatic-topics")
     assert entry is not None
     bundled = files("repomatic.data").joinpath(entry.source, SKILL_FILENAME)
@@ -6064,6 +6065,63 @@ def test_init_ignores_a_trailing_whitespace_change(
 
     assert _SKILL_TARGET in result.updated
     assert not _edit_warnings(result.warnings)
+
+
+@pytest.mark.parametrize(
+    ("component", "target", "source"),
+    (
+        ("skills/repomatic-topics", _SKILL_TARGET, "skills/repomatic-topics/SKILL.md"),
+        ("subagents/grunt-qa", _AGENT_TARGET, "agent-grunt-qa.md"),
+    ),
+)
+@pytest.mark.parametrize(
+    ("first_line", "inserted", "base_path", "edited"),
+    (
+        pytest.param(None, False, None, False, id="edit-the-new-copy-holds"),
+        pytest.param(None, True, None, True, id="edit-the-new-copy-lacks"),
+        pytest.param("Kiwi line.\n", False, None, True, id="conflicting-edit"),
+        pytest.param(
+            None, False, "skills/papaya/SKILL.md", True, id="base-under-another-path"
+        ),
+    ),
+)
+def test_init_merges_local_edits_into_the_new_copy(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    pin_build,
+    component: str,
+    target: str,
+    source: str,
+    first_line: str | None,
+    inserted: bool,
+    base_path: str | None,
+    edited: bool,
+) -> None:
+    """A copy loses no edit when the new copy already holds each of them.
+
+    The adopted release bundled a base that differs from the new copy on its
+    third line and on its third line from the end. The local copy changes the
+    third line to the one the new copy holds, or to another one. It can also
+    gain a line in its middle.
+    """
+    pin_build("7.4.2")
+    _pin_adopted(tmp_path, "7.4.1")
+    new = files("repomatic.data").joinpath(source).read_text(encoding="UTF-8")
+    lines = new.splitlines(keepends=True)
+    base = lines.copy()
+    base[2], base[-3] = "Papaya line.\n", "Mango line.\n"
+    local = base.copy()
+    local[2] = first_line or lines[2]
+    if inserted:
+        local.insert(len(lines) // 2, "Melon line.\n")
+    _ship(monkeypatch, {base_path or source: "".join(base)})
+    _seed_copy(tmp_path, target, "".join(local))
+
+    result = run_init(output_dir=tmp_path, components=(component,), config=Config())
+
+    assert target in result.updated
+    assert len(_edit_warnings(result.warnings)) == int(edited)
+    assert result.overwritten_edits == ([target] if edited else [])
 
 
 def test_init_checks_no_copy_without_a_pin(

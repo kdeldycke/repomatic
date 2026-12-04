@@ -25,6 +25,11 @@ A copy holds no local edit when it matches a file that the release the
 repository adopted before the run bundled: the release its upstream `uses:`
 pins name. The wheel of that release holds every such file, so `init` reads it
 from PyPI and compares digests, in the normalized form `init` writes to disk.
+
+A copy with local edits loses none of them when the new copy already holds them
+all, like edits ported upstream before the release. A three-way merge of those
+edits into the new copy then changes nothing. Its base is the file that the
+wheel bundled at the same path.
 """
 
 from __future__ import annotations
@@ -39,6 +44,7 @@ from zipfile import BadZipFile, ZipFile
 
 from ..components import RemovedAsset
 from ..file_ops import normalize_text
+from ..git_ops import GitError, merge_texts
 from ..http import FetchError, get_bytes
 from ..pypi import release_wheel
 from .upgrade import pins_running_release
@@ -52,18 +58,17 @@ command.
 """
 
 
-def shipped_digests(package: str, version: str) -> frozenset[str] | None:
-    """The digests of the data files one release of *package* bundled.
+def shipped_files(package: str, version: str) -> dict[str, str] | None:
+    """The text of each data file one release of *package* bundled.
 
     Reads the wheel PyPI serves for *version*, once its SHA-256 matches the one
-    PyPI records. Hashes every text file under the `data/` folder of the
-    package with {meth}`~repomatic.components.RemovedAsset.digest`, which is
-    the form `init` writes to disk. The folder layout of the release does not
-    matter, so a wheel that bundled a skill under another path still counts.
+    PyPI records. Keeps every text file under the `data/` folder of the
+    package.
 
     :param package: The PyPI package name.
     :param version: The bare version of the release.
-    :return: The digests, or `None` when the wheel could not be read.
+    :return: Each text, keyed by its path under `data/`, like
+        `skills/papaya/SKILL.md`. `None` when the wheel could not be read.
     """
     wheel = release_wheel(package, version)
     if wheel is None:
@@ -77,24 +82,43 @@ def shipped_digests(package: str, version: str) -> frozenset[str] | None:
     if hashlib.sha256(data).hexdigest() != sha256:
         logging.warning(f"{url} does not match the SHA-256 PyPI records for it.")
         return None
-    digests: set[str] = set()
+    texts: dict[str, str] = {}
     try:
         with ZipFile(BytesIO(data)) as archive:
             for info in archive.infolist():
                 if info.is_dir():
                     continue
-                if PurePosixPath(info.filename).parts[1:2] != ("data",):
+                parts = PurePosixPath(info.filename).parts
+                if parts[1:2] != ("data",):
                     continue
                 try:
                     text = archive.read(info).decode("UTF-8")
                 except UnicodeDecodeError:
                     # A binary asset: no prose to compare.
                     continue
-                digests.add(RemovedAsset.digest(text))
+                texts[PurePosixPath(*parts[2:]).as_posix()] = text
     except BadZipFile as error:
         logging.warning(f"{url} is not a readable wheel: {error}")
         return None
-    return frozenset(digests)
+    return texts
+
+
+def holds_edits(new: str, base: str, current: str) -> bool:
+    """Whether *new* already holds every edit that turns *base* into *current*.
+
+    Merges those edits into *new*, all three texts in the normalized form
+    `init` writes to disk. A merge that changes nothing found each edit in
+    *new*.
+
+    :return: `False` on a conflict, and when git cannot merge the texts.
+    """
+    expected = normalize_text(new)
+    try:
+        merged = merge_texts(expected, normalize_text(base), normalize_text(current))
+    except GitError as error:
+        logging.debug(f"Could not merge the local edits: {error}")
+        return False
+    return merged == expected
 
 
 @dataclass
@@ -111,25 +135,42 @@ class LocalEditGuard:
     """Whether {meth}`check` already reported that {attr}`shipped` is unknown."""
 
     @cached_property
-    def shipped(self) -> frozenset[str] | None:
-        """The digests of the files {attr}`previous` bundled.
+    def shipped(self) -> dict[str, str] | None:
+        """The text of each file {attr}`previous` bundled, by its path under `data/`.
 
         Read on first use, so a run that overwrites no copy reads nothing.
         `None` when the wheel could not be read.
         """
-        return shipped_digests(self.package, self.previous)
+        return shipped_files(self.package, self.previous)
 
-    def check(self, label: str, current: str, new: str) -> tuple[bool, str | None]:
+    @cached_property
+    def shipped_digests(self) -> frozenset[str]:
+        """The digests of {attr}`shipped`, in the form `init` writes to disk.
+
+        Hashed with {meth}`~repomatic.components.RemovedAsset.digest`. The folder
+        layout of the release does not matter, so a wheel that bundled a skill
+        under another path still counts.
+        """
+        return frozenset(
+            RemovedAsset.digest(text) for text in (self.shipped or {}).values()
+        )
+
+    def check(
+        self, label: str, source: str, current: str, new: str
+    ) -> tuple[bool, str | None]:
         """Whether *new*, replacing *current*, loses a local edit, and the warning.
 
         :param label: The repository-relative path of the copy.
+        :param source: The path of the bundled file under `data/`, like
+            `skills/papaya/SKILL.md`.
         :param current: The text of the copy on disk.
         :param new: The bundled text about to replace it.
         :return: `(lost, warning)`. *lost* is `True` and *warning* names the
-            copy when *current* matches no file {attr}`previous` bundled. When
-            that release cannot be read, *lost* is `False`, and one warning for
-            the whole run says nothing was checked. Otherwise `(False, None)`,
-            as for a change of trailing whitespace only.
+            copy when *current* matches no file {attr}`previous` bundled, and
+            *new* lacks one of its edits: see {func}`holds_edits`. When that
+            release cannot be read, *lost* is `False`, and one warning for the
+            whole run says nothing was checked. Otherwise `(False, None)`, as
+            for a change of trailing whitespace only.
         """
         if normalize_text(current) == normalize_text(new):
             return False, None
@@ -146,7 +187,10 @@ class LocalEditGuard:
                     " from PyPI, so no overwritten skill or agent was checked for"
                     " local edits."
                 )
-            if RemovedAsset.digest(current) in shipped:
+            if RemovedAsset.digest(current) in self.shipped_digests:
+                return False, None
+            base = shipped.get(source)
+            if base is not None and holds_edits(new, base, current):
                 return False, None
         return True, (
             f"Overwrote local edits in {label}: it matches no file"
