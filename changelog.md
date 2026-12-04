@@ -6,6 +6,7 @@
 > This version is **not released yet** and is under active development.
 
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
+- The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
