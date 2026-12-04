@@ -408,6 +408,9 @@ sitemap_excludes = ["genindex.html", "py-modindex.html", "search.html"]
 # plain ones as bare text, so no output line carries `.go`.
 copybutton_prompt_text = r"\$ |>>> |\.\.\. "
 copybutton_prompt_is_regexp = True
+# Also copy the line after a trailing backslash, which continues the command. When
+# the docs indent that line with no prompt, the pattern above alone drops it.
+copybutton_line_continuation_character = "\\"
 
 
 def prune_build_artifacts(app: Sphinx, exception: Exception | None) -> None:

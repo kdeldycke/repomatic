@@ -10,6 +10,7 @@
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
+- Fix the copy button of the docs, which dropped the continuation line of a command.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)
 
