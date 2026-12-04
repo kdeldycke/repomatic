@@ -98,6 +98,18 @@ class ObjectFormat(StrEnum):
     `sha256` repository with 64. Git 3.0 will make `sha256` the default of a
     new repository and keep `sha1`, so a SHA from git or from GitHub can have
     either length.
+
+    ```{todo}
+    Delete the
+    [kdeldycke/sha-256-test](https://github.com/kdeldycke/sha-256-test)
+    repository once
+    [astral-sh/uv#16007](https://github.com/astral-sh/uv/issues/16007),
+    [zizmorcore/zizmor#2608](https://github.com/zizmorcore/zizmor/issues/2608)
+    and
+    [community/community#214647](https://github.com/orgs/community/discussions/214647)
+    are fixed. The last two reports link its runs as evidence. Before you delete
+    it, run there the checks that the other SHA-256 todo items ask for.
+    ```
     """
 
     SHA1 = "sha1"
