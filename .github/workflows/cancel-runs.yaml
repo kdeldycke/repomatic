@@ -36,6 +36,7 @@ jobs:
     permissions:
       actions: write
       contents: read
+    cache-mode: none
     steps:
       # Only needed on the upstream repo, which runs the CLI from the lockfile
       # of its own checkout. Downstream thin callers point to a tagged release

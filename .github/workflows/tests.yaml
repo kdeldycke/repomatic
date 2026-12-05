@@ -317,6 +317,7 @@ jobs:
       # https://repomatic.net/workflows#install-time-cooldown for the other
       # exemptions.
       UV_EXCLUDE_NEWER: P0D
+    cache-mode: none
     steps:
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:

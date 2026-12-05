@@ -48,10 +48,11 @@ env:
   NPM_CONFIG_MIN_RELEASE_AGE: 7
   UV_EXCLUDE_NEWER: "1 week"
 
-# One rule for the uv cache: a job holding a write scope sets `enable-cache: false` on setup-uv. A cache entry is
-# writable by any code running in any workflow of the default branch (the cache API is not gated by `permissions:`),
-# so an entry restored into a job that tags, attests, uploads or publishes could reach a release. test-binaries, the
-# one read-only job, keeps the cache.
+# One rule for the cache: a job holding a write scope sets `cache-mode: none`, so GitHub grants it no cache token, and
+# `enable-cache: false` on setup-uv. Any code running in any workflow of the default branch can write a cache entry
+# (`permissions:` does not gate the cache), so an entry restored into a job that tags, attests, uploads or publishes
+# could reach a release. test-binaries, the one read-only job, keeps the cache. compile-binaries keeps its Nuitka
+# compile cache, which a release commit never restores.
 jobs:
 
   compile-binaries:
@@ -367,6 +368,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -405,6 +407,7 @@ jobs:
     permissions:
       # Allow project without REPOMATIC_PAT to create a GitHub release.
       contents: write
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -464,6 +467,7 @@ jobs:
       attestations: write
       contents: write
       id-token: write
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -530,6 +534,7 @@ jobs:
       attestations: write
       contents: write
       id-token: write
+    cache-mode: none
     steps:
       # Checkout first, before the download below: actions/checkout deletes everything in a workspace holding no
       # `.git` of its own, so downloading the assets ahead of it drops them on the floor. The tree is what lets the
@@ -607,6 +612,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+    cache-mode: none
     steps:
       # Checkout first, before the download below: actions/checkout deletes everything in a workspace holding no
       # `.git` of its own, so downloading the binaries ahead of it drops them on the floor. The CLI calls further down
@@ -678,6 +684,7 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    cache-mode: none
     steps:
       - name: Check VirusTotal API key
         id: vt-key
@@ -773,6 +780,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
+    cache-mode: none
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0

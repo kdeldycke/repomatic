@@ -1941,7 +1941,7 @@ def test_header_preserves_canonical_quote_style() -> None:
                 "contents": "write",
                 "issues": "write",
                 "pull-requests": "write",
-                "security-events": "read",
+                "vulnerability-alerts": "read",
             },
         ),
         # The labellers only read the tree, so contents stays at read while the
@@ -2061,7 +2061,7 @@ def test_generate_thin_caller_emits_both_permission_halves() -> None:
         "contents": "write",
         "issues": "write",
         "pull-requests": "write",
-        "security-events": "read",
+        "vulnerability-alerts": "read",
     }
     # The permissions block must not displace the call's own arguments.
     assert data["jobs"]["autofix"]["uses"].startswith(DEFAULT_REPO)

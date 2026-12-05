@@ -182,7 +182,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 - **Requires**:
   - Python project with a `pyproject.toml` file
   - `uv` >= `0.11.15`, for the `uv audit --output-format json` output that `repomatic audit` parses. An older `uv` rejects the flag, and the job fails on uv's own error rather than silently scanning nothing
-  - For the GitHub Advisory Database source: a token that can read the Dependabot alerts, and Dependabot alerts enabled on the repository. `REPOMATIC_PAT` needs its `Dependabot alerts: Read-only` permission. The workflow `GITHUB_TOKEN` gets the `security-events: read` scope the job grants
+  - For the GitHub Advisory Database source: a token that can read the Dependabot alerts, and Dependabot alerts enabled on the repository. `REPOMATIC_PAT` needs its `Dependabot alerts: Read-only` permission. The workflow `GITHUB_TOKEN` gets the `vulnerability-alerts: read` scope the job grants
 - **Skipped if**:
   - `vulnerable-deps.sync = false` in `[tool.repomatic]`
 
@@ -685,7 +685,7 @@ The release **fast lane**: it runs the squash-merge guard and the dependency shi
 
 [Release Engineering is a full-time job, and full of edge-cases](https://web.archive.org/web/20250126113318/https://blog.axo.dev/2023/02/cargo-dist) that nobody wants to deal with. This workflow automates most of it for Python projects. The entry `release.yaml` gates it on `needs: build`, so it starts once the fast lane's wheel is ready (binary compilation therefore begins roughly one package build after the push). It computes no metadata of its own: the entry passes it the build lane's `metadata` output as its `metadata` input.
 
-Every job here that holds a write scope runs `astral-sh/setup-uv` with `enable-cache: false`. Any workflow of the default branch can write a cache entry, so restoring one into a job that tags, attests, uploads or publishes could carry a poisoned package into a release.
+Every job here that holds a write scope sets `cache-mode: none`, so GitHub grants it no cache token, and turns off the cache of `astral-sh/setup-uv` with `enable-cache: false`. Any workflow of the default branch can write a cache entry, so restoring one into a job that tags, attests, uploads or publishes could carry a poisoned package into a release. `compile-binaries` keeps its compile cache, which a release commit never restores.
 
 **Cross-platform binaries** — Targets 6 platform/architecture combinations (Linux/macOS/Windows × `x86_64`/`aarch64`). Unstable targets use `continue-on-error` so builds don't fail on experimental platforms. Job names are prefixed with ✅ (stable, must pass) or ⁉️ (unstable, allowed to fail) for quick visual triage in the GitHub Actions UI.
 

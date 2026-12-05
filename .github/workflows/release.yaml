@@ -116,6 +116,8 @@ jobs:
       contents: read
       # The PyPI Trusted Publishing token.
       id-token: write
+    # No cache token for a job that publishes: any workflow of the default branch can write a cache entry.
+    cache-mode: none
     steps:
       # Local composite action, checked out at the release commit, so repomatic
       # publishes with the same code it is releasing rather than a published ref.

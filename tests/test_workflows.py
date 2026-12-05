@@ -604,6 +604,65 @@ def test_job_timeouts_stay_within_bounds() -> None:
     )
 
 
+def _job_steps(job: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """Yield the steps of a job, each local composite action replaced by its own."""
+    for step in job.get("steps") or []:
+        uses = str(step.get("uses", ""))
+        if uses.startswith("./.github/actions/"):
+            action = yaml.safe_load(
+                (REPO_ROOT / uses / "action.yaml").read_text(encoding="UTF-8")
+            )
+            yield from _job_steps(action["runs"])
+        else:
+            yield step
+
+
+def test_jobs_that_use_no_cache_get_no_cache_token() -> None:
+    """A job that turns off the uv cache and restores no other sets `cache-mode: none`.
+
+    Any workflow of the default branch can write a cache entry. A job that
+    restores none keeps such an entry out of what it tags, attests or
+    publishes. `enable-cache: false` stops only setup-uv, while `cache-mode:
+    none` makes GitHub refuse the whole job a cache token, like `permissions:`
+    refuses it a scope. The reverse holds too: a job with `cache-mode: none`
+    runs no cache step, since GitHub would skip each of its reads and writes.
+    """
+    missing = []
+    useless = []
+    checked = 0
+    for workflow, job_id, job in _iter_jobs():
+        if "uses" in job:
+            continue
+        steps = list(_job_steps(job))
+        setup_uv = [
+            step
+            for step in steps
+            if str(step.get("uses", "")).startswith("astral-sh/setup-uv@")
+        ]
+        uv_cache_off = bool(setup_uv) and all(
+            str((step.get("with") or {}).get("enable-cache")).lower() == "false"
+            for step in setup_uv
+        )
+        other_cache = (bool(setup_uv) and not uv_cache_off) or any(
+            str(step.get("uses", "")).startswith("actions/cache") for step in steps
+        )
+        if job.get("cache-mode") == "none":
+            checked += 1
+            if other_cache:
+                useless.append(f"{workflow}:{job_id}")
+        elif uv_cache_off and not other_cache:
+            missing.append(f"{workflow}:{job_id}")
+    assert not missing, (
+        f"Jobs that use no cache but keep a cache token: {sorted(missing)}."
+        " Add `cache-mode: none` to each."
+    )
+    assert not useless, (
+        f"Jobs with `cache-mode: none` that run a cache step: {sorted(useless)}."
+    )
+    # Guard the sweep against silently checking nothing.
+    assert checked >= 10
+
+
 def test_reusable_callers_carry_no_forbidden_keys() -> None:
     """A `uses:` job may only declare `REUSABLE_CALLER_KEYS`.
 

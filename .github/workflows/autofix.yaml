@@ -415,7 +415,7 @@ jobs:
       contents: write
       pull-requests: write
       # Lets the workflow token list the repository's Dependabot alerts.
-      security-events: read
+      vulnerability-alerts: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -426,7 +426,7 @@ jobs:
         # GH_TOKEN lets repomatic query the GitHub Advisory Database via the
         # repo's Dependabot alerts. The PAT is preferred when present, with its
         # `Dependabot alerts` permission. The workflow token falls back to the
-        # `security-events: read` scope this job grants. Without either, the
+        # `vulnerability-alerts: read` scope this job grants. Without either, the
         # command reads `uv audit` alone. See
         # `repomatic.deps.audit.fetch_dependabot_alerts`.
         env:

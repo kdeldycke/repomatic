@@ -62,6 +62,7 @@ jobs:
     runs-on: ubuntu-26.04
     # Wider than the default: this job provisions a toolchain, so its runtime tracks how much it has to install.
     timeout-minutes: 30
+    cache-mode: none
     # No checkout: the job never runs in this repository, and downstream the CLI
     # call below is frozen to a PyPI pin at release time.
     steps:
