@@ -164,12 +164,6 @@ if TYPE_CHECKING:
     from ..tooling.registry import ToolSpec
     from .pins import Candidate
 
-ACTIONLINT_MATCHER_URL = (
-    "https://raw.githubusercontent.com/rhysd/actionlint/refs/tags/v{version}"
-    "/.github/actionlint-matcher.json"
-)
-"""Where actionlint keeps its problem matcher, at the tag of a release."""
-
 DEPENDENCY_LABEL = "🔗 dependencies"
 """GitHub label applied to every dependency-update PR.
 
@@ -244,25 +238,26 @@ def _python_floor() -> tuple[int, int] | None:
     return Metadata().requires_python_floor
 
 
-def _sync_actionlint_matcher(version: str) -> None:
-    """Refresh the bundled actionlint problem matcher from the tag of *version*.
+def _sync_problem_matcher(name: str, version: str) -> None:
+    """Refresh the bundled problem matcher of tool *name* from the tag of *version*.
 
-    The matcher reads the output format of actionlint, so the copy `repomatic
-    run actionlint` registers moves with the pinned release, in the pull
-    request of the bump. A fetch that fails keeps the previous copy, with a
-    warning: the format has not changed across releases, and the bump of the
-    tool itself is still worth proposing.
+    The matcher reads the output format of the tool, so the copy `repomatic run`
+    registers moves with the pinned release, in the pull request of the bump. A
+    fetch that fails keeps the previous copy, with a warning: the format rarely
+    changes between releases, and the bump of the tool itself is still worth
+    proposing.
 
     The copy is indented with tabs, the way the `format-json` job writes it.
     """
-    spec = TOOL_REGISTRY["actionlint"]
+    spec = TOOL_REGISTRY[name]
     assert spec.problem_matcher
-    url = ACTIONLINT_MATCHER_URL.format(version=version)
+    assert spec.problem_matcher_url
+    url = spec.problem_matcher_url.format(version=version)
     try:
         matcher = get_json(url)
     except FetchError as error:
         logging.warning(
-            f"Cannot fetch the actionlint {version} problem matcher, keeping the"
+            f"Cannot fetch the {name} {version} problem matcher, keeping the"
             f" previous copy: {error}"
         )
         return
@@ -362,8 +357,9 @@ class ToolVersionExtras:
     binary_overrides: dict[str, str] = field(default_factory=dict)
     """Binary tool name to new version, for the checksum recompute."""
 
-    actionlint_version: str | None = None
-    """New actionlint version, to refresh the bundled problem matcher at its tag."""
+    matcher_versions: dict[str, str] = field(default_factory=dict)
+    """Tool name to new version, for each bumped tool whose problem matcher is
+    refreshed from the tag of that version."""
 
     jobs: int = 1
     """How many artifact downloads of the checksum recompute run at once.
@@ -941,7 +937,11 @@ def _resolve_tool_versions(rc: ResolveContext) -> SyncPlan:
         for name, version in overrides.items()
         if TOOL_REGISTRY[name].binary is not None
     }
-    plan.tool_versions.actionlint_version = overrides.get("actionlint")
+    plan.tool_versions.matcher_versions = {
+        name: version
+        for name, version in overrides.items()
+        if TOOL_REGISTRY[name].problem_matcher_url
+    }
     plan.tool_versions.jobs = rc.jobs
     # `changes` now mixes registry tools with bare `with_packages` pins, so every
     # TOOL_REGISTRY lookup below has to tolerate a name that is not a tool.
@@ -967,7 +967,7 @@ def _resolve_tool_versions(rc: ResolveContext) -> SyncPlan:
 
 
 def _apply_tool_versions(plan: SyncPlan) -> None:
-    """Rewrite `tooling/registry.py`, recompute checksums, refresh the matcher."""
+    """Rewrite `tooling/registry.py`, recompute checksums, refresh the matchers."""
     for path, content in plan.file_writes.items():
         path.write_text(content, encoding="UTF-8")
         # Recompute checksums and VERSIONS stamps for bumped binary tools in
@@ -980,8 +980,8 @@ def _apply_tool_versions(plan: SyncPlan) -> None:
                 version_overrides=plan.tool_versions.binary_overrides,
                 jobs=plan.tool_versions.jobs,
             )
-    if plan.tool_versions.actionlint_version:
-        _sync_actionlint_matcher(plan.tool_versions.actionlint_version)
+    for name, version in plan.tool_versions.matcher_versions.items():
+        _sync_problem_matcher(name, version)
 
 
 def _widest_changes(

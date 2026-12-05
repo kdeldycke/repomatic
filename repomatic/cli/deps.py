@@ -1206,8 +1206,8 @@ def sync_tool_versions(
     For each registry tool, finds the highest version that has cleared the
     [tool.repomatic] minimum-release-age cooldown (GitHub releases for binary
     tools, PyPI otherwise), writes it into tooling/registry.py, recomputes binary
-    checksums in the same pass, and refreshes the bundled actionlint problem
-    matcher from the tag of the actionlint it pins.
+    checksums in the same pass, and refreshes the bundled problem matcher of each
+    bumped linter from the tag of the version it pins.
 
     \b
     Upstream-only: it rewrites repomatic's own package source, so invoke it with

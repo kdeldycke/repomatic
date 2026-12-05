@@ -178,7 +178,7 @@ The reusable workflows work around a set of GitHub Actions limitations. The [Git
 
 [`repomatic run`](tool-runner.md) translates a `[tool.X]` section into the native configuration file of a tool that cannot read `pyproject.toml`:
 
-- [`actionlint#623` - Support configuration in `[tool.actionlint]` section of `pyproject.toml`](https://github.com/rhysd/actionlint/issues/623)
+- [`actionlint#623` - Support configuration in `[tool.actionlint]` section of `pyproject.toml`](https://github.com/rhysd/actionlint/issues/623): moot, repomatic now pins the [kjanat/actionlint](https://github.com/kjanat/actionlint) fork.
 - [`biome#9239`](https://github.com/biomejs/biome/discussions/9239) (discussion)
 - [`gitleaks#2066` - Support configuration from `pyproject.toml`](https://github.com/gitleaks/gitleaks/issues/2066)
 - [`zizmor#322`](https://github.com/orgs/zizmorcore/discussions/322#discussioncomment-15919620) (discussion comment)
@@ -206,7 +206,7 @@ repomatic post-processes the output of `mdformat` to undo two `mdformat-myst` re
 
 ### Workflow linting
 
-- [`actionlint#711` - Support the new `$/` self-repository `uses:` syntax](https://github.com/rhysd/actionlint/issues/711) / [`actionlint#732`](https://github.com/rhysd/actionlint/pull/732): `actionlint` rejects the `$/` self-repository syntax of GitHub. repomatic's workflows call their own reusable workflows through workspace-relative `./` paths instead.
+- [`actionlint#711` - Support the new `$/` self-repository `uses:` syntax](https://github.com/rhysd/actionlint/issues/711) / [`actionlint#732`](https://github.com/rhysd/actionlint/pull/732): unreleased, as rhysd/actionlint stopped shipping releases. Both forks repomatic now pins accept `$/`.
 
 ### Nuitka binary builds
 

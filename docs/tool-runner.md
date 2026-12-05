@@ -12,7 +12,6 @@ Once a project leans on a dozen tools, the same three chores repeat for each, an
 
 ```{todo}
 Drop the `[tool.X]` translation layer for each tool that grows native `pyproject.toml` support, as lychee already has. The standing upstream requests, all still unshipped:
-[actionlint#623](https://github.com/rhysd/actionlint/issues/623),
 [biome#9239](https://github.com/biomejs/biome/discussions/9239),
 [gitleaks#2066](https://github.com/gitleaks/gitleaks/issues/2066),
 [zizmor#322](https://github.com/orgs/zizmorcore/discussions/322#discussioncomment-15919620).
@@ -110,11 +109,12 @@ All tools that support `[tool.X]` sections in `pyproject.toml`, whether natively
 
 | Tool                                                                                | Customizes                          | Section                                                                                              | Support                                                                                                                                   |
 | :---------------------------------------------------------------------------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| [actionlint](https://github.com/rhysd/actionlint)                                   | Workflow linting rules              | [`[tool.actionlint]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)    | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → YAML                                     |
+| [actionlint](https://github.com/kjanat/actionlint)                                  | Workflow linting rules              | [`[tool.actionlint]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)    | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → YAML                                     |
 | [biome](https://biomejs.dev)                                                        | JSON/JS formatting and linting      | [`[tool.biome]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)         | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → JSON                                     |
 | [bump-my-version](https://callowayproject.github.io/bump-my-version/)               | Version bump patterns and files     | [`[tool.bumpversion]`](https://callowayproject.github.io/bump-my-version/reference/configuration/)   | Native                                                                                                                                    |
 | [coverage.py](https://coverage.readthedocs.io/en/latest/config.html)                | Code coverage reporting             | [`[tool.coverage.*]`](https://coverage.readthedocs.io/en/latest/config.html#configuration-reference) | Native                                                                                                                                    |
 | [gitleaks](https://github.com/gitleaks/gitleaks)                                    | Secret detection rules              | [`[tool.gitleaks]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)      | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → TOML                                     |
+| [jactionlint](https://github.com/jdx/jactionlint)                                   | Workflow linting rules              | [`[tool.jactionlint]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)   | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → YAML                                     |
 | [lychee](https://lychee.cli.rs)                                                     | Link checking rules                 | [`[tool.lychee]`](https://lychee.cli.rs/guides/config/)                                              | Native                                                                                                                                    |
 | [mdformat](https://mdformat.readthedocs.io/en/stable/users/configuration_file.html) | Markdown formatting options         | [`[tool.mdformat]`](https://mdformat.readthedocs.io/en/stable/users/configuration_file.html)         | Native (via [`mdformat-pyproject`](https://github.com/csala/mdformat-pyproject))                                                          |
 | [nuitka](https://github.com/Nuitka/Nuitka)                                          | Standalone binary compilation       | [`[tool.nuitka]`](https://nuitka.net/doc/user-manual.html)                                           | [repomatic bridge](#nuitka) → CLI flags ([native support is `--project`-only: Nuitka#3909](https://github.com/Nuitka/Nuitka/issues/3909)) |
@@ -133,7 +133,7 @@ See [Click Extra's inventory of `pyproject.toml`-aware tools](https://kdeldycke.
 
 If the repo has no config at all, repomatic falls back to its own bundled defaults (stored in `repomatic/data/`). These provide sensible baseline rules so that tools produce useful results even without any project-specific configuration.
 
-Tools with bundled defaults: actionlint, mdformat, ruff, yamllint, zizmor.
+Tools with bundled defaults: jactionlint, mdformat, ruff, yamllint, zizmor.
 
 ```{note}
 A tool with no flag to name its config file, like mdformat or shfmt, gets its translated or bundled config written into the working directory for the length of the run. Both tools look for their config from each file's own directory up, so that config reaches only the files below the working directory. Run them from the repository that holds the files: `repomatic run` warns about each target outside it. `--verify` is not affected, because it formats copies made inside the working directory.

@@ -290,7 +290,7 @@ def test_download_sha256_hands_the_named_asset_to_the_verifier():
     [
         pytest.param(
             "actionlint",
-            ["attestation", "verify", "{path}", "--repo", "rhysd/actionlint"],
+            ["attestation", "verify", "{path}", "--repo", "kjanat/actionlint"],
             id="build-provenance",
         ),
         pytest.param(

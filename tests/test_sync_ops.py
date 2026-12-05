@@ -54,7 +54,6 @@ from repomatic.deps.pins import (
 )
 from repomatic.deps.report import HeldBackPackage
 from repomatic.deps.sync import (
-    ACTIONLINT_MATCHER_URL,
     DEPENDENCY_LABEL,
     SYNC_OPERATIONS,
     BypassForecast,
@@ -74,7 +73,7 @@ from repomatic.deps.sync import (
     _resolve_dep_sources,
     _resolve_tool_versions,
     _resolve_workflow_pins,
-    _sync_actionlint_matcher,
+    _sync_problem_matcher,
     _uv_required_version,
     _widest_changes,
     render_plan_markdown,
@@ -142,7 +141,11 @@ CI_JOBS: dict[str, CiJob] = {
     # It rewrites this package's own source, so it runs in a workflow
     # `repomatic init` never materializes downstream.
     "sync-tool-versions": CiJob(
-        ("repomatic/tooling/registry.py", "repomatic/data/actionlint-matcher.json"),
+        (
+            "repomatic/tooling/registry.py",
+            "repomatic/data/actionlint-matcher.json",
+            "repomatic/data/jactionlint-matcher.json",
+        ),
         ("--release-notes",),
         workflow="self-maintenance.yaml",
         job="sync-tool-versions",
@@ -821,17 +824,31 @@ def test_tool_versions_apply_downloads_with_the_jobs_width(tmp_path, monkeypatch
     assert registry.read_text(encoding="UTF-8") == "rewritten"
 
 
+MATCHER_TOOLS = sorted(
+    name for name, spec in TOOL_REGISTRY.items() if spec.problem_matcher
+)
+"""Every registry tool that ships a problem matcher."""
+
+
 @pytest.mark.parametrize(
-    ("change", "binary_overrides", "actionlint_version", "recomputes", "refreshes"),
+    ("change", "binary_overrides", "matcher_versions", "recomputes", "refreshes"),
     (
-        pytest.param(("ruff", "0.14.0", "0.15.0"), {}, None, 0, 0, id="pypi-tool"),
+        pytest.param(("ruff", "0.14.0", "0.15.0"), {}, {}, 0, 0, id="pypi-tool"),
         pytest.param(
             ("actionlint", "1.7.7", "1.7.9"),
             {"actionlint": "1.7.9"},
-            "1.7.9",
+            {"actionlint": "1.7.9"},
             1,
             1,
             id="actionlint",
+        ),
+        pytest.param(
+            ("jactionlint", "2.5.0", "2.6.0"),
+            {"jactionlint": "2.6.0"},
+            {"jactionlint": "2.6.0"},
+            1,
+            1,
+            id="jactionlint",
         ),
     ),
 )
@@ -840,67 +857,74 @@ def test_tool_versions_apply_reaches_only_what_the_bump_moved(
     monkeypatch,
     change,
     binary_overrides,
-    actionlint_version,
+    matcher_versions,
     recomputes,
     refreshes,
 ):
-    """A binary bump recomputes checksums, and an actionlint bump the matcher."""
+    """A binary bump recomputes checksums, and a linter bump its matcher."""
     registry = tmp_path / "registry.py"
     plan = SyncPlan(operation="sync-tool-versions", subject="Tool", heading="Tools")
     plan.changes = [change]
     plan.file_writes = {registry: "rewritten"}
     plan.tool_versions.binary_overrides = binary_overrides
-    plan.tool_versions.actionlint_version = actionlint_version
+    plan.tool_versions.matcher_versions = matcher_versions
     recompute = Mock(return_value=[])
     refresh = Mock()
     monkeypatch.setattr("repomatic.deps.sync.update_registry_checksums", recompute)
-    monkeypatch.setattr("repomatic.deps.sync._sync_actionlint_matcher", refresh)
+    monkeypatch.setattr("repomatic.deps.sync._sync_problem_matcher", refresh)
 
     _apply_tool_versions(plan)
 
     assert recompute.call_count == recomputes
     assert refresh.call_count == refreshes
+    for name, version in matcher_versions.items():
+        refresh.assert_any_call(name, version)
     assert registry.read_text(encoding="UTF-8") == "rewritten"
 
 
-def _bundled_matcher_in(tmp_path: Path, monkeypatch) -> Path:
+def _bundled_matcher_in(tmp_path: Path, monkeypatch, name: str) -> Path:
     """Point the matcher refresh at a scratch copy of the package's data folder."""
     (tmp_path / "data").mkdir()
     monkeypatch.setattr(
         "repomatic.deps.sync.tool_registry",
         SimpleNamespace(__file__=str(tmp_path / "tooling" / "registry.py")),
     )
-    matcher = TOOL_REGISTRY["actionlint"].problem_matcher
+    matcher = TOOL_REGISTRY[name].problem_matcher
     assert matcher
     return tmp_path / "data" / matcher
 
 
-def test_actionlint_bump_refreshes_the_bundled_problem_matcher(tmp_path, monkeypatch):
-    """A bumped actionlint brings the problem matcher of its own tag.
+@pytest.mark.parametrize("name", MATCHER_TOOLS)
+def test_linter_bump_refreshes_the_bundled_problem_matcher(tmp_path, monkeypatch, name):
+    """A bumped linter brings the problem matcher of its own tag.
 
     The copy keeps the tabs the `format-json` job writes, so the two never
     fight over it.
     """
-    target = _bundled_matcher_in(tmp_path, monkeypatch)
+    target = _bundled_matcher_in(tmp_path, monkeypatch, name)
     fetched: list[str] = []
 
     def fetch(url):
         fetched.append(url)
-        return {"problemMatcher": [{"owner": "actionlint"}]}
+        return {"problemMatcher": [{"owner": name}]}
 
     monkeypatch.setattr("repomatic.deps.sync.get_json", fetch)
 
-    _sync_actionlint_matcher("9.9.9")
+    _sync_problem_matcher(name, "9.9.9")
 
-    assert fetched == [ACTIONLINT_MATCHER_URL.format(version="9.9.9")]
+    url = TOOL_REGISTRY[name].problem_matcher_url
+    assert url
+    assert fetched == [url.format(version="9.9.9")]
+    assert "/v9.9.9/" in fetched[0]
     assert target.read_text(encoding="UTF-8") == (
-        '{\n\t"problemMatcher": [\n\t\t{\n\t\t\t"owner": "actionlint"\n\t\t}\n\t]\n}\n'
+        f'{{\n\t"problemMatcher": [\n\t\t{{\n\t\t\t"owner": "{name}"\n\t\t}}\n\t]\n}}\n'
     )
 
 
-def test_actionlint_bump_keeps_the_matcher_on_a_failed_fetch(tmp_path, monkeypatch):
+@pytest.mark.parametrize("name", MATCHER_TOOLS)
+def test_linter_bump_keeps_the_matcher_on_a_failed_fetch(tmp_path, monkeypatch, name):
     """A matcher that cannot be fetched leaves the bundled copy in place."""
-    target = _bundled_matcher_in(tmp_path, monkeypatch)
+    target = _bundled_matcher_in(tmp_path, monkeypatch, name)
     target.write_text("{}\n", encoding="UTF-8")
 
     def refuse(url):
@@ -908,14 +932,15 @@ def test_actionlint_bump_keeps_the_matcher_on_a_failed_fetch(tmp_path, monkeypat
 
     monkeypatch.setattr("repomatic.deps.sync.get_json", refuse)
 
-    _sync_actionlint_matcher("9.9.9")
+    _sync_problem_matcher(name, "9.9.9")
 
     assert target.read_text(encoding="UTF-8") == "{}\n"
 
 
-def test_bundled_problem_matcher_is_written_like_a_refresh() -> None:
+@pytest.mark.parametrize("name", MATCHER_TOOLS)
+def test_bundled_problem_matcher_is_written_like_a_refresh(name) -> None:
     """The bundled matcher has the shape a refresh writes, so a bump diffs cleanly."""
-    matcher = TOOL_REGISTRY["actionlint"].problem_matcher
+    matcher = TOOL_REGISTRY[name].problem_matcher
     assert matcher
     content = get_data_content(matcher)
     assert content == json.dumps(json.loads(content), indent="\t") + "\n"

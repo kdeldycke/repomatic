@@ -955,6 +955,15 @@ class ToolSpec:
     download it.
     """
 
+    problem_matcher_url: str | None = None
+    """Where upstream keeps {attr}`problem_matcher`, with ``{version}`` standing for
+    the version of a release.
+
+    `sync-tool-versions` fetches the matcher at the tag of each version it bumps
+    the tool to, so the bundled copy follows the output format of the binary it
+    reads, in the pull request of the bump.
+    """
+
     check_flags: tuple[str, ...] = ()
     """Flags that put the tool in check/dry-run mode, writing no files.
 
@@ -1018,10 +1027,17 @@ class ToolSpec:
     """
 
     config_docs_url: str | None = None
-    """URL to the tool's configuration reference."""
+    """URL to the tool's configuration reference.
+
+    A ``{version}`` in the URL stands for {attr}`version`: it links the
+    documentation at the tag of the pinned release, for a project whose default
+    branch documents a newer major version.
+    """
 
     cli_docs_url: str | None = None
-    """URL to the tool's CLI usage documentation."""
+    """URL to the tool's CLI usage documentation, with the same ``{version}``
+    placeholder as {attr}`config_docs_url`.
+    """
 
     docs_notes: str = ""
     """Hand-written Markdown appended to the tool's section in `tool-runner.md`.
@@ -1324,27 +1340,27 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "325e971b6ba9bfa504672e29be93c24981eeb1c07576d730e9f7c8805afff0c6",
+        ): "81fa498f30f5dfadcc87fff0ff073281703fc56e9b50bc523b415c69aef0cccc",
         (
             LINUX,
             X86_64,
-        ): "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8",
+        ): "6bfe0f49f0e108b9b23732baf7de63bfa4d89174fa40f9cb98feb9676df3318f",
         (
             MACOS,
             AARCH64,
-        ): "aba9ced2dee8d27fecca3dc7feb1a7f9a52caefa1eb46f3271ea66b6e0e6953f",
+        ): "c19eed4942963cf37dd058dd5ad3871ad2c655062234de539cabc8405ad27342",
         (
             MACOS,
             X86_64,
-        ): "5b44c3bc2255115c9b69e30efc0fecdf498fdb63c5d58e17084fd5f16324c644",
+        ): "5f7c36a84ba0a1dabfa3f7c50e784db610dba459c9ed4a84d388aa8fc74263c7",
         (
             WINDOWS,
             AARCH64,
-        ): "cadcf7ea4efe3a68728893813643cebe1185e5b1d4be5b96245f65c9a4d5ea41",
+        ): "dda77255d828995bdb64acc7c42278fb0143703f0775c1cf293b31dff370076b",
         (
             WINDOWS,
             X86_64,
-        ): "6e7241b51e6817ea6a047693d8e6fed13b31819c9a0dd6c5a726e1592d22f6e9",
+        ): "7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8",
     },
     "biome": {
         (
@@ -1423,6 +1439,32 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
             WINDOWS,
             X86_64,
         ): "d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e",
+    },
+    "jactionlint": {
+        (
+            LINUX,
+            AARCH64,
+        ): "c726185a85f26d09aa94ea556509a19827979074b35d65f357f3a4947573e934",
+        (
+            LINUX,
+            X86_64,
+        ): "d5400967b8f0d3a5ae9a4cee21f56400a50eb3f05d0cbb4ef17184f17f0760c8",
+        (
+            MACOS,
+            AARCH64,
+        ): "c3f373c7eac668aacb390b9c802cf4b5e2ad1a11b0b0c0aea6b04ca0cfa0c018",
+        (
+            MACOS,
+            X86_64,
+        ): "aa89c49ad5c9530f2308f18333166050f97f14d420f478a8225d043bef1e2cab",
+        (
+            WINDOWS,
+            AARCH64,
+        ): "18fc5bd05e94b2fef1ebf76e7e763d0624f93223cc582a2f159d42c471d97730",
+        (
+            WINDOWS,
+            X86_64,
+        ): "e939dd8c0eeeb620e70d30aa9aa21c671be078876660a831a82d07e372f0fa4d",
     },
     "labelmaker": {
         (
@@ -1570,10 +1612,11 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 """
 
 VERSIONS: dict[str, str] = {
-    "actionlint": "1.7.12",
+    "actionlint": "1.17.1",
     "biome": "2.6.9",
     "gh": "2.106.0",
     "gitleaks": "8.30.1",
+    "jactionlint": "2.6.0",
     "labelmaker": "0.6.5",
     "lychee": "0.24.2",
     "oxipng": "10.2.1",
@@ -1656,47 +1699,52 @@ def typos_params(metadata: Metadata) -> list[str]:
 TOOL_REGISTRY: dict[str, ToolSpec] = {
     "actionlint": ToolSpec(
         name="actionlint",
-        version="1.7.12",
+        version="1.17.1",
         native_config_files=(".github/actionlint.yaml", ".github/actionlint.yml"),
         config_flag="--config-file",
         native_format=NativeFormat.YAML,
-        default_config="actionlint.yaml",
         default_flags=("-color",),
         # actionlint lints the `run:` scripts with the shellcheck it finds on
         # PATH, and skips them when there is none.
         path_tools=("shellcheck",),
-        # A copy of `.github/actionlint-matcher.json` from the actionlint
-        # repository, at the tag of the pinned version.
         problem_matcher="actionlint-matcher.json",
-        source_url="https://github.com/rhysd/actionlint",
-        config_docs_url="https://github.com/rhysd/actionlint/blob/main/docs/config.md",
-        cli_docs_url="https://github.com/rhysd/actionlint/blob/main/docs/usage.md",
+        problem_matcher_url=(
+            "https://raw.githubusercontent.com/kjanat/actionlint/refs/tags/v{version}"
+            "/.github/actionlint-matcher.json"
+        ),
+        # rhysd/actionlint has shipped no release since 1.7.12. kjanat's fork
+        # continues its 1.x line with the same binary, flags, config file and
+        # output format. Its default branch holds a 2.x rewrite, so the docs
+        # links follow the tag of the pinned release.
+        source_url="https://github.com/kjanat/actionlint",
+        config_docs_url="https://github.com/kjanat/actionlint/blob/v{version}/docs/config.md",
+        cli_docs_url="https://github.com/kjanat/actionlint/blob/v{version}/docs/usage.md",
         binary=BinarySpec(
             urls={
                 (
                     LINUX,
                     AARCH64,
-                ): "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_arm64.tar.gz",
+                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_linux_arm64.tar.gz",
                 (
                     LINUX,
                     X86_64,
-                ): "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_linux_amd64.tar.gz",
+                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_linux_amd64.tar.gz",
                 (
                     MACOS,
                     AARCH64,
-                ): "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_darwin_arm64.tar.gz",
+                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_darwin_arm64.tar.gz",
                 (
                     MACOS,
                     X86_64,
-                ): "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_darwin_amd64.tar.gz",
+                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_darwin_amd64.tar.gz",
                 (
                     WINDOWS,
                     AARCH64,
-                ): "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_windows_arm64.zip",
+                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_windows_arm64.zip",
                 (
                     WINDOWS,
                     X86_64,
-                ): "https://github.com/rhysd/actionlint/releases/download/v{version}/actionlint_{version}_windows_amd64.zip",
+                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_windows_amd64.zip",
             },
             checksums=CHECKSUMS["actionlint"],
             attestation=Attestation.PROVENANCE,
@@ -1723,6 +1771,14 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             The `[tool.actionlint]` section is bridged to a temporary YAML config:
             declaring self-hosted runner labels stops custom `runs-on:` values being
             flagged as unknown.
+
+            repomatic installs [kjanat/actionlint](https://github.com/kjanat/actionlint),
+            which continues the 1.x line of
+            [rhysd/actionlint](https://github.com/rhysd/actionlint) since that project
+            stopped shipping releases. Its cache checks are on by default: a job that
+            calls a reusable workflow on a low-trust trigger, like `issues` or
+            `workflow_run`, has to cap its cache access with `cache-mode: read` or
+            `cache-mode: none`. The callers `repomatic init` writes already do.
 
             The pinned ShellCheck goes on `PATH` for the run, which is what lints the
             shell scripts of the `run:` steps. In GitHub Actions, repomatic also
@@ -1983,6 +2039,91 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             `[tool.gitleaks]` section is bridged to a temporary `.gitleaks.toml`: keep
             `extend.useDefault = true`, or a custom config silently replaces the
             built-in rule set.
+            """),
+    ),
+    "jactionlint": ToolSpec(
+        name="jactionlint",
+        version="2.6.0",
+        native_config_files=(".github/jactionlint.yaml", ".github/jactionlint.yml"),
+        config_flag="--config-file",
+        native_format=NativeFormat.YAML,
+        default_config="jactionlint.yaml",
+        # The bare form of `--color` means "always": single-dash options, like
+        # actionlint's `-color`, exit with status 2.
+        default_flags=("--color",),
+        # jactionlint lints the `run:` scripts with the shellcheck it finds on
+        # PATH, and notes on stderr each one it skips when there is none.
+        path_tools=("shellcheck",),
+        problem_matcher="jactionlint-matcher.json",
+        problem_matcher_url=(
+            "https://raw.githubusercontent.com/jdx/jactionlint/refs/tags/v{version}"
+            "/.github/jactionlint-matcher.json"
+        ),
+        source_url="https://github.com/jdx/jactionlint",
+        config_docs_url="https://github.com/jdx/jactionlint/blob/v{version}/docs/config.md",
+        cli_docs_url="https://github.com/jdx/jactionlint/blob/v{version}/docs/cli.md",
+        binary=BinarySpec(
+            urls={
+                (
+                    LINUX,
+                    AARCH64,
+                ): "https://github.com/jdx/jactionlint/releases/download/v{version}/jactionlint_{version}_linux_arm64.tar.gz",
+                (
+                    LINUX,
+                    X86_64,
+                ): "https://github.com/jdx/jactionlint/releases/download/v{version}/jactionlint_{version}_linux_amd64.tar.gz",
+                (
+                    MACOS,
+                    AARCH64,
+                ): "https://github.com/jdx/jactionlint/releases/download/v{version}/jactionlint_{version}_darwin_arm64.tar.gz",
+                (
+                    MACOS,
+                    X86_64,
+                ): "https://github.com/jdx/jactionlint/releases/download/v{version}/jactionlint_{version}_darwin_amd64.tar.gz",
+                (
+                    WINDOWS,
+                    AARCH64,
+                ): "https://github.com/jdx/jactionlint/releases/download/v{version}/jactionlint_{version}_windows_arm64.zip",
+                (
+                    WINDOWS,
+                    X86_64,
+                ): "https://github.com/jdx/jactionlint/releases/download/v{version}/jactionlint_{version}_windows_amd64.zip",
+            },
+            checksums=CHECKSUMS["jactionlint"],
+            attestation=Attestation.PROVENANCE,
+            archive_format={
+                ALL_PLATFORMS: ArchiveFormat.TAR_GZ,
+                WINDOWS: ArchiveFormat.ZIP,
+            },
+        ),
+        docs_notes=cleandoc(r"""
+            **Try it:**
+
+            ```shell-session
+            $ repomatic run jactionlint
+            ```
+
+            **Minimal `[tool.jactionlint]`:**
+
+            ```toml
+            [tool.jactionlint]
+            profile = "correctness"
+            ```
+
+            jactionlint started as a fork of actionlint. Beyond the workflows, it also
+            lints composite actions, the Dependabot configuration and the Actions lock
+            file. The bundled default runs its `correctness` profile, which checks what
+            actionlint checks. Its `default` profile adds security and policy rules,
+            which overlap the audits of zizmor.
+
+            The `[tool.jactionlint]` section is bridged to a temporary YAML config, and
+            replaces the bundled default whole: a table that omits `profile` runs the
+            `default` profile.
+
+            The pinned ShellCheck goes on `PATH` for the run, which is what lints the
+            shell scripts of the `run:` steps. In GitHub Actions, repomatic also
+            registers jactionlint's problem matcher, so each finding annotates the line
+            it names.
             """),
     ),
     "labelmaker": ToolSpec(
@@ -2915,9 +3056,11 @@ def tool_reference() -> str:
         if spec.source_url:
             doc_links.append(f"[Source]({spec.source_url})")
         if spec.config_docs_url:
-            doc_links.append(f"[Config reference]({spec.config_docs_url})")
+            url = spec.config_docs_url.format(version=spec.version)
+            doc_links.append(f"[Config reference]({url})")
         if spec.cli_docs_url:
-            doc_links.append(f"[CLI usage]({spec.cli_docs_url})")
+            url = spec.cli_docs_url.format(version=spec.version)
+            doc_links.append(f"[CLI usage]({url})")
         if doc_links:
             lines.extend((" | ".join(doc_links), ""))
 

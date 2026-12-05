@@ -38,16 +38,6 @@ layout-preserving YAML parsing and rendering solution, we use raw text
 extraction to manipulate workflow files while preserving formatting and
 comments.
 ```
-
-```{todo}
-Swap the two reusable-workflow lanes in `release.yaml` to GitHub's `$/`
-self-repository syntax, and drop their suppression, once actionlint accepts
-the form: it rejects `$/` as a malformed ref today, per
-[rhysd/actionlint#711](https://github.com/rhysd/actionlint/issues/711) and
-[rhysd/actionlint#732](https://github.com/rhysd/actionlint/issues/732). The
-`publish-pypi` step keeps `./` either way, since `$/` resolves against the
-workflow's own commit rather than the release commit it checks out.
-```
 """
 
 from __future__ import annotations
@@ -110,6 +100,43 @@ COOLDOWN_DOCS_URL: Final[str] = "https://repomatic.net/workflows#install-time-co
 Cited by {func}`cooldown_env_block`, whose caution says why a page rather than
 a file. `tests/test_workflows.py` holds the anchor to a heading of
 `docs/workflows.md`.
+"""
+
+LOW_TRUST_CACHE_TRIGGERS: Final[frozenset[str]] = frozenset({
+    "branch_protection_rule",
+    "check_run",
+    "check_suite",
+    "deployment",
+    "deployment_status",
+    "discussion",
+    "discussion_comment",
+    "fork",
+    "gollum",
+    "image_version",
+    "issue_comment",
+    "issues",
+    "label",
+    "milestone",
+    "public",
+    "pull_request_target",
+    "status",
+    "watch",
+    "workflow_run",
+})
+"""Triggers that run on the default branch with read-only cache access.
+
+GitHub lets only its trusted triggers write the caches of the default branch:
+`push`, `workflow_dispatch`, `repository_dispatch`, `delete`,
+`registry_package`, `page_build` and `schedule`. A run of any other trigger that
+resolves to the default branch can read them but not write them, because
+someone outside the repository can influence its payload: see
+[cache access for low-trust workflow triggers](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-for-low-trust-workflow-triggers).
+
+That default does not cap a called workflow, which can still declare
+`cache-mode: write`. A generated caller that one of these triggers can start
+therefore caps its managed job at `cache-mode: read`, which the
+`cache-call-unrestricted` check of actionlint requires. The set is the event
+list of that check.
 """
 
 
@@ -734,6 +761,12 @@ def generate_thin_caller(
     a write scope. The top-level `{}` gives a downstream job appended below the
     managed one no scope until it declares its own.
 
+    A caller that a low-trust trigger can start also caps the cache access of
+    its managed job at `cache-mode: read` (see
+    {data}`LOW_TRUST_CACHE_TRIGGERS`). The cap holds on every trigger of the
+    caller, `push` included: the called workflow restores caches there but
+    never saves them, which costs a cache miss in its own jobs.
+
     :param filename: Canonical workflow filename (e.g., `release.yaml`).
     :param repo: Upstream repository (default: `kdeldycke/repomatic`).
     :param version: Version reference (default: `main`).
@@ -801,6 +834,11 @@ def generate_thin_caller(
         f"  {main_job}:",
         f"    uses: {repo}/.github/workflows/{source}@{uses_ref}",
     ]
+
+    # A low-trust trigger leaves the called workflow free to ask for cache
+    # writes: cap it. See LOW_TRUST_CACHE_TRIGGERS.
+    if LOW_TRUST_CACHE_TRIGGERS.intersection(triggers):
+        lines.append("    cache-mode: read")
 
     # Restate the scopes the reusable workflow's own jobs declare. Under the
     # top-level `permissions: {}` above, this job would otherwise forward an
@@ -1010,14 +1048,15 @@ callers, whose OIDC `job_workflow_ref` must resolve to their own release.yaml.
 _SELF_REPOSITORY_IGNORE_RE: Final = re.compile(
     r"[ \t]*#[ \t]*zizmor:[ \t]*ignore\[self-repository\]"
 )
-"""Match the inline zizmor suppression the canonical local `uses:` refs carry.
+"""Match the inline zizmor suppression a canonical local `uses:` ref carries.
 
-Every local ref in the canonical `release.yaml` keeps the workspace-relative
-form and silences zizmor's `self-repository` audit inline (see the comments
-beside them). A downstream caller gets pinned cross-repo refs instead, which
-the audit never fires on, so the suppression is dropped with the rest of the
-dogfooding scaffolding: carried through, it would trail a second `#` comment
-past the version pin and push the line over yamllint's limit.
+The `publish-pypi` step of the canonical `release.yaml` keeps the
+workspace-relative form, because `$/` would resolve against the workflow's own
+commit rather than the release commit it checks out, so it silences zizmor's
+`self-repository` audit inline. A downstream caller gets pinned cross-repo refs
+instead, which the audit never fires on, so the suppression is dropped with the
+rest of the dogfooding scaffolding: carried through, it would trail a second `#`
+comment past the version pin and push the line over yamllint's limit.
 """
 
 
@@ -1097,12 +1136,12 @@ def _render_publish_pypi_job(
 def _rewrite_workflow_uses(job_text: str, repo: str, uses_ref: str) -> str:
     """Rewrite a job's local reusable-workflow `uses:` to the pinned cross-repo form.
 
-    `uses: ./.github/workflows/X.yaml` becomes
-    ``uses: {repo}/.github/workflows/X.yaml@{uses_ref}``, and the inline
-    {data}`_SELF_REPOSITORY_IGNORE_RE` suppression the local form needs goes
-    with it. All other lines pass through unchanged. A function replacement
-    avoids `re` interpreting a `#` or digit in *uses_ref* as backreference
-    syntax.
+    `uses: $/.github/workflows/X.yaml`, GitHub's self-repository form, or the
+    workspace-relative `uses: ./.github/workflows/X.yaml` becomes
+    ``uses: {repo}/.github/workflows/X.yaml@{uses_ref}``, and an inline
+    {data}`_SELF_REPOSITORY_IGNORE_RE` suppression goes with it. All other lines
+    pass through unchanged. A function replacement avoids `re` interpreting a
+    `#` or digit in *uses_ref* as backreference syntax.
 
     :param job_text: Raw text of a single job mapping.
     :param repo: Upstream repository owning the reusable workflow.
@@ -1110,7 +1149,7 @@ def _rewrite_workflow_uses(job_text: str, repo: str, uses_ref: str) -> str:
     :return: Job text with its local workflow `uses:` rewritten.
     """
     return re.sub(
-        r"(uses:\s*)\./\.github/workflows/(\S+)",
+        r"(uses:\s*)[.$]/\.github/workflows/(\S+)",
         lambda m: f"{m.group(1)}{repo}/.github/workflows/{m.group(2)}@{uses_ref}",
         _SELF_REPOSITORY_IGNORE_RE.sub("", job_text),
     )
@@ -1271,9 +1310,9 @@ def _generate_release_caller(
     - **Downstream `needs:` edges preserved** on the `release` lane (see
       `_downstream_release_needs`), so a consumer gating the engine on its
       own asset-building job keeps that edge across a sync.
-    - **Local `uses: ./` refs rewritten** to the pinned cross-repo form
-      (`{repo}/.github/workflows/{name}@{ref}`) for the `build` and `release`
-      lanes, with their repomatic-specific comments stripped.
+    - **Self-repository `uses: $/` refs rewritten** to the pinned cross-repo
+      form (`{repo}/.github/workflows/{name}@{ref}`) for the `build` and
+      `release` lanes, with their repomatic-specific comments stripped.
     - **The `publish-pypi` job reshaped** by `_render_publish_pypi_job`
       (checkout dropped, action ref pinned). Keeping it in `release.yaml` is what
       makes the OIDC `job_workflow_ref` resolve to each repo's own `release.yaml`
@@ -1323,7 +1362,7 @@ def _generate_release_caller(
         raise RuntimeError(msg)
 
     # Each lane is a `uses:`-only job: strip its repomatic-specific comments,
-    # then pin the local `uses: ./` ref to the cross-repo form.
+    # then pin the local `uses: $/` ref to the cross-repo form.
     def lane_lines(job_text: str) -> list[str]:
         return _rewrite_workflow_uses(
             _strip_comment_lines(job_text), repo, uses_ref

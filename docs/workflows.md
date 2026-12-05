@@ -567,13 +567,18 @@ None of these jobs read a label config committed to the repository. `labels.toml
 
 ### ⚡ Lint GitHub Actions (`lint-github-actions`)
 
-- Lints workflow files using [`actionlint`](https://github.com/rhysd/actionlint) and [`shellcheck`](https://github.com/koalaman/shellcheck). `repomatic run actionlint` puts the pinned, checksum-verified shellcheck on `PATH`, and registers actionlint's problem matcher so each finding annotates the line it names
+- Lints workflow files using [`actionlint`](https://github.com/kjanat/actionlint), then [`jactionlint`](https://github.com/jdx/jactionlint), and the shell scripts of their `run:` steps with [`shellcheck`](https://github.com/koalaman/shellcheck). `repomatic run` puts the pinned, checksum-verified shellcheck on `PATH` for each linter, and registers its problem matcher so each finding annotates the line it names
+- Runs jactionlint even after actionlint fails, so one run reports the findings of both
 - **Requires**:
   - Workflow files (`.github/workflows/**/*.{yaml,yml}`) in the repository
   - A workflow file changed by the push or pull request (a manual run has no change to read, so any workflow file in the repository qualifies)
 - **Skipped for**:
   - `prepare-release` branch
   - Bot-created PRs
+
+```{todo}
+Keep one of the two workflow linters, and remove the other from this job and from the `repomatic run` registry. Both are forks of [rhysd/actionlint](https://github.com/rhysd/actionlint), which stopped shipping releases: decide by 2027-06-05 which one is still maintained.
+```
 
 ### 🔒 Lint workflow security (`lint-workflow-security`)
 
@@ -837,12 +842,12 @@ This workflow maintains repomatic's own package source and is the one file in `.
 ### 🔼 Sync tool versions (`sync-tool-versions`)
 
 - **Upstream-only**: rewrites `repomatic/tooling/registry.py`, which exists only in this repository; downstream repos receive updated tool versions when they sync against a new repomatic release
-- Bumps every tool in the `repomatic run` registry to its latest release past the [`minimum-release-age`](configuration.md#minimum-release-age) cooldown: GitHub Releases for binary tools (actionlint, Biome, gh, gitleaks, labelmaker, lychee, oxipng, ShellCheck, shfmt, typos), the npm registry for npm tools (awesome-lint, npm, Wrangler), PyPI for the rest (bump-my-version, mdformat, Nuitka, pyproject-fmt, ruff, ty, yamllint, zizmor)
+- Bumps every tool in the `repomatic run` registry to its latest release past the [`minimum-release-age`](configuration.md#minimum-release-age) cooldown: GitHub Releases for binary tools (actionlint, Biome, gh, gitleaks, jactionlint, labelmaker, lychee, oxipng, ShellCheck, shfmt, typos), the npm registry for npm tools (awesome-lint, npm, Wrangler), PyPI for the rest (bump-my-version, mdformat, Nuitka, pyproject-fmt, ruff, ty, yamllint, zizmor)
 - Bumps the packages pinned *alongside* a tool in its `uvx` environment too (mdformat's plugin set), which no other updater sees
 - Reviews the PEP 740 provenance of every file of each PyPI release it bumps a tool or package to, like `sync-uv-lock` does: a release with an unattested file, after a release attested on every file, keeps the previous pin. So does a release with no attested file, after one with some
 - Recomputes the SHA-256 checksums of the binary tools it bumps in the same pass, and downloads only their artifacts, so version bump and checksum land in one PR branch
-- Verifies each download against its upstream attestation before recording its checksum, with the pinned `gh`: SLSA build provenance for actionlint, Biome and gh, the immutable release attestation for shfmt and typos. A download that does not verify fails the job, and no pull request opens
-- Refreshes the bundled actionlint problem matcher from the tag of the actionlint it pins
+- Verifies each download against its upstream attestation before recording its checksum, with the pinned `gh`: SLSA build provenance for actionlint, Biome, gh and jactionlint, the immutable release attestation for shfmt and typos. A download that does not verify fails the job, and no pull request opens
+- Refreshes the bundled problem matchers of actionlint and jactionlint from the tag of the version it pins
 - Runs via `uv run` against the local editable source, rewriting `repomatic/tooling/registry.py` directly
 - **Runs on**: daily schedule and manual dispatch. Daily rather than weekly because the `minimum-release-age` cooldown already delays every adoption on its own, and a release becomes eligible on whatever weekday its cooldown expires
 - **Requires**:

@@ -37,6 +37,7 @@ from repomatic.config import Config, WorkflowConfig
 from repomatic.github import workflow_sync as ws
 from repomatic.github.workflow_files import jobs_of, load_workflow, workflow_triggers
 from repomatic.github.workflow_sync import (
+    LOW_TRUST_CACHE_TRIGGERS,
     PathsSpec,
     WorkflowTriggerInfo,
     _adapt_trigger_paths,
@@ -377,7 +378,8 @@ def test_generated_callers_pass_yamllint(tmp_path: Path) -> None:
 
 @pytest.mark.once
 @pytest.mark.real_http
-def test_generated_callers_pass_actionlint(tmp_path: Path) -> None:
+@pytest.mark.parametrize("linter", ("actionlint", "jactionlint"))
+def test_generated_callers_pass_workflow_linters(tmp_path: Path, linter: str) -> None:
     """Generated thin callers must be workflows GitHub will actually accept.
 
     Companion to the yamllint pass, and the stronger half of the pair: it
@@ -388,14 +390,15 @@ def test_generated_callers_pass_actionlint(tmp_path: Path) -> None:
     each fails at startup on the runner. For a generated caller that means
     failing in someone else's repository.
 
-    Marked `once`: it downloads the pinned actionlint binary, so one runner
-    suffices.
+    Both workflow linters of the registry read the output, since the Lint
+    workflow runs both: the cache checks of actionlint are one rule set the
+    other lacks.
+
+    Marked `once`: it downloads the pinned binary, so one runner suffices.
     """
-    skip_unless_tool_runs("actionlint")
-    assert (
-        run_tool("actionlint", extra_args=_materialize_thin_callers(tmp_path)) == 0
-    ), (
-        "actionlint rejects generated thin-caller output; its diagnostics are "
+    skip_unless_tool_runs(linter)
+    assert run_tool(linter, extra_args=_materialize_thin_callers(tmp_path)) == 0, (
+        f"{linter} rejects generated thin-caller output; its diagnostics are "
         "in the captured stdout above. Fix the renderers in "
         "repomatic/github/workflow_sync.py rather than any workflow in this "
         "repository: this output only ever lands in a downstream checkout."
@@ -680,20 +683,25 @@ def _patch_release_yaml(monkeypatch, body: str) -> None:
     monkeypatch.setattr(ws, "get_data_content", fake_get)
 
 
-def test_release_thin_caller_rewrites_local_action_ref(monkeypatch) -> None:
+@pytest.mark.parametrize("lane_prefix", ("$/", "./"))
+def test_release_thin_caller_rewrites_local_action_ref(
+    monkeypatch, lane_prefix: str
+) -> None:
     """Render rewrites the canonical local action ref and drops the checkout.
 
     The bundled release.yaml dogfoods the in-tree action via a local `./` ref
     (checking itself out first); the downstream caller must instead pin the
     cross-repo composite action (so its OIDC `job_workflow_ref` resolves to its
-    own release.yaml) and needs no checkout.
+    own release.yaml) and needs no checkout. Each lane is pinned whichever
+    local form calls it: GitHub's self-repository `$/`, or the workspace-relative
+    `./`.
     """
     _patch_release_yaml(
         monkeypatch,
         "---\n"
         "jobs:\n"
         "  build:\n"
-        "    uses: ./.github/workflows/_release-build.yaml\n"
+        f"    uses: {lane_prefix}.github/workflows/_release-build.yaml\n"
         "  publish-pypi:\n"
         "    permissions:\n"
         "      id-token: write\n"
@@ -704,7 +712,7 @@ def test_release_thin_caller_rewrites_local_action_ref(monkeypatch) -> None:
         "        with:\n"
         "          artifact-name: x\n"
         "  release:\n"
-        "    uses: ./.github/workflows/_release-engine.yaml\n",
+        f"    uses: {lane_prefix}.github/workflows/_release-engine.yaml\n",
     )
 
     content = generate_thin_caller("release.yaml", version="v9.9.9")
@@ -719,11 +727,12 @@ def test_release_thin_caller_rewrites_local_action_ref(monkeypatch) -> None:
 def test_release_thin_caller_drops_self_repository_ignores() -> None:
     """No downstream caller inherits the canonical entry's zizmor suppressions.
 
-    The canonical `release.yaml` keeps workspace-relative `uses: ./…` refs and
-    silences zizmor's `self-repository` audit inline on each one. Downstream
-    callers get pinned cross-repo refs, which the audit never fires on, so the
-    suppression is scaffolding: carried through it would trail a second `#`
-    comment past the version pin and push the line over yamllint's limit.
+    The `publish-pypi` step of the canonical `release.yaml` keeps its
+    workspace-relative `uses: ./…` ref and silences zizmor's `self-repository`
+    audit inline. Downstream callers get pinned cross-repo refs, which the audit
+    never fires on, so the suppression is scaffolding: carried through it would
+    trail a second `#` comment past the version pin and push the line over
+    yamllint's limit. No local ref of either form survives the render.
     """
     canonical = get_data_content("release.yaml")
     assert "zizmor: ignore[self-repository]" in canonical, (
@@ -735,6 +744,8 @@ def test_release_thin_caller_drops_self_repository_ignores() -> None:
         "release.yaml", version="v9.9.9", commit_sha="a" * 40
     )
     assert "zizmor:" not in content
+    assert "uses: $/" not in content
+    assert "uses: ./" not in content
     over_limit = [line for line in content.split("\n") if len(line) > 120]
     assert not over_limit, over_limit
 
@@ -2068,6 +2079,51 @@ def test_generate_thin_caller_spells_out_an_empty_forward() -> None:
     assert data["permissions"] == {}
     (job,) = data["jobs"].values()
     assert job["permissions"] == {}
+
+
+def test_thin_callers_cap_cache_access_on_low_trust_triggers() -> None:
+    """A caller that a low-trust trigger can start caps the cache of its call.
+
+    GitHub's read-only default for those triggers does not bind a called
+    workflow, which can still ask for cache writes: the `cache-mode: read` of
+    the managed job is the cap. A caller that only trusted triggers start keeps
+    the default, so the workflow it calls still saves its caches on `push`.
+    """
+    capped = set()
+    for filename in REUSABLE_WORKFLOWS:
+        data = load_workflow(generate_thin_caller(filename, DEFAULT_REPO, "v1.2.3"))
+        assert data is not None
+        low_trust = LOW_TRUST_CACHE_TRIGGERS.intersection(workflow_triggers(data))
+        for job_id, job in jobs_of(data):
+            if not str(job.get("uses", "")).startswith(DEFAULT_REPO):
+                continue
+            expected = "read" if low_trust else None
+            assert job.get("cache-mode") == expected, f"{filename}: {job_id}"
+            if expected:
+                capped.add(filename)
+    # Without a capped caller, the loop above would assert nothing.
+    assert capped
+
+
+def test_capped_workflows_ask_for_no_cache_writes() -> None:
+    """A workflow its callers cap at `cache-mode: read` asks for no more.
+
+    GitHub refuses to start a called workflow whose `cache-mode` asks for more
+    than the cap of its caller, so a `write` grant in one of these workflows
+    would break every caller of it at once.
+    """
+    checked = 0
+    for filename in REUSABLE_WORKFLOWS:
+        data = load_workflow(get_data_content(filename))
+        assert data is not None
+        if not LOW_TRUST_CACHE_TRIGGERS.intersection(workflow_triggers(data)):
+            continue
+        checked += 1
+        modes = [data.get("cache-mode")]
+        modes.extend(job.get("cache-mode") for _job_id, job in jobs_of(data))
+        declared = {str(mode) for mode in modes if mode}
+        assert not declared & {"write", "write-only"}, f"{filename}: {declared}"
+    assert checked
 
 
 def test_thin_caller_permissions_ignore_extra_jobs(tmp_path: Path) -> None:

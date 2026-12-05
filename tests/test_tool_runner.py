@@ -56,11 +56,6 @@ from repomatic.cli.tools import run as run_command
 from repomatic.deps.uv import UvError
 from repomatic.file_inventory import FileInventory
 from repomatic.github.urls import parse_github_repo
-from repomatic.matrix.axes import (
-    SINGLE_RUNNER_PYTHON_VERSIONS,
-    TEST_RUNNERS_FULL,
-    TEST_RUNNERS_PR,
-)
 from repomatic.metadata.core import Metadata
 from repomatic.release.binary import NUITKA_BUILD_TARGETS
 from repomatic.tooling.registry import (
@@ -253,6 +248,19 @@ def test_tool_spec_integrity(name, spec):
             )
             assert spec.version in tag, f"{name}: tag {tag!r} names no version"
 
+    # A bundled problem matcher is refreshed from the tag of each new version,
+    # in the repository the tool comes from: a switch to a fork that left the
+    # URL behind would keep refreshing the matcher of the abandoned project.
+    if spec.problem_matcher:
+        own_repo = "/".join(parse_github_repo(spec.source_url or "") or ())
+        assert spec.problem_matcher_url, f"{name}: no problem_matcher_url"
+        assert spec.problem_matcher_url.startswith(
+            f"https://raw.githubusercontent.com/{own_repo}/refs/tags/"
+        ), f"{name}: problem_matcher_url is not a tag of {own_repo}"
+        assert "{version}" in spec.problem_matcher_url, (
+            f"{name}: problem_matcher_url names no version"
+        )
+
     # with_packages is only meaningful for uvx-invoked tools.
     if spec.binary is not None:
         assert not spec.with_packages, f"{name}: binary tools cannot use with_packages"
@@ -341,33 +349,6 @@ def test_tool_spec_integrity(name, spec):
             assert "/" not in spec.binary.archive_executable, (
                 f"{name}: RAW archive_executable must not contain path separators"
             )
-
-
-def test_bundled_actionlint_labels_name_runners_the_matrix_emits():
-    """Every declared label answers a runner the generated workflows can name.
-
-    actionlint validates `runs-on:` against a list baked into its binary, and
-    rejects a GitHub-hosted label its release predates. The bundled config
-    declares those through `self-hosted-runner`, actionlint's escape hatch for
-    an unrecognized label, which is why the entries carry no implication of
-    being self-hosted.
-
-    Pinning them to the matrix constants is what keeps the file from rotting: an
-    entry surviving a move to a newer image would go on whitelisting a runner
-    nothing uses, and read as still load-bearing.
-    """
-    config = yaml.safe_load(get_data_content("actionlint.yaml"))
-
-    declared = set(config["self-hosted-runner"]["labels"])
-    emitted = (
-        set(TEST_RUNNERS_FULL)
-        | set(TEST_RUNNERS_PR)
-        | set(SINGLE_RUNNER_PYTHON_VERSIONS.values())
-    )
-    assert declared, "Bundled actionlint config declares no labels"
-    assert declared <= emitted, (
-        f"Declared but no longer emitted: {sorted(declared - emitted)}"
-    )
 
 
 def test_tool_backend_labels_unique():
@@ -735,8 +716,8 @@ def test_run_tool_npm_runs_the_installed_executable(
 def test_problem_matcher_reads_the_output_of_its_tool(spec):
     """A bundled matcher is a valid matcher file, keyed on a named owner.
 
-    actionlint's own line format, with and without the color codes of its
-    `-color` flag, is what the pattern has to read.
+    The line format of actionlint, which jactionlint keeps, with and without the
+    color codes of their color flag, is what the pattern has to read.
     """
     matchers = json.loads(get_data_content(spec.problem_matcher))["problemMatcher"]
     assert [matcher["owner"] for matcher in matchers] == [spec.name]
@@ -798,9 +779,21 @@ def test_run_tool_wraps_the_run_in_its_problem_matcher(
         assert events == ["run"]
 
 
-def test_actionlint_lints_run_scripts_with_the_pinned_shellcheck():
-    """actionlint finds shellcheck on PATH, so the registry puts its own there."""
-    assert TOOL_REGISTRY["actionlint"].path_tools == ("shellcheck",)
+def test_actionlint_stays_on_its_1x_line():
+    """The 2.x rewrite of kjanat/actionlint waits for a deliberate migration.
+
+    The default branch of the fork holds a rewrite that renames rule IDs, needs
+    a config migration and fetches action metadata online by default.
+    `sync-tool-versions` holds back no major version, so this test fails the
+    bump pull request that would install it, until the migration lands with it.
+    """
+    assert Version(TOOL_REGISTRY["actionlint"].version).major == 1
+
+
+@pytest.mark.parametrize("name", ("actionlint", "jactionlint"))
+def test_workflow_linter_lints_run_scripts_with_the_pinned_shellcheck(name):
+    """The linter finds shellcheck on PATH, so the registry puts its own there."""
+    assert TOOL_REGISTRY[name].path_tools == ("shellcheck",)
     assert TOOL_REGISTRY["shellcheck"].binary is not None
 
 

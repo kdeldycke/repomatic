@@ -1,0 +1,12 @@
+# Bundled default jactionlint configuration for repomatic.
+# Used as a fallback when no native .github/jactionlint.yaml exists.
+#
+# That file, or a [tool.jactionlint] table, REPLACES this one rather than
+# layering over it: restate `profile` there, or jactionlint runs its `default`
+# profile.
+#
+# The `correctness` profile runs the checks of actionlint, plus the bug
+# detectors of jactionlint. The `default` profile adds security and policy
+# rules, which overlap the audits zizmor already runs on the same files.
+# https://github.com/jdx/jactionlint/blob/main/docs/config.md#profiles
+profile: correctness

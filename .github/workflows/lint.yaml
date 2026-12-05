@@ -292,7 +292,8 @@ jobs:
           path: ~/.cache/repomatic/bin
           key: >-
             repomatic-${{ runner.os }}-${{ runner.arch }}-actionlint-${{
-            fromJSON(needs.metadata.outputs.metadata).tool_versions.actionlint }}-shellcheck-${{
+            fromJSON(needs.metadata.outputs.metadata).tool_versions.actionlint }}-jactionlint-${{
+            fromJSON(needs.metadata.outputs.metadata).tool_versions.jactionlint }}-shellcheck-${{
             fromJSON(needs.metadata.outputs.metadata).tool_versions.shellcheck }}
           restore-keys: |
             repomatic-${{ runner.os }}-${{ runner.arch }}-actionlint-
@@ -302,6 +303,11 @@ jobs:
         # `ToolSpec.path_tools` and `ToolSpec.problem_matcher` in
         # repomatic/tooling/registry.py.
         run: uv --no-progress run --frozen -- repomatic run actionlint
+      - name: Run jactionlint
+        # Runs after a failed actionlint step too, so one run reports the
+        # findings of both linters. Same runner contract as the step above.
+        if: ${{ !cancelled() }}
+        run: uv --no-progress run --frozen -- repomatic run jactionlint
 
   lint-workflow-security:
     name: 🔒 Lint workflow security
