@@ -291,22 +291,16 @@ jobs:
         with:
           path: ~/.cache/repomatic/bin
           key: >-
-            repomatic-${{ runner.os }}-${{ runner.arch }}-actionlint-${{
-            fromJSON(needs.metadata.outputs.metadata).tool_versions.actionlint }}-jactionlint-${{
+            repomatic-${{ runner.os }}-${{ runner.arch }}-jactionlint-${{
             fromJSON(needs.metadata.outputs.metadata).tool_versions.jactionlint }}-shellcheck-${{
             fromJSON(needs.metadata.outputs.metadata).tool_versions.shellcheck }}
           restore-keys: |
-            repomatic-${{ runner.os }}-${{ runner.arch }}-actionlint-
-      - name: Run actionlint
+            repomatic-${{ runner.os }}-${{ runner.arch }}-jactionlint-
+      - name: Run jactionlint
         # The tool runner puts the pinned shellcheck on PATH for the `run:`
-        # scripts, and registers actionlint's problem matcher for the run. See
+        # scripts, and registers jactionlint's problem matcher for the run. See
         # `ToolSpec.path_tools` and `ToolSpec.problem_matcher` in
         # repomatic/tooling/registry.py.
-        run: uv --no-progress run --frozen -- repomatic run actionlint
-      - name: Run jactionlint
-        # Runs after a failed actionlint step too, so one run reports the
-        # findings of both linters. Same runner contract as the step above.
-        if: ${{ !cancelled() }}
         run: uv --no-progress run --frozen -- repomatic run jactionlint
 
   lint-workflow-security:

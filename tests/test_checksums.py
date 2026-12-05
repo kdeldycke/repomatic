@@ -289,8 +289,8 @@ def test_download_sha256_hands_the_named_asset_to_the_verifier():
     ("tool", "expected"),
     [
         pytest.param(
-            "actionlint",
-            ["attestation", "verify", "{path}", "--repo", "kjanat/actionlint"],
+            "jactionlint",
+            ["attestation", "verify", "{path}", "--repo", "jdx/jactionlint"],
             id="build-provenance",
         ),
         pytest.param(

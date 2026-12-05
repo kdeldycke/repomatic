@@ -449,7 +449,7 @@ def plan_runner_changes(
       probe can reach.
 
     A label absent from the table is skipped, with no change: the image is
-    already gone, and `actionlint` fails the Lint workflow on an unknown label.
+    already gone, and `jactionlint` fails the Lint workflow on an unknown label.
 
     Only literal `runs-on:` values are rewritten, for either kind: one built
     from an expression draws on a matrix axis, which is the axis owner's to
@@ -490,7 +490,7 @@ def plan_runner_changes(
 
         if current is None:
             # Absent from the table: withdrawn. Deliberately not reported here,
-            # because `actionlint` already fails the Lint workflow on an unknown
+            # because `jactionlint` already fails the Lint workflow on an unknown
             # label, and does it for a matrix axis as well as a literal
             # `runs-on:`. Saying it again would duplicate a stronger check with
             # a weaker one.

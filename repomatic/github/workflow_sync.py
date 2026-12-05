@@ -134,9 +134,8 @@ someone outside the repository can influence its payload: see
 
 That default does not cap a called workflow, which can still declare
 `cache-mode: write`. A generated caller that one of these triggers can start
-therefore caps its managed job at `cache-mode: read`, which the
-`cache-call-unrestricted` check of actionlint requires. The set is the event
-list of that check.
+therefore caps its managed job at `cache-mode: read`. The set holds the events
+whose runs reach the caches of the default branch, without the trusted ones.
 """
 
 

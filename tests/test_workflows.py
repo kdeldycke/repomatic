@@ -527,9 +527,10 @@ GITHUB_DEFAULT_JOB_TIMEOUT = 360
 MAX_JOB_TIMEOUT = 45
 
 # The only keys GitHub accepts on a job that delegates via `uses:`. Quoted from
-# actionlint's own diagnostic, which rejects the file outright: "when a reusable
-# workflow is called with `uses`, `timeout-minutes` is not available". A caller
-# cannot cap the workflow it calls; the cap belongs on the callee's jobs.
+# jactionlint's own diagnostic, which rejects the file outright: "when a reusable
+# workflow is called with "uses", "timeout-minutes" is not available". A caller
+# cannot cap the time of the workflow it calls; that cap belongs on the callee's
+# jobs.
 REUSABLE_CALLER_KEYS = frozenset((
     "name",
     "uses",
@@ -538,6 +539,7 @@ REUSABLE_CALLER_KEYS = frozenset((
     "needs",
     "if",
     "permissions",
+    "cache-mode",
 ))
 
 
@@ -607,7 +609,7 @@ def test_reusable_callers_carry_no_forbidden_keys() -> None:
 
     GitHub fails the whole workflow at startup on any other key, so this
     catches a caller that grew a `timeout-minutes` (or a `runs-on`, or
-    `steps`) before actionlint runs in CI.
+    `steps`) before jactionlint runs in CI.
     """
     violations = [
         f"{workflow}:{job_id}:{key}"

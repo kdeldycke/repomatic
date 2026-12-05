@@ -5,10 +5,8 @@
 > [!WARNING]
 > This version is **not released yet** and is under active development.
 
-- **Breaking:** `repomatic run actionlint` now installs the [kjanat/actionlint](https://github.com/kjanat/actionlint) fork at `1.17.1`, whose cache checks flag a reusable workflow called on a low-trust trigger. Add `cache-mode: read` to such a job of your own.
-- Add [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` to `repomatic run`, and run it with its `correctness` profile in the `lint-github-actions` job.
+- **Breaking:** Replace actionlint with [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.jactionlint]`, and set `profile = "correctness"` there to keep the checks of actionlint.
 - Generated callers of `changelog.yaml` and `labels.yaml` now cap the cache access of the workflow they call with `cache-mode: read`.
-- Remove the bundled `actionlint.yaml`, whose `ubuntu-26.04` runner labels the pinned actionlint now knows.
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
 - The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.

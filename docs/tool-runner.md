@@ -109,7 +109,6 @@ All tools that support `[tool.X]` sections in `pyproject.toml`, whether natively
 
 | Tool                                                                                | Customizes                          | Section                                                                                              | Support                                                                                                                                   |
 | :---------------------------------------------------------------------------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| [actionlint](https://github.com/kjanat/actionlint)                                  | Workflow linting rules              | [`[tool.actionlint]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)    | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → YAML                                     |
 | [biome](https://biomejs.dev)                                                        | JSON/JS formatting and linting      | [`[tool.biome]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)         | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → JSON                                     |
 | [bump-my-version](https://callowayproject.github.io/bump-my-version/)               | Version bump patterns and files     | [`[tool.bumpversion]`](https://callowayproject.github.io/bump-my-version/reference/configuration/)   | Native                                                                                                                                    |
 | [coverage.py](https://coverage.readthedocs.io/en/latest/config.html)                | Code coverage reporting             | [`[tool.coverage.*]`](https://coverage.readthedocs.io/en/latest/config.html#configuration-reference) | Native                                                                                                                                    |
@@ -210,7 +209,7 @@ $ repomatic run shfmt --version 3.14.0 --checksum abc123... -- .
 
 ## Binary caching
 
-`repomatic run` downloads platform-specific binaries (actionlint, biome, gitleaks, labelmaker, lychee, etc.) from GitHub Releases. To avoid re-downloading on every invocation, binaries are cached under a platform-appropriate user cache directory:
+`repomatic run` downloads platform-specific binaries (biome, gitleaks, jactionlint, labelmaker, lychee, etc.) from GitHub Releases. To avoid re-downloading on every invocation, binaries are cached under a platform-appropriate user cache directory:
 
 | Platform | Default cache path                                          |
 | :------- | :---------------------------------------------------------- |

@@ -767,7 +767,7 @@ class ToolSpec:
     """Config filenames the tool auto-discovers, checked in order.
 
     Paths relative to repo root (e.g., `'zizmor.yaml'`,
-    `'.github/actionlint.yaml'`). Empty for tools with no config file.
+    `'.github/jactionlint.yaml'`). Empty for tools with no config file.
     """
 
     config_flag: str | None = None
@@ -1336,32 +1336,6 @@ def _fix_myst_directives(extra_args: Sequence[str]) -> None:
 # ---------------------------------------------------------------------------
 
 CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
-    "actionlint": {
-        (
-            LINUX,
-            AARCH64,
-        ): "81fa498f30f5dfadcc87fff0ff073281703fc56e9b50bc523b415c69aef0cccc",
-        (
-            LINUX,
-            X86_64,
-        ): "6bfe0f49f0e108b9b23732baf7de63bfa4d89174fa40f9cb98feb9676df3318f",
-        (
-            MACOS,
-            AARCH64,
-        ): "c19eed4942963cf37dd058dd5ad3871ad2c655062234de539cabc8405ad27342",
-        (
-            MACOS,
-            X86_64,
-        ): "5f7c36a84ba0a1dabfa3f7c50e784db610dba459c9ed4a84d388aa8fc74263c7",
-        (
-            WINDOWS,
-            AARCH64,
-        ): "dda77255d828995bdb64acc7c42278fb0143703f0775c1cf293b31dff370076b",
-        (
-            WINDOWS,
-            X86_64,
-        ): "7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8",
-    },
     "biome": {
         (
             LINUX,
@@ -1612,7 +1586,6 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 """
 
 VERSIONS: dict[str, str] = {
-    "actionlint": "1.17.1",
     "biome": "2.6.9",
     "gh": "2.106.0",
     "gitleaks": "8.30.1",
@@ -1697,95 +1670,6 @@ def typos_params(metadata: Metadata) -> list[str]:
 # ---------------------------------------------------------------------------
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
-    "actionlint": ToolSpec(
-        name="actionlint",
-        version="1.17.1",
-        native_config_files=(".github/actionlint.yaml", ".github/actionlint.yml"),
-        config_flag="--config-file",
-        native_format=NativeFormat.YAML,
-        default_flags=("-color",),
-        # actionlint lints the `run:` scripts with the shellcheck it finds on
-        # PATH, and skips them when there is none.
-        path_tools=("shellcheck",),
-        problem_matcher="actionlint-matcher.json",
-        problem_matcher_url=(
-            "https://raw.githubusercontent.com/kjanat/actionlint/refs/tags/v{version}"
-            "/.github/actionlint-matcher.json"
-        ),
-        # rhysd/actionlint has shipped no release since 1.7.12. kjanat's fork
-        # continues its 1.x line with the same binary, flags, config file and
-        # output format. Its default branch holds a 2.x rewrite, so the docs
-        # links follow the tag of the pinned release.
-        source_url="https://github.com/kjanat/actionlint",
-        config_docs_url="https://github.com/kjanat/actionlint/blob/v{version}/docs/config.md",
-        cli_docs_url="https://github.com/kjanat/actionlint/blob/v{version}/docs/usage.md",
-        binary=BinarySpec(
-            urls={
-                (
-                    LINUX,
-                    AARCH64,
-                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_linux_arm64.tar.gz",
-                (
-                    LINUX,
-                    X86_64,
-                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_linux_amd64.tar.gz",
-                (
-                    MACOS,
-                    AARCH64,
-                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_darwin_arm64.tar.gz",
-                (
-                    MACOS,
-                    X86_64,
-                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_darwin_amd64.tar.gz",
-                (
-                    WINDOWS,
-                    AARCH64,
-                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_windows_arm64.zip",
-                (
-                    WINDOWS,
-                    X86_64,
-                ): "https://github.com/kjanat/actionlint/releases/download/v{version}/actionlint_{version}_windows_amd64.zip",
-            },
-            checksums=CHECKSUMS["actionlint"],
-            attestation=Attestation.PROVENANCE,
-            archive_format={
-                ALL_PLATFORMS: ArchiveFormat.TAR_GZ,
-                WINDOWS: ArchiveFormat.ZIP,
-            },
-        ),
-        docs_notes=cleandoc(r"""
-            **Try it:**
-
-            ```shell-session
-            $ repomatic run actionlint
-            ```
-
-            **Minimal `[tool.actionlint]`:**
-
-            ```toml
-            [tool.actionlint.self-hosted-runner]
-            labels = ["my-linux-runner"]
-            ```
-
-            With no arguments actionlint lints every workflow under `.github/workflows`.
-            The `[tool.actionlint]` section is bridged to a temporary YAML config:
-            declaring self-hosted runner labels stops custom `runs-on:` values being
-            flagged as unknown.
-
-            repomatic installs [kjanat/actionlint](https://github.com/kjanat/actionlint),
-            which continues the 1.x line of
-            [rhysd/actionlint](https://github.com/rhysd/actionlint) since that project
-            stopped shipping releases. Its cache checks are on by default: a job that
-            calls a reusable workflow on a low-trust trigger, like `issues` or
-            `workflow_run`, has to cap its cache access with `cache-mode: read` or
-            `cache-mode: none`. The callers `repomatic init` writes already do.
-
-            The pinned ShellCheck goes on `PATH` for the run, which is what lints the
-            shell scripts of the `run:` steps. In GitHub Actions, repomatic also
-            registers actionlint's problem matcher, so each finding annotates the line
-            it names.
-            """),
-    ),
     "awesome-lint": ToolSpec(
         name="awesome-lint",
         version="2.3.0",
@@ -2044,7 +1928,13 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "jactionlint": ToolSpec(
         name="jactionlint",
         version="2.6.0",
-        native_config_files=(".github/jactionlint.yaml", ".github/jactionlint.yml"),
+        # jactionlint also reads the config files of actionlint, after its own.
+        native_config_files=(
+            ".github/jactionlint.yaml",
+            ".github/jactionlint.yml",
+            ".github/actionlint.yaml",
+            ".github/actionlint.yml",
+        ),
         config_flag="--config-file",
         native_format=NativeFormat.YAML,
         default_config="jactionlint.yaml",
@@ -2110,15 +2000,18 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             profile = "correctness"
             ```
 
-            jactionlint started as a fork of actionlint. Beyond the workflows, it also
-            lints composite actions, the Dependabot configuration and the Actions lock
-            file. The bundled default runs its `correctness` profile, which checks what
-            actionlint checks. Its `default` profile adds security and policy rules,
-            which overlap the audits of zizmor.
+            jactionlint started as a fork of
+            [rhysd/actionlint](https://github.com/rhysd/actionlint), which stopped
+            shipping releases. Beyond the workflows, it also lints composite actions,
+            the Dependabot configuration and the Actions lock file. The bundled default
+            runs its `correctness` profile, which checks what actionlint checks. Its
+            `default` profile adds security and policy rules, which overlap the audits
+            of zizmor.
 
             The `[tool.jactionlint]` section is bridged to a temporary YAML config, and
             replaces the bundled default whole: a table that omits `profile` runs the
-            `default` profile.
+            `default` profile. So does a `.github/actionlint.yaml` written for
+            actionlint, which jactionlint reads when it finds no config of its own.
 
             The pinned ShellCheck goes on `PATH` for the run, which is what lints the
             shell scripts of the `run:` steps. In GitHub Actions, repomatic also
@@ -2561,7 +2454,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
 
             ShellCheck lints shell scripts. With no arguments, it lints the files
             `shfmt` formats. That set leaves out Zsh files, which ShellCheck does not
-            support. repomatic also puts it on `PATH` for `repomatic run actionlint`,
+            support. repomatic also puts it on `PATH` for `repomatic run jactionlint`,
             which lints the `run:` scripts of the workflows with it. It reads its own
             `.shellcheckrc` and the `# shellcheck` directives of each script, so there
             is no `[tool.shellcheck]` section.

@@ -155,10 +155,10 @@ def test_an_unreadable_catalog_proposes_nothing() -> None:
     )
 
 
-def test_a_withdrawn_label_is_left_to_actionlint() -> None:
+def test_a_withdrawn_label_is_left_to_jactionlint() -> None:
     """A label the table no longer carries is not reported here.
 
-    `actionlint` already fails the Lint workflow on an unknown runner label,
+    `jactionlint` already fails the Lint workflow on an unknown runner label,
     at the matrix axis as well as at a literal `runs-on:`, so a second report
     would duplicate a stronger check. Nothing here can name a replacement
     anyway: the row is gone, and its family and architecture with it.

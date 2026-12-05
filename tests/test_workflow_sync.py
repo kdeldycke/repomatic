@@ -252,7 +252,7 @@ def test_no_python_literals_in_yaml(filename: str) -> None:
     block-style YAML.
 
     Kept alongside the two linter passes below, which do not subsume it.
-    actionlint rejects a leaked literal only where the workflow schema
+    jactionlint rejects a leaked literal only where the workflow schema
     constrains the value it landed in (a flow mapping under `schedule:`, which
     takes a list); the same leak inside a free-form value, a `paths:` entry or
     an input default, is well-formed YAML that both linters accept. This scans
@@ -310,7 +310,7 @@ def test_generated_caller_ends_with_one_newline(filename: str) -> None:
 PINNED_CALLER_SHA = "0" * 40
 """Placeholder commit SHA for the pinned `uses:` rendering.
 
-actionlint checks the *shape* of a `uses:` reference without resolving it, so a
+jactionlint checks the *shape* of a `uses:` reference without resolving it, so a
 synthetic SHA exercises that branch with no network lookup and no tie to a
 commit that has to keep existing.
 """
@@ -324,7 +324,7 @@ def _materialize_thin_callers(root: Path) -> list[str]:
     two differ in the trailing comment on the `uses:` line, so linting one
     leaves the other's rendering unchecked.
 
-    Files land under a `.github/workflows/` path because actionlint keys part
+    Files land under a `.github/workflows/` path because jactionlint keys part
     of its rule set on that location.
 
     :param root: Directory to build the workflow trees under.
@@ -378,8 +378,7 @@ def test_generated_callers_pass_yamllint(tmp_path: Path) -> None:
 
 @pytest.mark.once
 @pytest.mark.real_http
-@pytest.mark.parametrize("linter", ("actionlint", "jactionlint"))
-def test_generated_callers_pass_workflow_linters(tmp_path: Path, linter: str) -> None:
+def test_generated_callers_pass_jactionlint(tmp_path: Path) -> None:
     """Generated thin callers must be workflows GitHub will actually accept.
 
     Companion to the yamllint pass, and the stronger half of the pair: it
@@ -390,15 +389,14 @@ def test_generated_callers_pass_workflow_linters(tmp_path: Path, linter: str) ->
     each fails at startup on the runner. For a generated caller that means
     failing in someone else's repository.
 
-    Both workflow linters of the registry read the output, since the Lint
-    workflow runs both: the cache checks of actionlint are one rule set the
-    other lacks.
-
-    Marked `once`: it downloads the pinned binary, so one runner suffices.
+    Marked `once`: it downloads the pinned jactionlint binary, so one runner
+    suffices.
     """
-    skip_unless_tool_runs(linter)
-    assert run_tool(linter, extra_args=_materialize_thin_callers(tmp_path)) == 0, (
-        f"{linter} rejects generated thin-caller output; its diagnostics are "
+    skip_unless_tool_runs("jactionlint")
+    assert (
+        run_tool("jactionlint", extra_args=_materialize_thin_callers(tmp_path)) == 0
+    ), (
+        "jactionlint rejects generated thin-caller output; its diagnostics are "
         "in the captured stdout above. Fix the renderers in "
         "repomatic/github/workflow_sync.py rather than any workflow in this "
         "repository: this output only ever lands in a downstream checkout."

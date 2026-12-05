@@ -307,7 +307,7 @@ def test_set_tool_version_targets_one_tool():
     bumped = vs.set_tool_version(source, "gitleaks", "9.9.9")
     assert bumped.count('version="9.9.9"') == 1
     # A sibling tool is untouched.
-    assert f'version="{TOOL_REGISTRY["actionlint"].version}"' in bumped
+    assert f'version="{TOOL_REGISTRY["biome"].version}"' in bumped
     # Re-applying the same version is a no-op.
     assert vs.set_tool_version(bumped, "gitleaks", "9.9.9") == bumped
 
