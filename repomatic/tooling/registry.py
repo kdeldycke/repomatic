@@ -1939,7 +1939,8 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         native_format=NativeFormat.YAML,
         default_config="jactionlint.yaml",
         # The bare form of `--color` means "always": single-dash options, like
-        # actionlint's `-color`, exit with status 2.
+        # actionlint's `-color`, exit with status 2. A `NO_COLOR` environment
+        # variable still turns the colors off.
         default_flags=("--color",),
         # jactionlint lints the `run:` scripts with the shellcheck it finds on
         # PATH, and notes on stderr each one it skips when there is none.
