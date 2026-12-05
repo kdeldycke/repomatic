@@ -103,6 +103,15 @@ def shipped_files(package: str, version: str) -> dict[str, str] | None:
     return texts
 
 
+def _lf(text: str) -> str:
+    """Return *text* with its CRLF line endings turned into LF.
+
+    Skills and agents are Markdown prose, where a carriage return carries no
+    meaning of its own.
+    """
+    return text.replace("\r\n", "\n")
+
+
 def holds_edits(new: str, base: str, current: str) -> bool:
     """Whether *new* already holds every edit that turns *base* into *current*.
 
@@ -160,6 +169,10 @@ class LocalEditGuard:
     ) -> tuple[bool, str | None]:
         """Whether *new*, replacing *current*, loses a local edit, and the warning.
 
+        Line endings are no edit: a Windows checkout with `core.autocrlf` holds
+        each copy with CRLF line endings, where a release bundles LF. So the
+        texts are compared with LF line endings.
+
         :param label: The repository-relative path of the copy.
         :param source: The path of the bundled file under `data/`, like
             `skills/papaya/SKILL.md`.
@@ -170,8 +183,9 @@ class LocalEditGuard:
             *new* lacks one of its edits: see {func}`holds_edits`. When that
             release cannot be read, *lost* is `False`, and one warning for the
             whole run says nothing was checked. Otherwise `(False, None)`, as
-            for a change of trailing whitespace only.
+            for a change of trailing whitespace or of line endings only.
         """
+        current, new = _lf(current), _lf(new)
         if normalize_text(current) == normalize_text(new):
             return False, None
         # When the repository already pins the running release, that release
@@ -190,7 +204,7 @@ class LocalEditGuard:
             if RemovedAsset.digest(current) in self.shipped_digests:
                 return False, None
             base = shipped.get(source)
-            if base is not None and holds_edits(new, base, current):
+            if base is not None and holds_edits(new, _lf(base), current):
                 return False, None
         return True, (
             f"Overwrote local edits in {label}: it matches no file"

@@ -5916,10 +5916,14 @@ _PAPAYA_WHEEL = _wheel({"repomatic/data/skills/papaya/SKILL.md": b"Papaya skill.
 
 
 def _seed_copy(tmp_path: Path, target: str, text: str) -> None:
-    """Write *text* as the repository's copy of a bundled file."""
+    """Write *text* as the repository's copy of a bundled file, byte for byte.
+
+    `write_text` would turn each `\\n` into `\\r\\n` on Windows, so a test
+    that wants CRLF line endings writes them itself.
+    """
     path = tmp_path / target
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="UTF-8")
+    path.write_bytes(text.encode("UTF-8"))
 
 
 def _pin_adopted(tmp_path: Path, version: str) -> None:
@@ -6046,10 +6050,15 @@ def test_init_warns_on_an_overwritten_local_edit(
     assert result.overwritten_edits == ([target] if edited else [])
 
 
+@pytest.mark.parametrize("newline", ("\n", "\r\n"), ids=("lf", "crlf"))
 def test_init_ignores_a_trailing_whitespace_change(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pin_build
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pin_build, newline: str
 ) -> None:
-    """A copy differing in trailing whitespace alone holds no local edit."""
+    """A copy differing in trailing whitespace alone holds no local edit.
+
+    Neither do its line endings: a Windows checkout with `core.autocrlf` holds
+    the copy with CRLF line endings.
+    """
     pin_build("7.4.2")
     _pin_adopted(tmp_path, "7.4.1")
     # Nothing shipped matches: only the normalization keeps the copy clean.
@@ -6057,7 +6066,8 @@ def test_init_ignores_a_trailing_whitespace_change(
     entry = COMPONENTS_BY_NAME["skills"].entry("repomatic-topics")
     assert entry is not None
     bundled = files("repomatic.data").joinpath(entry.source, SKILL_FILENAME)
-    _seed_copy(tmp_path, _SKILL_TARGET, bundled.read_text(encoding="UTF-8") + "   ")
+    copy = bundled.read_text(encoding="UTF-8") + "   "
+    _seed_copy(tmp_path, _SKILL_TARGET, copy.replace("\n", newline))
 
     result = run_init(
         output_dir=tmp_path, components=("skills/repomatic-topics",), config=Config()
@@ -6085,6 +6095,7 @@ def test_init_ignores_a_trailing_whitespace_change(
         ),
     ),
 )
+@pytest.mark.parametrize("newline", ("\n", "\r\n"), ids=("lf", "crlf"))
 def test_init_merges_local_edits_into_the_new_copy(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -6096,13 +6107,15 @@ def test_init_merges_local_edits_into_the_new_copy(
     inserted: bool,
     base_path: str | None,
     edited: bool,
+    newline: str,
 ) -> None:
     """A copy loses no edit when the new copy already holds each of them.
 
     The adopted release bundled a base that differs from the new copy on its
     third line and on its third line from the end. The local copy changes the
     third line to the one the new copy holds, or to another one. It can also
-    gain a line in its middle.
+    gain a line in its middle. Its line endings are LF, or CRLF like on a
+    Windows checkout with `core.autocrlf`, which is no edit.
     """
     pin_build("7.4.2")
     _pin_adopted(tmp_path, "7.4.1")
@@ -6115,7 +6128,7 @@ def test_init_merges_local_edits_into_the_new_copy(
     if inserted:
         local.insert(len(lines) // 2, "Melon line.\n")
     _ship(monkeypatch, {base_path or source: "".join(base)})
-    _seed_copy(tmp_path, target, "".join(local))
+    _seed_copy(tmp_path, target, "".join(local).replace("\n", newline))
 
     result = run_init(output_dir=tmp_path, components=(component,), config=Config())
 
