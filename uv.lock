@@ -13,7 +13,6 @@ exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for 
 exclude-newer-span = "P1W"
 
 [options.exclude-newer-package]
-nuitka = "2026-11-28T00:00:00Z"
 repomatic = { timestamp = "0001-01-01T00:00:00Z", span = "PT0S" }
 ty = "2026-12-02T00:00:00Z"
 
@@ -236,7 +235,7 @@ wheels = [
 
 [[package]]
 name = "click-extra"
-version = "10.3.1"
+version = "10.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -246,9 +245,9 @@ dependencies = [
     { name = "wcmatch" },
     { name = "wcwidth" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/18/50/a7ecb15b045cbad2fb4ab5f23bce1f16d6305bd687ca62eef8abeedd1dd4/click_extra-10.3.1.tar.gz", hash = "sha256:1289c8e1eb7cf871a7eab64bb8cf91374e9ad99ffec5cd61619a890ce1f0adef", size = 2057571, upload-time = "2026-11-21T12:32:44.591Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f8/e3/59ccec0ba318598efc66827a9c90b83b313c3b51843c2e273a1f036eda52/click_extra-10.4.0.tar.gz", hash = "sha256:592c101ba95e964f026316ce686005e5839d091bba393f04e5613719e6b0fd0c", size = 2111791, upload-time = "2026-11-27T10:40:40.588Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/64/6e12eecc3c75617f4b6316a8356981e592a26a78b935a241dd6b56fa1210/click_extra-10.3.1-py3-none-any.whl", hash = "sha256:31ad96694f000307dbc461968eca2c80d058aa6799c8adc74fdd0ea4ffc31069", size = 790169, upload-time = "2026-11-21T12:32:42.667Z" },
+    { url = "https://files.pythonhosted.org/packages/54/87/a2b0486d1cce9cab7c371e43e4b7a8749863af356b1ec7ae273e4f220296/click_extra-10.4.0-py3-none-any.whl", hash = "sha256:2fdf42451c8303ac3ec4ab867aa5d2426f62d4a25691b04fd10f52d1f5ddf9b9", size = 802069, upload-time = "2026-11-27T10:40:38.959Z" },
 ]
 
 [package.optional-dependencies]
