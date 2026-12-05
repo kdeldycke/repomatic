@@ -1,5 +1,10 @@
 # Changelog
 
+## [`8.7.1.dev0` (unreleased)](https://github.com/kdeldycke/repomatic/compare/v8.7.0...main)
+
+> [!WARNING]
+> This version is **not released yet** and is under active development.
+
 ## [`8.7.0` (2026-12-05)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v8.7.0)
 
 - **Breaking:** Replace actionlint with [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.jactionlint]`, and set `profile = "correctness"` there to keep the checks of actionlint.
