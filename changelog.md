@@ -19,6 +19,9 @@
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)
 
+> [!NOTE]
+> `8.6.0` is available on [🐍 PyPI](https://pypi.org/project/repomatic/8.6.0/) and [🐙 GitHub](https://github.com/kdeldycke/repomatic/releases/tag/v8.6.0).
+
 - **Breaking:** Replace mypy with ty `1.0.0` in the `lint-types` job, `repomatic run` and `repomatic init`, which drops `run mypy`, `init mypy` and the `mypy_params` metadata key. Rewrite each `# type: ignore[code]` as `# ty: ignore[rule]`: ty skips mypy codes.
 - The `lint-types` job now turns each type error into an annotation on the line it names.
 - Add `workflow.extend-paths`, which appends entries to the `paths:` filter of one workflow and, unlike a `workflow.paths` override, keeps its canonical list.
