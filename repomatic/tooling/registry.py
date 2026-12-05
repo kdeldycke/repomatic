@@ -58,6 +58,15 @@ commits to. The `file://` docs-fragment entry in `[tool.lychee]` stays either
 way: `lychee` reads the Markdown source, which holds neither MyST `(target)=`
 labels nor the anchors directives generate at build time.
 ```
+
+```{todo}
+Set `reads_pyproject=True` on the `jactionlint` entry once `jactionlint` reads
+`[tool.jactionlint]` from `pyproject.toml`, as asked in
+[jdx/jactionlint#381](https://github.com/jdx/jactionlint/discussions/381). Then
+comment on [rhysd/actionlint#623](https://github.com/rhysd/actionlint/issues/623),
+the same request to `actionlint`, to say that the fork supports it. Delete this
+item if jdx declines the idea.
+```
 """
 
 from __future__ import annotations
