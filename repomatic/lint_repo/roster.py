@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from ..checks import CheckResult
 from ..cloudflare.r2 import PAGES_LIMIT_LABEL
 from ..components import SyncMode
+from ..github.dependabot import DependabotConfig
 from ..github.outputs import AnnotationLevel
 from ..github.token import PAT_PERMISSION_PROBES
 from .pins import (
@@ -83,6 +84,7 @@ from .tool_config import (
     check_bootstrap_config_drift,
     check_gitignore_default_rules,
     check_gitleaks_default_rules,
+    check_superseded_dependabot_updates,
     check_superseded_local_excludes,
 )
 from .workflows import (
@@ -198,6 +200,12 @@ BOOTSTRAP_SECTIONS = ", ".join(
     f"`[{comp.tool_section}]`" for comp in SyncMode.BOOTSTRAP.components()
 )
 """The tool sections `init` seeds once, for the `bootstrap-config-drift` entry."""
+
+DEPENDABOT_COVERAGE = _enumerate(
+    f"`{ecosystem}` (`{job}`)"
+    for ecosystem, job in DependabotConfig.COVERED_ECOSYSTEMS.items()
+)
+"""The ecosystems repomatic updates, for the `superseded-dependabot-updates` entry."""
 
 
 REPO_CHECKS: tuple[RepoCheck, ...] = (
@@ -826,6 +834,31 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " is reported with its reason in place of the warning"
         ),
         applies=lambda ctx: ctx.config.gitignore.sync,
+    ),
+    RepoCheck(
+        "superseded-dependabot-updates",
+        check_superseded_dependabot_updates,
+        summary=(
+            "No Dependabot update duplicates a repomatic job, unless its"
+            " ecosystem is declined with a reason"
+        ),
+        description=(
+            "Warns while `.github/dependabot.yml` or `.github/dependabot.yaml`"
+            " asks Dependabot for an ecosystem that a repomatic job updates:"
+            f" {DEPENDABOT_COVERAGE}. Each bump then arrives twice, as two pull"
+            " requests. An entry counts only on the repository root, and only"
+            " while `[tool.repomatic]` leaves its job on. `pip` never counts:"
+            " `sync-uv-lock` updates no `requirements.txt`, no `Pipfile` and no"
+            " specifier of `pyproject.toml`. The"
+            " [`sync-repomatic`](#sync-repomatic-sync-repomatic) job deletes a"
+            " file whose every entry counts, through `repomatic init"
+            " --delete-unmodified`. In any other file, the warning names the"
+            " entries to remove by hand. A file that does not parse is reported"
+            " as skipped. An ecosystem named under `[tool.repomatic]"
+            " lint-repo.declined`, below `dependabot.updates`, is reported with"
+            " its reason in place of the warning, and any entry below"
+            " `dependabot` keeps the file"
+        ),
     ),
     RepoCheck(
         "inline-pins-match-upstream",

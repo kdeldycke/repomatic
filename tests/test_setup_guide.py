@@ -35,7 +35,9 @@ from click.testing import CliRunner
 
 from repomatic.checks import CheckResult
 from repomatic.cli.main import repomatic as repomatic_cli
+from repomatic.config import Config, LintRepoConfig
 from repomatic.github.gh import GhCommandError
+from repomatic.lint_repo.context import LintContext
 from repomatic.lint_repo.settings import REPOSITORY_FEATURES
 from repomatic.setup_guide import CANNOT_VERIFY, SETUP_STEPS
 from repomatic.templating import PrTemplate
@@ -1050,6 +1052,69 @@ def test_setup_guide_probes_each_step_once():
     ):
         _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
     assert probe.call_count == 1
+
+
+DEPENDABOT_STEP = next(
+    step for step in SETUP_STEPS if step.placeholder == "step_dependabot"
+)
+"""The setup step that asks to stop the Dependabot updates repomatic runs."""
+
+ACTIONS_ONLY_DEPENDABOT = (
+    "version: 2\nupdates:\n  - package-ecosystem: github-actions\n    directory: /\n"
+)
+"""A Dependabot config asking for an update that `sync-action-pins` runs."""
+
+CARGO_ONLY_DEPENDABOT = (
+    "version: 2\nupdates:\n  - package-ecosystem: cargo\n    directory: /\n"
+)
+"""A Dependabot config asking for an update no repomatic job runs."""
+
+
+@pytest.mark.parametrize(
+    ("text", "declined", "alerts", "passed"),
+    (
+        pytest.param(None, {}, True, True, id="no-config"),
+        pytest.param(ACTIONS_ONLY_DEPENDABOT, {}, True, False, id="covered-entry"),
+        pytest.param(CARGO_ONLY_DEPENDABOT, {}, True, True, id="uncovered-only"),
+        pytest.param("updates: [\n", {}, True, False, id="unparseable"),
+        pytest.param(
+            ACTIONS_ONLY_DEPENDABOT,
+            {"dependabot": {"updates": {"github-actions": "Orchard closed."}}},
+            True,
+            True,
+            id="declined",
+        ),
+        pytest.param(
+            CARGO_ONLY_DEPENDABOT,
+            {"dependabot": {"updates": {"cargo": "Orchard closed."}}},
+            True,
+            True,
+            id="record-declining-nothing",
+        ),
+        pytest.param(None, {}, False, False, id="alerts-off"),
+    ),
+)
+def test_setup_guide_dependabot_step_stays_open_while_dependabot_duplicates_a_job(
+    text, declined, alerts, passed, tmp_path, monkeypatch
+):
+    """The step reads the verdict of the `superseded-dependabot-updates` check.
+
+    It stays open while a file asks for an update a repomatic job runs, and
+    while one does not parse. A record entry that declines nothing is a
+    `lint-repo` warning only: it names no Dependabot setting to fix.
+    """
+    monkeypatch.chdir(tmp_path)
+    if text is not None:
+        target = tmp_path / ".github" / "dependabot.yml"
+        target.parent.mkdir()
+        target.write_text(text, encoding="UTF-8")
+    ctx = LintContext(
+        config=Config(lint_repo=LintRepoConfig(declined=declined)),
+        repo=REPO_SLUG,
+        has_pat=True,
+    )
+    ctx.__dict__["pat_permissions"] = pat_results() if alerts else MISSING_ALERTS_PAT
+    assert DEPENDABOT_STEP.outcome(ctx) is passed
 
 
 @pytest.mark.parametrize(

@@ -49,6 +49,7 @@ from .lint_repo.settings import (
     check_sha_pinning_required,
 )
 from .lint_repo.site import check_pages_deployment_source
+from .lint_repo.tool_config import dependabot_kept_ecosystems
 from .pypi import (
     PYPI_TRUSTED_PUBLISHER_WORKFLOW,
     pypi_trusted_publisher_settings_url,
@@ -151,16 +152,36 @@ def _token_ok(ctx: LintContext) -> bool:
     )
 
 
-def _dependabot_ok(ctx: LintContext) -> bool:
-    """Whether vulnerability alerts are confirmed enabled.
+def _combine_verdicts(verdicts: Iterable[bool | None]) -> bool | None:
+    """Combine several verdicts into one: a failure wins, then an unknown."""
+    seen = set(verdicts)
+    if False in seen:
+        return False
+    if None in seen:
+        return None
+    return True
 
-    Piggybacks the Dependabot alerts permission probe, which only answers
-    `200` when the alerts themselves are on.
+
+def _dependabot_ok(ctx: LintContext) -> bool | None:
+    """Whether vulnerability alerts are on, and Dependabot duplicates no repomatic job.
+
+    The alerts piggyback the Dependabot alerts permission probe, which only
+    answers `200` when the alerts themselves are on.
+
+    Each Dependabot config gets the verdict that the
+    `superseded-dependabot-updates` check of `lint-repo` reports for it, per
+    {meth}`~repomatic.github.dependabot.DependabotConfig.verdict`: the step
+    stays open while a file asks for an update a repomatic job runs, and while
+    one does not parse. The findings of that check about the
+    `lint-repo.declined` record do not count: they name no Dependabot setting.
     """
     alerts = (
         ctx.pat_permissions.get("vulnerability_alerts") if ctx.pat_permissions else None
     )
-    return bool(alerts and alerts.passed)
+    if not (alerts and alerts.passed):
+        return False
+    kept = dependabot_kept_ecosystems(ctx.config)
+    return _combine_verdicts(config.verdict(kept) for config in ctx.dependabot_configs)
 
 
 def _probe_setting(
@@ -178,12 +199,7 @@ def _probe_setting(
         return False
     produced = check(ctx)
     results = (produced,) if isinstance(produced, CheckResult) else tuple(produced)
-    verdicts = {result.passed for result in results}
-    if False in verdicts:
-        return False
-    if None in verdicts:
-        return None
-    return True
+    return _combine_verdicts(result.passed for result in results)
 
 
 def _probe_trusted_publisher(ctx: LintContext) -> bool | None:

@@ -15,6 +15,7 @@
 
    repomatic.github.caches
    repomatic.github.ci_status
+   repomatic.github.dependabot
    repomatic.github.dev_release
    repomatic.github.event
    repomatic.github.gh

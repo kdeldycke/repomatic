@@ -48,6 +48,8 @@ from repomatic.config import (
     load_repomatic_config,
 )
 from repomatic.deps.pins import Candidate
+from repomatic.deps.sync import OPERATIONS_BY_NAME
+from repomatic.github.dependabot import ROOT_ACTION_FILES, DependabotConfig
 from repomatic.github.gh import GhCommandError
 from repomatic.github.labels import (
     LabelConfigError,
@@ -120,12 +122,14 @@ from repomatic.lint_repo.site import (
     check_wrangler_config,
 )
 from repomatic.lint_repo.tool_config import (
+    DEPENDABOT_DECLINED_PATH,
     GITIGNORE_DECLINED_PATH,
     RETIRED_TEMPLATE_EXCLUDES,
     anchored_exclude_core,
     check_bootstrap_config_drift,
     check_gitignore_default_rules,
     check_gitleaks_default_rules,
+    check_superseded_dependabot_updates,
     check_superseded_local_excludes,
     missing_template_entries,
     template_member_name,
@@ -1806,6 +1810,392 @@ def test_gitignore_default_rules_applies_only_while_the_sync_runs():
     unsynced = LintContext(config=Config(gitignore=GitignoreConfig(sync=False)))
     assert check.applies(synced)
     assert not check.applies(unsynced)
+
+
+ACTIONS_UPDATE = "  - package-ecosystem: github-actions\n    directory: /\n"
+"""A Dependabot `updates` entry that `sync-action-pins` covers."""
+
+CARGO_UPDATE = "  - package-ecosystem: cargo\n    directory: /\n"
+"""A Dependabot `updates` entry no repomatic job covers."""
+
+PIP_UPDATE = "  - package-ecosystem: pip\n    directory: /\n"
+"""A Dependabot `updates` entry for the `pip` ecosystem, which no job covers."""
+
+UV_UPDATE = "  - package-ecosystem: uv\n    directory: /\n"
+"""A Dependabot `updates` entry that `sync-uv-lock` covers."""
+
+
+def _dependabot_text(*entries: str) -> str:
+    """A Dependabot config holding *entries* in its `updates` list."""
+    return "version: 2\nupdates:\n" + "".join(entries)
+
+
+def _dependabot(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    text: str | None,
+    *,
+    name: str = "dependabot.yml",
+    config: Config | None = None,
+) -> LintContext:
+    """A context run from *tmp_path*, holding *text* as `.github/<name>`.
+
+    No file is written when *text* is `None`.
+    """
+    monkeypatch.chdir(tmp_path)
+    if text is not None:
+        target = tmp_path / ".github" / name
+        target.parent.mkdir(exist_ok=True)
+        target.write_text(text, encoding="UTF-8")
+    return LintContext(config=config or Config())
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "passed"),
+    (
+        pytest.param(None, "dependabot.yml", True, id="missing-file"),
+        pytest.param(
+            _dependabot_text(ACTIONS_UPDATE, UV_UPDATE),
+            "dependabot.yml",
+            False,
+            id="covered-entries-only",
+        ),
+        pytest.param(
+            _dependabot_text(ACTIONS_UPDATE, CARGO_UPDATE, UV_UPDATE),
+            "dependabot.yml",
+            False,
+            id="mixed",
+        ),
+        pytest.param(
+            _dependabot_text(CARGO_UPDATE, PIP_UPDATE),
+            "dependabot.yml",
+            True,
+            id="uncovered-only",
+        ),
+        pytest.param("updates: [\n", "dependabot.yml", None, id="unparseable"),
+        pytest.param(
+            _dependabot_text(ACTIONS_UPDATE),
+            "dependabot.yaml",
+            False,
+            id="yaml-spelling",
+        ),
+    ),
+)
+def test_superseded_dependabot_updates(text, name, passed, tmp_path, monkeypatch):
+    """Only a file asking for an update a repomatic job runs fails.
+
+    An unparseable file is indeterminate: nothing tells which updates it asks
+    for, so it neither passes nor fails.
+    """
+    ctx = _dependabot(tmp_path, monkeypatch, text, name=name)
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [passed]
+    if text is not None:
+        assert f"`.github/{name}`" in results[0].message
+
+
+def test_superseded_dependabot_updates_names_the_covered_entries(tmp_path, monkeypatch):
+    """The warning names each covered entry with its job, and keeps the file.
+
+    The uncovered entry is named only as the reason the file stays, so the
+    deletion of `init` is not offered.
+    """
+    text = _dependabot_text(ACTIONS_UPDATE, CARGO_UPDATE, UV_UPDATE)
+    (result,) = check_superseded_dependabot_updates(
+        _dependabot(tmp_path, monkeypatch, text)
+    )
+    assert result.passed is False
+    assert (
+        "so each bump arrives twice: `github-actions` on `/` (`sync-action-pins`),"
+        " `uv` on `/` (`sync-uv-lock`)." in result.message
+    )
+    assert (
+        "Remove them by hand, since the file also asks for updates no repomatic"
+        " job runs: `cargo` on `/`." in result.message
+    )
+    assert "--delete-unmodified" not in result.message
+    assert (
+        "as `dependabot.updates.github-actions`, `dependabot.updates.uv`."
+        in result.message
+    )
+
+
+def test_superseded_dependabot_updates_names_the_deletion_of_a_superseded_file(
+    tmp_path, monkeypatch
+):
+    """A file of covered entries alone points at the `init` deletion."""
+    text = _dependabot_text(ACTIONS_UPDATE, UV_UPDATE)
+    (result,) = check_superseded_dependabot_updates(
+        _dependabot(tmp_path, monkeypatch, text)
+    )
+    assert "`repomatic init --delete-unmodified`" in result.message
+    assert "by hand" not in result.message
+
+
+@pytest.mark.parametrize(
+    "directory",
+    ('"/"', '"."', '"/."', '"./"', '""'),
+)
+def test_superseded_dependabot_updates_reads_each_spelling_of_the_root(
+    directory, tmp_path, monkeypatch
+):
+    """Every spelling of the repository root counts as the root."""
+    text = _dependabot_text(f"  - package-ecosystem: uv\n    directory: {directory}\n")
+    results = tuple(
+        check_superseded_dependabot_updates(_dependabot(tmp_path, monkeypatch, text))
+    )
+    assert [result.passed for result in results] == [False]
+
+
+@pytest.mark.parametrize(
+    ("entry", "repomatic"),
+    (
+        pytest.param(PIP_UPDATE, {}, id="pip"),
+        pytest.param(
+            "  - package-ecosystem: uv\n    directory: /docs\n", {}, id="subdirectory"
+        ),
+        pytest.param(
+            '  - package-ecosystem: uv\n    directories: ["/", "/docs"]\n',
+            {},
+            id="root-and-subdirectory",
+        ),
+        pytest.param(
+            "  - package-ecosystem: github-actions\n"
+            "    directory: /.github/actions/fig\n",
+            {},
+            id="composite-action",
+        ),
+        pytest.param("  - package-ecosystem: uv\n", {}, id="no-directory"),
+        pytest.param(UV_UPDATE, {"uv-lock": {"sync": False}}, id="uv-lock-off"),
+        pytest.param(
+            ACTIONS_UPDATE, {"action-pins": {"sync": False}}, id="action-pins-off"
+        ),
+    ),
+)
+def test_superseded_dependabot_updates_leaves_an_uncovered_entry_alone(
+    entry, repomatic, tmp_path, monkeypatch
+):
+    """An entry counts only on the root, and only while its job runs.
+
+    `sync-uv-lock` re-locks the root `uv.lock` alone, and a job turned off in
+    `[tool.repomatic]` leaves its ecosystem to Dependabot.
+    """
+    config = load_repomatic_config({"tool": {"repomatic": repomatic}})
+    ctx = _dependabot(tmp_path, monkeypatch, _dependabot_text(entry), config=config)
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [True]
+
+
+@pytest.mark.parametrize("name", ROOT_ACTION_FILES)
+def test_superseded_dependabot_updates_leaves_a_published_action_to_dependabot(
+    name, tmp_path, monkeypatch
+):
+    """Dependabot reads the root action metadata, which `sync-action-pins` skips."""
+    ctx = _dependabot(tmp_path, monkeypatch, _dependabot_text(ACTIONS_UPDATE))
+    (tmp_path / name).write_text("name: Fig\n", encoding="UTF-8")
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [True]
+
+
+def test_superseded_dependabot_updates_passes_a_file_asking_for_nothing(
+    tmp_path, monkeypatch
+):
+    """A file with no `updates` asks for no update, so it duplicates none."""
+    ctx = _dependabot(tmp_path, monkeypatch, "version: 2\n")
+    (result,) = check_superseded_dependabot_updates(ctx)
+    assert result.passed is True
+    assert not ctx.dependabot_configs[0].superseded
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    (
+        pytest.param("updates: [\n", "not valid YAML at line", id="invalid-yaml"),
+        pytest.param("- fig\n", "not a YAML mapping", id="list-document"),
+        pytest.param("", "not a YAML mapping", id="empty-file"),
+        pytest.param("updates: fig\n", "`updates` is not a list", id="updates-text"),
+        pytest.param(
+            "updates: [fig]\n", "an `updates` entry is not a mapping", id="entry-text"
+        ),
+        pytest.param(
+            "updates:\n  - directory: /\n",
+            "names no `package-ecosystem`",
+            id="no-ecosystem",
+        ),
+        pytest.param(
+            "updates:\n  - package-ecosystem: uv\n    directory: [/]\n",
+            "the `uv` entry names a directory that is not text",
+            id="directory-list",
+        ),
+        pytest.param(
+            "updates:\n  - package-ecosystem: uv\n    directories: /\n",
+            "the `uv` entry names a directory that is not text",
+            id="directories-text",
+        ),
+    ),
+)
+def test_dependabot_config_keeps_the_reason_it_cannot_read_a_file(text, error):
+    """A file it cannot read is neither clean nor superseded."""
+    config = DependabotConfig.parse(
+        ".github/dependabot.yml", text, DependabotConfig.COVERED_ECOSYSTEMS
+    )
+    assert config.error is not None
+    assert error in config.error
+    assert config.updates == ()
+    assert config.verdict() is None
+    assert not config.superseded
+
+
+@pytest.mark.parametrize(
+    ("ecosystem", "job"), tuple(DependabotConfig.COVERED_ECOSYSTEMS.items())
+)
+def test_covered_ecosystems_name_a_dependency_updater(ecosystem, job, tmp_path):
+    """Each covered ecosystem names a dependency updater, which its switch stops.
+
+    `DependabotConfig.updaters` reads the switch of `sync-X` as `X.sync`, so
+    the updater's own key must follow that shape.
+    """
+    operation = OPERATIONS_BY_NAME[job]
+    assert operation.config_key == f"{job.removeprefix('sync-')}.sync"
+    assert DependabotConfig.updaters(Config(), tmp_path)[ecosystem] == job
+    table, _, key = operation.config_key.partition(".")
+    config = load_repomatic_config({"tool": {"repomatic": {table: {key: False}}}})
+    assert ecosystem not in DependabotConfig.updaters(config, tmp_path)
+
+
+def test_superseded_dependabot_updates_declines_an_ecosystem(tmp_path, monkeypatch):
+    """A kept ecosystem is reported with its reason, in place of the warning."""
+    config = Config(lint_repo=_declining(*DEPENDABOT_DECLINED_PATH, "github-actions"))
+    ctx = _dependabot(
+        tmp_path, monkeypatch, _dependabot_text(ACTIONS_UPDATE), config=config
+    )
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [None, True]
+    assert results[0].message == (
+        "`.github/dependabot.yml` keeps `github-actions` with Dependabot:"
+        " Orchard closed."
+    )
+    assert "no other update" in results[1].message
+
+
+def test_superseded_dependabot_updates_reports_what_a_decline_leaves(
+    tmp_path, monkeypatch
+):
+    """The other covered entries stay reported, and the record keeps the file."""
+    config = Config(lint_repo=_declining(*DEPENDABOT_DECLINED_PATH, "github-actions"))
+    text = _dependabot_text(ACTIONS_UPDATE, UV_UPDATE)
+    ctx = _dependabot(tmp_path, monkeypatch, text, config=config)
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [None, False]
+    assert "`uv` on `/` (`sync-uv-lock`)" in results[1].message
+    assert "`github-actions` on" not in results[1].message
+    assert "keeps the file from the deletion" in results[1].message
+
+
+def test_superseded_dependabot_updates_wants_a_reason(tmp_path, monkeypatch):
+    """An ecosystem mapped to no reason stays reported, and so does the entry."""
+    lint_repo_table = LintRepoConfig(
+        declined={"dependabot": {"updates": {"github-actions": ""}}}
+    )
+    ctx = _dependabot(
+        tmp_path,
+        monkeypatch,
+        _dependabot_text(ACTIONS_UPDATE),
+        config=Config(lint_repo=lint_repo_table),
+    )
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [False, False]
+    assert "`github-actions` on `/`" in results[0].message
+    assert "gives no reason" in results[1].message
+
+
+@pytest.mark.parametrize(
+    ("leaf", "verdict"),
+    (
+        pytest.param(
+            (*DEPENDABOT_DECLINED_PATH, "cargo"),
+            "no Dependabot config asks for `cargo` updates that a repomatic job runs",
+            id="uncovered-ecosystem",
+        ),
+        pytest.param(
+            (*DEPENDABOT_DECLINED_PATH, "uv"),
+            "no Dependabot config asks for `uv` updates that a repomatic job runs",
+            id="ecosystem-the-file-lacks",
+        ),
+        pytest.param(
+            ("dependabot", "github-actions"),
+            "names one ecosystem, as the key after `dependabot.updates`",
+            id="ecosystem-outside-the-list",
+        ),
+        pytest.param(
+            DEPENDABOT_DECLINED_PATH,
+            "names one ecosystem, as the key after `dependabot.updates`",
+            id="list",
+        ),
+    ),
+)
+def test_superseded_dependabot_updates_reports_an_entry_that_declines_nothing(
+    leaf, verdict, tmp_path, monkeypatch
+):
+    """A record that keeps no reported ecosystem is reported in its turn."""
+    ctx = _dependabot(
+        tmp_path,
+        monkeypatch,
+        _dependabot_text(CARGO_UPDATE, PIP_UPDATE),
+        config=Config(lint_repo=_declining(*leaf)),
+    )
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [True, False]
+    assert "declines nothing" in results[1].message
+    assert verdict in results[1].message
+
+
+def test_superseded_dependabot_updates_judges_no_record_beside_an_unreadable_file(
+    tmp_path, monkeypatch
+):
+    """A file that does not parse may hold the ecosystem a record keeps."""
+    ctx = _dependabot(
+        tmp_path,
+        monkeypatch,
+        "updates: [\n",
+        config=Config(lint_repo=_declining(*DEPENDABOT_DECLINED_PATH, "uv")),
+    )
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [None]
+
+
+def test_superseded_dependabot_updates_reads_both_spellings(tmp_path, monkeypatch):
+    """GitHub accepts both extensions, so a repository holding both gets two lines."""
+    ctx = _dependabot(tmp_path, monkeypatch, _dependabot_text(ACTIONS_UPDATE))
+    (tmp_path / ".github" / "dependabot.yaml").write_text(
+        _dependabot_text(CARGO_UPDATE), encoding="UTF-8"
+    )
+    results = tuple(check_superseded_dependabot_updates(ctx))
+    assert [result.passed for result in results] == [False, True]
+    assert "`.github/dependabot.yml`" in results[0].message
+    assert "`.github/dependabot.yaml`" in results[1].message
+
+
+def test_superseded_dependabot_updates_roster_entry_needs_no_repository(
+    tmp_path, monkeypatch
+):
+    """The roster runs the check on the checkout alone, no repository named."""
+    check = _roster_check("superseded-dependabot-updates")
+    ctx = _dependabot(tmp_path, monkeypatch, _dependabot_text(UV_UPDATE))
+    assert ctx.repo is None
+    assert check.applies(ctx)
+    assert [result.passed for result in check.results(ctx)] == [False]
+
+
+def test_bootstrap_config_drift_leaves_a_dependabot_ecosystem_to_its_check():
+    """A kept Dependabot ecosystem names no tool config, so it is no finding here."""
+    local = tomlrt.loads(get_data_content("pytest.toml"))
+    results = tuple(
+        check_bootstrap_config_drift(
+            _tools({"pytest": local}, _declining(*DEPENDABOT_DECLINED_PATH, "uv"))
+        )
+    )
+    assert [result.passed for result in results] == [True]
 
 
 def _lint_context_in(tmp_path, monkeypatch, **fields) -> LintContext:

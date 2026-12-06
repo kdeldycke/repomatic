@@ -193,6 +193,8 @@ If you previously ran `repomatic init` and have a native config file that is ide
 $ repomatic init --delete-unmodified
 ```
 
+The same flag deletes a `.github/dependabot.yml` whose every update a repomatic job already runs: see the [`sync-repomatic`](workflows.md#sync-repomatic-sync-repomatic) job.
+
 ## Overriding tool versions
 
 To run a tool at a version the registry does not pin:

@@ -337,6 +337,7 @@ def test_lint_repo_declined_keeps_its_keys_verbatim():
                         "pytest": {"addopts": {"--numprocesses=logical": "Harvest."}},
                         "ty": {"rules": {"unsound-return": "Season."}},
                         "gitignore": {"extra-content": {"docs/_linkcheck/": "Rain."}},
+                        "dependabot": {"updates": {"github-actions": "Hail."}},
                     }
                 }
             }
@@ -347,6 +348,7 @@ def test_lint_repo_declined_keeps_its_keys_verbatim():
         ("pytest", "addopts", "--numprocesses=logical"): "Harvest.",
         ("ty", "rules", "unsound-return"): "Season.",
         ("gitignore", "extra-content", "docs/_linkcheck/"): "Rain.",
+        ("dependabot", "updates", "github-actions"): "Hail.",
     }
 
 

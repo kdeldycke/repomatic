@@ -465,10 +465,12 @@ class LintRepoConfig:
     `[tool.pytest]`, `[tool.coverage]`, `[tool.ty]`, `[tool.mdformat]`) lacks
     an entry its bundled template carries, and when
     {attr}`~repomatic.config.GitignoreConfig.extra_content` leaves out a rule of
-    its default. Some of those absences are decisions. Name each one here,
-    mapped to the reason it stays out. A tool config entry goes at the path it
-    has in the tool's own section, and a `.gitignore` rule below
-    `gitignore.extra-content`:
+    its default. It also warns when `.github/dependabot.yml` asks Dependabot for
+    an ecosystem that a repomatic job updates. Some of those findings are
+    decisions. Name each one here, mapped to the reason behind it. A tool config
+    entry goes at the path it has in the tool's own section, a `.gitignore` rule
+    below `gitignore.extra-content`, and a Dependabot ecosystem below
+    `dependabot.updates`:
 
     ```toml
     [tool.repomatic.lint-repo.declined]
@@ -478,7 +480,12 @@ class LintRepoConfig:
     ty.rules.unsound-return = "The harvest module returns raw season records."
     # A default `.gitignore` rule: the key of the value, then the rule.
     gitignore.extra-content."docs/_linkcheck/" = "The orchard builds no Sphinx docs."
+    # A Dependabot ecosystem: the key of the list, then the ecosystem.
+    dependabot.updates.github-actions = "Dependabot groups the orchard action bumps."
     ```
+
+    An entry below `dependabot` also keeps `.github/dependabot.yml` from the
+    deletion of `repomatic init --delete-unmodified`.
 
     A mapping rather than a list, following `lint-deps.allow`: the reason is
     the point. A declined entry is no longer a warning, and its reason renders

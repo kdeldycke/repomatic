@@ -14,11 +14,12 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Checks of the tool configurations `repomatic init` writes into `pyproject.toml`.
+"""Checks of the tool configurations `repomatic init` writes or replaces.
 
-A section `init` seeds once and never revisits misses the knobs its template
-gains later. A section synced on every run can keep a bare entry beside the
-anchored form that replaced it.
+A section `init` seeds once into `pyproject.toml` and never revisits misses the
+knobs its template gains later. A section synced on every run can keep a bare
+entry beside the anchored form that replaced it. A Dependabot config can ask for
+the updates a repomatic job already runs.
 """
 
 from __future__ import annotations
@@ -39,9 +40,11 @@ from ..tooling.registry import TOOL_REGISTRY
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Iterator
+    from collections.abc import Container, Iterable, Iterator
     from typing import Any
 
+    from ..config import Config
+    from ..github.dependabot import DependabotConfig
     from .context import LintContext
 
 
@@ -121,6 +124,15 @@ def _template_entry(path: str, member: str | None) -> str:
     return f"`{path}`" if member is None else f'`{path}` member "{member}"'
 
 
+DEPENDABOT_DECLINED_PATH: Final[tuple[str, ...]] = ("dependabot", "updates")
+"""The keys of a `lint-repo.declined` entry that keeps a Dependabot ecosystem.
+
+The ecosystem is the last key, like the member of a list:
+`dependabot.updates.github-actions`. `dependabot` names no tool config, so
+{func}`check_bootstrap_config_drift` leaves every entry below it to
+{func}`check_superseded_dependabot_updates`.
+"""
+
 GITIGNORE_DECLINED_PATH: Final[tuple[str, ...]] = ("gitignore", "extra-content")
 """The keys of a `lint-repo.declined` entry that declines a default `.gitignore` rule.
 
@@ -153,7 +165,9 @@ def check_bootstrap_config_drift(ctx: LintContext) -> Iterator[CheckResult]:
     An entry that declines nothing is reported, since the next gap at its path
     would otherwise arrive already declined. An entry below
     {data}`GITIGNORE_DECLINED_PATH` declines a `.gitignore` rule instead, and
-    {func}`check_gitignore_default_rules` reports it.
+    {func}`check_gitignore_default_rules` reports it. An entry below
+    {data}`DEPENDABOT_DECLINED_PATH` keeps a Dependabot ecosystem, and
+    {func}`check_superseded_dependabot_updates` reports it.
 
     A section keeping its keys in the component's
     {attr}`~repomatic.components.ToolConfigComponent.legacy_table` is measured
@@ -248,8 +262,9 @@ def check_bootstrap_config_drift(ctx: LintContext) -> Iterator[CheckResult]:
         tool = entry[0]
         if entry in applied or tool in unreadable:
             continue
-        if tool == GITIGNORE_DECLINED_PATH[0]:
-            # A `.gitignore` rule, which check_gitignore_default_rules reports.
+        if tool in {GITIGNORE_DECLINED_PATH[0], DEPENDABOT_DECLINED_PATH[0]}:
+            # A `.gitignore` rule or a Dependabot ecosystem, which a check of
+            # its own reports.
             continue
         named = (
             f"`[tool.repomatic] lint-repo.declined` entry `{_dotted_toml_key(entry)}`"
@@ -618,5 +633,173 @@ def check_gitignore_default_rules(ctx: LintContext) -> Iterator[CheckResult]:
             verdict = (
                 "declines nothing: `gitignore.extra-content` keeps the rule it"
                 " names, or the default does not carry it. Remove the entry."
+            )
+        yield CheckResult(False, f"{named} {verdict}")
+
+
+def dependabot_kept_ecosystems(config: Config) -> dict[str, str]:
+    """The ecosystems a repository keeps with Dependabot, mapped to the reason.
+
+    Read from {attr}`~repomatic.config.LintRepoConfig.declined`, below
+    {data}`DEPENDABOT_DECLINED_PATH`. An entry that gives no reason keeps
+    nothing, as in every other check that reads the record.
+
+    :param config: The `[tool.repomatic]` configuration.
+    """
+    return {
+        entry[-1]: reason.strip()
+        for entry, reason in config.lint_repo.declined_entries().items()
+        if entry[:-1] == DEPENDABOT_DECLINED_PATH
+        and isinstance(reason, str)
+        and reason.strip()
+    }
+
+
+def _dependabot_finding(
+    config: DependabotConfig, kept: Container[str], *, declined: bool
+) -> str:
+    """The warning of a Dependabot config that asks for a repomatic job's updates.
+
+    :param config: The file, which holds at least one such entry.
+    :param kept: The ecosystems the repository keeps with Dependabot.
+    :param declined: Whether the record names any entry below `dependabot`,
+        which keeps the file from the `init` deletion.
+    """
+    duplicates = config.duplicates(kept)
+    labels = list(
+        dict.fromkeys(f"{update.label} (`{update.updater}`)" for update in duplicates)
+    )
+    them = "it" if len(labels) == 1 else "them"
+    message = (
+        f"`{config.path}` asks Dependabot for updates that repomatic already"
+        f" runs, so each bump arrives twice: {', '.join(labels)}."
+    )
+    uncovered = config.uncovered()
+    if uncovered:
+        others = ", ".join(dict.fromkeys(update.label for update in uncovered))
+        message += (
+            f" Remove {them} by hand, since the file also asks for updates no"
+            f" repomatic job runs: {others}."
+        )
+    elif declined:
+        message += (
+            f" Remove {them} by hand: `[tool.repomatic] lint-repo.declined`"
+            " keeps the file from the deletion of `repomatic init`."
+        )
+    else:
+        message += (
+            " The `sync-repomatic` job deletes the file, through `repomatic init"
+            " --delete-unmodified`."
+        )
+    keys = ", ".join(
+        f"`{_dotted_toml_key((*DEPENDABOT_DECLINED_PATH, ecosystem))}`"
+        for ecosystem in dict.fromkeys(update.ecosystem for update in duplicates)
+    )
+    return (
+        f"{message} To keep an ecosystem with Dependabot, decline it with its"
+        f" reason under `[tool.repomatic] lint-repo.declined`, as {keys}."
+    )
+
+
+def check_superseded_dependabot_updates(ctx: LintContext) -> Iterator[CheckResult]:
+    """Report a Dependabot config that asks for the updates a repomatic job runs.
+
+    Each such entry makes a bump arrive twice: one pull request from the
+    repomatic job, one from Dependabot.
+    {class}`~repomatic.github.dependabot.DependabotConfig` reads each file and
+    decides which entries a job covers, per its
+    {attr}`~repomatic.github.dependabot.DependabotConfig.COVERED_ECOSYSTEMS`. A
+    file that does not parse is reported as skipped, since nothing tells which
+    updates it asks for.
+
+    The fix depends on what else the file asks for.
+    `repomatic init --delete-unmodified`, which the `sync-repomatic` job runs,
+    deletes a file that holds nothing but covered entries. A file that also asks
+    for an update no repomatic job runs stays, and the finding names the
+    entries to remove by hand.
+
+    Advisory, since a repository may keep an ecosystem with Dependabot on
+    purpose. The maintainer records that answer in
+    {attr}`~repomatic.config.LintRepoConfig.declined`, below
+    {data}`DEPENDABOT_DECLINED_PATH`. As in
+    {func}`check_gitignore_default_rules`, a kept ecosystem is reported as
+    skipped with its reason, and an entry that declines nothing is reported in
+    its turn. Any entry below `dependabot` also keeps the file from the `init`
+    deletion.
+
+    :return: One result per kept ecosystem and one per file, or one for a
+        repository with no file, then one per recorded entry that declines
+        nothing.
+    """
+    declined = {
+        entry: reason
+        for entry, reason in ctx.config.lint_repo.declined_entries().items()
+        if entry[0] == DEPENDABOT_DECLINED_PATH[0]
+    }
+    kept = dependabot_kept_ecosystems(ctx.config)
+    configs = ctx.dependabot_configs
+    # Entries that kept an ecosystem out of the report, and entries that only
+    # lack a reason to do so.
+    applied: set[tuple[str, ...]] = set()
+    unreasoned: set[tuple[str, ...]] = set()
+
+    if not configs:
+        yield CheckResult(
+            True, "No Dependabot config asks for an update a repomatic job runs."
+        )
+    for config in configs:
+        passed = config.verdict(kept)
+        if passed is None:
+            yield CheckResult(
+                None, f"`{config.path}` updates: skipped ({config.error})."
+            )
+            continue
+        ecosystems = dict.fromkeys(update.ecosystem for update in config.duplicates())
+        for ecosystem in ecosystems:
+            entry = (*DEPENDABOT_DECLINED_PATH, ecosystem)
+            if ecosystem in kept:
+                applied.add(entry)
+                yield CheckResult(
+                    None,
+                    f"`{config.path}` keeps `{ecosystem}` with Dependabot:"
+                    f" {kept[ecosystem]}",
+                )
+            elif entry in declined:
+                unreasoned.add(entry)
+        if passed:
+            scope = "no other update" if ecosystems else "no update"
+            yield CheckResult(
+                True,
+                f"`{config.path}` asks Dependabot for {scope} a repomatic job runs.",
+            )
+            continue
+        yield CheckResult(
+            False, _dependabot_finding(config, kept, declined=bool(declined))
+        )
+
+    if any(config.error is not None for config in configs):
+        # A file that does not parse may hold the entry a record names.
+        return
+    for entry in declined:
+        if entry in applied:
+            continue
+        named = (
+            f"`[tool.repomatic] lint-repo.declined` entry `{_dotted_toml_key(entry)}`"
+        )
+        if entry in unreasoned:
+            verdict = (
+                "gives no reason, so the ecosystem it names stays reported. Map it"
+                " to the reason that ecosystem stays with Dependabot."
+            )
+        elif entry[:-1] != DEPENDABOT_DECLINED_PATH:
+            verdict = (
+                "declines nothing: an entry below `dependabot` names one"
+                " ecosystem, as the key after `dependabot.updates`. Move the"
+                " reason to that key."
+            )
+        else:
+            verdict = (
+                f"declines nothing: no Dependabot config asks for `{entry[-1]}`"
+                " updates that a repomatic job runs. Remove the entry."
             )
         yield CheckResult(False, f"{named} {verdict}")

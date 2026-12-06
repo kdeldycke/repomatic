@@ -263,9 +263,13 @@ pytest.addopts."--numprocesses=logical" = "The tests share one orchard fixture."
 ty.rules.unsound-return = "The harvest module returns raw season records."
 # A default `.gitignore` rule: the key of the value, then the rule.
 gitignore.extra-content."docs/_linkcheck/" = "The orchard builds no Sphinx docs."
+# A Dependabot ecosystem: the key of the list, then the ecosystem.
+dependabot.updates.github-actions = "Dependabot groups the orchard action bumps."
 ```
 
 `lint-repo` then reports the entry with its reason in place of the warning, so the decision stays visible. An entry names one key or one list member, never a whole section. An entry that declines nothing gets a warning of its own: the section took back what it names, the template dropped it, or the entry names a list that the section has since gained, so that the gap is one of its members. In that last case the warning gives the key to write.
+
+A Dependabot entry answers the `superseded-dependabot-updates` check, which warns while `.github/dependabot.yml` asks for an update that a repomatic job runs. The `sync-repomatic` job deletes such a file when it asks for nothing else, and any entry below `dependabot` keeps it.
 
 An ongoing sync has the mirror-image gap on the arrays it grafts. The graft appends every item the template does not carry and retires nothing, so an entry the template *replaced* rather than added comes back beside its own replacement on the next sync. `lint-repo` reports the pair it can recognise: a bare `[tool.lychee] exclude` pattern the bundle has since anchored. lychee matches those entries as substrings, so the stale bare form goes on excluding every domain ending in the same suffix, which is what the anchoring was written to stop. It also reports an entry the bundle dropped outright, once the release that dropped it is on record: the sync never retires such an entry either.
 

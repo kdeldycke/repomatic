@@ -56,6 +56,7 @@ from ..components import (
 )
 from ..file_ops import normalize_text, unlink_with_empty_parents, write_if_changed
 from ..git_ops import git_dir_path, read_work_tree
+from ..github.dependabot import DependabotConfig
 from ..github.labels import extra_label_filename
 from ..github.urls import repo_name
 from ..github.workflow_files import WORKFLOW_DIR, parse_workflow_texts
@@ -67,6 +68,7 @@ from ..github.workflow_sync import (
 from ..http import get_bytes
 from ..lint_repo.context import LintContext
 from ..lint_repo.pins import check_registry_pin_cooldown
+from ..lint_repo.tool_config import DEPENDABOT_DECLINED_PATH
 from ..metadata.core import (
     METADATA_SUBCOMMAND,
     REMOVED_METADATA_ALIAS,
@@ -142,6 +144,9 @@ class ReportSection(Enum):
     UNMODIFIED = "unmodified_configs"
     """Tool configs identical to the bundled defaults."""
 
+    SUPERSEDED = "superseded_configs"
+    """Config files whose every task a repomatic job already does."""
+
     REMOVED = "removed_prunable"
     """Untouched orphans of assets repomatic no longer ships."""
 
@@ -153,11 +158,11 @@ class ReportSection(Enum):
         """Whether deleting a path also removes the parents it leaves empty.
 
         On for the sections whose targets sit in directories repomatic itself
-        created (`.claude/skills/<name>/`). Off for unmodified tool configs,
-        which share `.github/` and the repository root with files repomatic
-        does not own.
+        created (`.claude/skills/<name>/`). Off for unmodified and superseded
+        configs, which share `.github/` and the repository root with files
+        repomatic does not own.
         """
-        return self is not ReportSection.UNMODIFIED
+        return self not in {ReportSection.UNMODIFIED, ReportSection.SUPERSEDED}
 
 
 @dataclass(frozen=True)
@@ -172,7 +177,8 @@ class DeletionPolicy:
     """Delete the files the configuration excludes."""
 
     delete_unmodified: bool = False
-    """Delete the tool configs identical to the bundled defaults."""
+    """Delete the tool configs identical to the bundled defaults, and the
+    configs a repomatic job supersedes."""
 
     keep_removed: bool = False
     """Keep the untouched orphans of dropped assets, deleted by default."""
@@ -194,7 +200,7 @@ class DeletionPolicy:
         """Whether this policy deletes the paths listed in *section*."""
         if section is ReportSection.EXCLUDED:
             return self.delete_excluded
-        if section is ReportSection.UNMODIFIED:
+        if section in {ReportSection.UNMODIFIED, ReportSection.SUPERSEDED}:
             return self.delete_unmodified
         if section is ReportSection.REMOVED:
             return not self.keep_removed
@@ -230,6 +236,10 @@ class InitResult:
 
     unmodified_configs: list[str] = field(default_factory=list)
     """Relative paths of config files identical to bundled defaults."""
+
+    superseded_configs: list[str] = field(default_factory=list)
+    """Relative paths of the Dependabot configs whose every update a repomatic
+    job already runs."""
 
     removed_prunable: list[tuple[str, str]] = field(default_factory=list)
     """`(relative_path, successor)` for on-disk orphans of dropped assets
@@ -974,6 +984,10 @@ def run_init(
     for _tool_name, rel_path in find_unmodified_configs(output_dir):
         result.unmodified_configs.append(rel_path)
         logging.warning(f"Unmodified config (matches bundled default): {rel_path}")
+    # `--delete-unmodified` also deletes these, from the same tree.
+    for rel_path in _superseded_configs(output_dir, config):
+        result.superseded_configs.append(rel_path)
+        logging.warning(f"Superseded config (repomatic runs its updates): {rel_path}")
 
     # A moved pin brings the tool registry of the new release, read after every
     # write so a `[tool.uv]` entry this run merged counts.
@@ -981,6 +995,42 @@ def run_init(
         result.tool_pins_in_cooldown = _tool_pins_in_cooldown(output_dir, config)
 
     return result
+
+
+def _superseded_configs(output_dir: Path, config: Config) -> list[str]:
+    """The Dependabot configs whose every update a repomatic job already runs.
+
+    The user wrote such a file, so no
+    {class}`~repomatic.components.RemovedAsset` tombstone reaches it. The test
+    is the one the `superseded-dependabot-updates` check of `lint-repo` makes,
+    through {class}`~repomatic.github.dependabot.DependabotConfig`, and it
+    keeps a file in three cases:
+
+    - The file asks for an update no repomatic job runs. Its deletion would
+      stop that update, and no job would run it in its place.
+    - The file does not parse, so nothing tells which updates it asks for.
+    - `[tool.repomatic] lint-repo.declined` names an entry below
+      {data}`~repomatic.lint_repo.tool_config.DEPENDABOT_DECLINED_PATH`. The
+      repository keeps an ecosystem with Dependabot on purpose. An entry that
+      declines nothing keeps the file too, until someone removes the entry.
+
+    In each case the check names what to remove by hand.
+
+    :param output_dir: Root of the target repository.
+    :param config: The resolved configuration. Its switches say which repomatic
+        jobs run, and its record says which ecosystems stay with Dependabot.
+    :return: The repository-relative path of each such file.
+    """
+    if any(
+        entry[0] == DEPENDABOT_DECLINED_PATH[0]
+        for entry in config.lint_repo.declined_entries()
+    ):
+        return []
+    return [
+        dependabot.path
+        for dependabot in DependabotConfig.read_all(output_dir, config)
+        if dependabot.superseded
+    ]
 
 
 def _tool_pins_in_cooldown(output_dir: Path, config: Config) -> list[str]:

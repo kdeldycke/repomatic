@@ -234,6 +234,16 @@ _SECTION_HEADINGS: dict[tuple[ReportSection, bool], tuple[str, str, str]] = {
         "cyan",
         " (use --delete-unmodified to remove):",
     ),
+    (ReportSection.SUPERSEDED, True): (
+        "Deleted {count} config file(s) whose updates repomatic jobs run:",
+        "red",
+        "",
+    ),
+    (ReportSection.SUPERSEDED, False): (
+        "Superseded: {count} config file(s) whose updates repomatic jobs run",
+        "cyan",
+        " (use --delete-unmodified to remove):",
+    ),
     (ReportSection.REMOVED, True): (
         "Pruned {count} removed-upstream file(s) (unmodified orphans):",
         "red",
@@ -422,7 +432,8 @@ def _emit_upgrade_report(
     "--delete-unmodified",
     is_flag=True,
     default=False,
-    help="Delete config files identical to bundled defaults.",
+    help="Delete config files identical to bundled defaults, and a Dependabot "
+    "config whose every update a repomatic job already runs.",
 )
 @option(
     "--keep-removed",

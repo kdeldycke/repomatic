@@ -13,6 +13,7 @@ Relevant [`[tool.repomatic]`](https://repomatic.net/configuration) options:
 - [`debug.sync`](https://repomatic.net/configuration#debug-sync)
 - [`exclude`](https://repomatic.net/configuration#exclude)
 - [`include`](https://repomatic.net/configuration#include)
+- [`lint-repo.declined`](https://repomatic.net/configuration#lint-repo-declined)
 - [`minimum-release-age`](https://repomatic.net/configuration#minimum-release-age)
 - [`notification.unsubscribe`](https://repomatic.net/configuration#notification-unsubscribe)
 - [`skills.location`](https://repomatic.net/configuration#skills-location)

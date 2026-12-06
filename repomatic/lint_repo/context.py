@@ -37,6 +37,7 @@ from packaging.utils import canonicalize_name
 from ..changelog import resolved_changelog_path
 from ..cloudflare.r2 import oversized_files
 from ..config import Config, deploys_to
+from ..github.dependabot import DependabotConfig
 from ..github.gh import gh_json
 from ..github.labels import LabelConfigError, declared_label_names
 from ..github.token import check_all_pat_permissions, check_pat_repository_scope
@@ -372,6 +373,15 @@ class LintContext:
     def has_wrangler_toml(self) -> bool:
         """Whether the repository commits a root-level `wrangler.toml`."""
         return WRANGLER_TOML.is_file()
+
+    @cached_property
+    def dependabot_configs(self) -> list[DependabotConfig]:
+        """The Dependabot config files of the checkout, read once.
+
+        `lint-repo` and the setup guide both judge them, so the two read the
+        same files against the same `[tool.repomatic]` switches.
+        """
+        return DependabotConfig.read_all(Path(), self.config)
 
     @cached_property
     def workflow_texts(self) -> dict[Path, str]:

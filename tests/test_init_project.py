@@ -5514,6 +5514,11 @@ def test_deletion_policy_flags_are_init_options(policy_field: str):
     [
         pytest.param(DeletionPolicy(), {ReportSection.REMOVED}, id="default"),
         pytest.param(
+            DeletionPolicy(delete_unmodified=True),
+            {ReportSection.REMOVED, ReportSection.UNMODIFIED, ReportSection.SUPERSEDED},
+            id="unmodified",
+        ),
+        pytest.param(
             DeletionPolicy(
                 delete_excluded=True,
                 delete_unmodified=True,
@@ -6610,6 +6615,148 @@ def test_init_no_unmodified_when_different(
 
     result = run_init_here(tmp_path)
     assert result.unmodified_configs == []
+
+
+SUPERSEDED_DEPENDABOT = (
+    "version: 2\n"
+    "updates:\n"
+    "  - package-ecosystem: github-actions\n"
+    "    directory: /\n"
+    "  - package-ecosystem: uv\n"
+    "    directory: /\n"
+)
+"""A Dependabot config whose every update a repomatic job runs."""
+
+
+def _write_dependabot(tmp_path: Path, text: str, name: str = "dependabot.yml") -> Path:
+    """Write *text* as `.github/<name>` under *tmp_path*."""
+    target = tmp_path / ".github" / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="UTF-8")
+    return target
+
+
+def test_init_reports_a_superseded_dependabot_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Only `--delete-unmodified` deletes the file the report lists."""
+    write_project(tmp_path, monkeypatch)
+    _write_dependabot(tmp_path, SUPERSEDED_DEPENDABOT)
+
+    result = run_init_here(tmp_path, components=("changelog",))
+
+    assert result.superseded_configs == [".github/dependabot.yml"]
+    assert result.deleted(DeletionPolicy()) == []
+    assert result.deleted(DeletionPolicy(delete_unmodified=True)) == [
+        ".github/dependabot.yml"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "repomatic_table"),
+    (
+        pytest.param(
+            SUPERSEDED_DEPENDABOT + "  - package-ecosystem: cargo\n    directory: /\n",
+            "",
+            id="uncovered-ecosystem",
+        ),
+        pytest.param("updates: [\n", "", id="unparseable"),
+        pytest.param("version: 2\n", "", id="no-update"),
+        pytest.param(
+            SUPERSEDED_DEPENDABOT,
+            'lint-repo.declined.dependabot.updates.uv = "Orchard closed."\n',
+            id="declined",
+        ),
+        pytest.param(
+            SUPERSEDED_DEPENDABOT,
+            'lint-repo.declined.dependabot.updates.uv = ""\n',
+            id="declined-with-no-reason",
+        ),
+        pytest.param(
+            SUPERSEDED_DEPENDABOT,
+            'lint-repo.declined.dependabot.updates.cargo = "Orchard closed."\n',
+            id="record-declining-nothing",
+        ),
+        pytest.param(SUPERSEDED_DEPENDABOT, "uv-lock.sync = false\n", id="job-off"),
+    ),
+)
+def test_init_keeps_a_dependabot_config_repomatic_does_not_supersede(
+    text: str, repomatic_table: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """A file asking for an update no job runs stays, as does any declined one.
+
+    So does a file that does not parse, since nothing tells which updates it
+    asks for. The `lint-repo` check names what to remove by hand.
+    """
+    write_project(tmp_path, monkeypatch, repomatic_table)
+    target = _write_dependabot(tmp_path, text)
+
+    result = run_init_here(tmp_path, components=("changelog",))
+    result.prune(tmp_path, DeletionPolicy(delete_unmodified=True))
+
+    assert result.superseded_configs == []
+    assert target.exists()
+
+
+@pytest.mark.parametrize("name", ["dependabot.yml", "dependabot.yaml"])
+def test_init_cli_deletes_a_superseded_dependabot_config(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """`--delete-unmodified` deletes the file, and reports it as deleted.
+
+    The `.github/` folder holds files repomatic does not own, so it stays.
+    """
+    write_project(tmp_path, monkeypatch)
+    target = _write_dependabot(tmp_path, SUPERSEDED_DEPENDABOT, name)
+
+    cli_result = CliRunner().invoke(
+        repomatic,
+        ["init", "changelog", "--delete-unmodified", "--output-dir", str(tmp_path)],
+    )
+
+    assert cli_result.exit_code == 0, cli_result.output
+    assert not target.exists()
+    assert target.parent.is_dir()
+    assert (
+        "Deleted 1 config file(s) whose updates repomatic jobs run:\n"
+        f"  .github/{name}\n" in cli_result.output
+    )
+
+
+def test_init_cli_reports_a_superseded_dependabot_config_it_keeps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Without the flag, the report names the file and the flag that deletes it."""
+    write_project(tmp_path, monkeypatch)
+    target = _write_dependabot(tmp_path, SUPERSEDED_DEPENDABOT)
+
+    cli_result = CliRunner().invoke(
+        repomatic, ["init", "changelog", "--output-dir", str(tmp_path)]
+    )
+
+    assert cli_result.exit_code == 0, cli_result.output
+    assert target.exists()
+    assert (
+        "Superseded: 1 config file(s) whose updates repomatic jobs run"
+        " (use --delete-unmodified to remove):\n"
+        "  .github/dependabot.yml\n" in cli_result.output
+    )
+
+
+def test_upgrade_record_lists_a_deleted_dependabot_config(git_tree: Path):
+    """The upgrade record names the deleted file, like every other deletion."""
+    result = InitResult(
+        previous_pin="7.4.1",
+        adopted_pin="7.4.2",
+        superseded_configs=[".github/dependabot.yml"],
+    )
+
+    target = result.write_record(git_tree, DeletionPolicy(delete_unmodified=True))
+
+    assert target is not None
+    record = json.loads(target.read_text(encoding="UTF-8"))
+    assert record["superseded_configs"] == [".github/dependabot.yml"]
+    assert record["deleted"] == [".github/dependabot.yml"]
 
 
 @pytest.mark.parametrize(
