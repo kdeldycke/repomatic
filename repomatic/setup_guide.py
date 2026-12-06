@@ -577,7 +577,8 @@ def manage_setup_guide(ctx: LintContext) -> None:
     Walks {data}`SETUP_STEPS`: each step that applies probes its state once,
     renders its collapsible section from that state, and reports whether it
     lets the issue close. The issue closes only when every applicable gating
-    step passes.
+    step passes, and the run that closes it first writes its body, so the
+    closed issue shows the marks of that run.
 
     :param ctx: What the steps read. A context without a repository skips the
         permission and settings probes.
@@ -608,4 +609,7 @@ def manage_setup_guide(ctx: LintContext) -> None:
         no_issues_comment=(
             "PAT configured, all permissions verified, repository settings complete."
         ),
+        # Without it the closed issue keeps the marks of the last run that held
+        # it open, and shows ❌ on each step this run found done.
+        update_on_close=True,
     )

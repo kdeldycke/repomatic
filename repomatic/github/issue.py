@@ -32,6 +32,7 @@ See:
 from __future__ import annotations
 
 import logging
+from contextlib import contextmanager
 from operator import itemgetter
 from typing import NamedTuple
 
@@ -42,7 +43,7 @@ from .threads import add_labels, repo_args, run_unlocking
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Generator, Sequence
     from pathlib import Path
     from typing import Any
 
@@ -255,6 +256,20 @@ def triage_issues(issues: Sequence[dict[str, Any]], needed: bool) -> Triage:
     return Triage(keep, keep_state, close)
 
 
+@contextmanager
+def _fitted_body_file(body: str) -> Generator[Path, None, None]:
+    """Write *body* to a temporary file, fitted to GitHub's size limit.
+
+    The body is fitted before it ever touches disk, so no write path needs to
+    rewrite the file in place.
+    """
+    fitted = fit_github_body(body)
+    if fitted != body:
+        logging.warning("Issue body exceeds GitHub's size limit, trimming.")
+    with temp_body_file(fitted) as body_path:
+        yield body_path
+
+
 def manage_issue_lifecycle(
     has_issues: bool,
     body: str,
@@ -264,6 +279,7 @@ def manage_issue_lifecycle(
     *,
     repository: str | None = None,
     assignees: Sequence[str] = (),
+    update_on_close: bool = False,
 ) -> int | None:
     """Manage the full issue lifecycle: list, triage, close, create/update.
 
@@ -284,7 +300,7 @@ def manage_issue_lifecycle(
     :param has_issues: Whether issues were found that warrant an open issue.
     :param body: The rendered markdown issue body. Written to a temporary file
         only when a create or update actually happens, since a run that just
-        closes issues never needs one.
+        closes issues needs one only with *update_on_close*.
     :param labels: Labels to apply when creating a new issue.
     :param title: Issue title to match and create.
     :param no_issues_comment: Comment to add when closing issues because
@@ -293,6 +309,13 @@ def manage_issue_lifecycle(
         resolve it.
     :param assignees: Logins to assign a newly created issue to. An issue
         that already exists keeps its assignees.
+    :param update_on_close: Write *body* into each issue that closes because
+        the condition no longer applies, before it closes. The closed issue
+        then shows the state that closed it: without the write, it keeps the
+        state of the last run that held it open. The write comes first, so a
+        failed close leaves an open issue that the next run closes. Off by
+        default: a caller that only closes, like the `issue --close` command,
+        has no body to write.
     :return: The number of the issue created, updated or reopened, or `None`
         when *has_issues* is false.
     """
@@ -303,6 +326,13 @@ def manage_issue_lifecycle(
 
     # Generate workflow metadata block for issue comments.
     metadata_block = generate_pr_metadata_block(Metadata())
+
+    # An issue that closes as resolved first takes the body of this run. An
+    # issue that closes as a duplicate keeps its own.
+    if update_on_close and triage.keep is None and triage.close:
+        with _fitted_body_file(body) as body_path:
+            for issue_number in sorted(triage.close):
+                update_issue(issue_number, body_path, repository=repository)
 
     # Close duplicate/obsolete open issues.
     for issue_number in triage.close:
@@ -317,14 +347,8 @@ def manage_issue_lifecycle(
     if not has_issues:
         return None
 
-    # Create, update, or reopen the issue. The body is fitted to GitHub's
-    # size limit before it ever touches disk, so the write paths below need
-    # no rewrite-in-place dance.
-    fitted = fit_github_body(body)
-    if fitted != body:
-        logging.warning("Issue body exceeds GitHub's size limit, trimming.")
-
-    with temp_body_file(fitted) as body_path:
+    # Create, update, or reopen the issue.
+    with _fitted_body_file(body) as body_path:
         if triage.keep:
             if triage.keep_state == "CLOSED":
                 reopen_issue(

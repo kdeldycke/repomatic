@@ -99,7 +99,7 @@ This workflow runs on every push to `main` and on a **weekly schedule** so quiet
 - Leaves out the fork PR approval step and the Secret Protection step on a private repository: GitHub has no such policy there, and Secret Protection needs a paid license. On a private repository whose plan has no rulesets, like GitHub Free, it also leaves out the branch protection step: the `branch-ruleset-on-default` check of `lint-repo` still warns that the branch is open to deletion and force pushes
 - On a public awesome list, recommends restricting pull requests to collaborators, so outsiders suggest links through the `new-link` issue form. No setting records the choice to keep outside pull requests, so this step never holds the issue open
 - Recommends turning off wikis, projects and discussions, and deleting each head branch once its pull request merges, with one `gh api` call. A second step asks to turn off comments on individual commits, and to turn on the auto-close of the issues a merged pull request links. No API reaches those two settings, so that step renders as incomplete on every run. Neither step holds the issue open, since a project may keep any of these settings on purpose
-- Automatically closes the issue once the secret is configured and all permissions are verified
+- Automatically closes the issue once the secret is configured and all permissions are verified. The run that closes it first rewrites its body, so the closed issue shows the marks of that run
 - **Skipped if**:
   - the event is not a push or a `workflow_dispatch`, like the weekly schedule
   - `setup-guide = false` in `[tool.repomatic]`

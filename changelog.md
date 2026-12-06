@@ -21,6 +21,7 @@
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
 - Fix `repomatic init` warning about local edits in a skill or agent copy that differs from the bundled one only by its CRLF line endings.
+- Fix `setup-guide` leaving the closed issue with the step marks of the last run that held it open.
 - Fix the Dependabot step of `setup-guide`, which asked to turn off a version updates toggle that GitHub replaced with the `dependabot.yml` file.
 - Fix the copy button of the docs, which dropped the continuation line of a command.
 

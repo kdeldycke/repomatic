@@ -251,6 +251,73 @@ def test_lifecycle_returns_the_issue_it_keeps(listing, expected_number, expected
         assert assign[assign.index("--add-assignee") + 1] == "kevin"
 
 
+@pytest.mark.parametrize(
+    ("update_on_close", "expected_verbs"),
+    (
+        pytest.param(True, ["list", "list", "edit", "close"], id="update-on-close"),
+        pytest.param(False, ["list", "list", "close"], id="close-only"),
+    ),
+)
+def test_lifecycle_writes_the_body_before_closing_a_resolved_issue(
+    update_on_close, expected_verbs
+):
+    """A resolved issue takes the body of the run that closes it, on request.
+
+    The `issue --close` command passes an empty body, so the write stays off
+    unless a caller asks for it.
+    """
+    calls: list[list[str]] = []
+    bodies: list[str] = []
+
+    def fake_gh(args, **_kwargs):
+        calls.append(list(args))
+        if args[:2] == ["issue", "list"]:
+            return json.dumps([_issue(42, "2025-01-01")])
+        if args[:2] == ["issue", "edit"]:
+            bodies.append(
+                Path(args[args.index("--body-file") + 1]).read_text(encoding="UTF-8")
+            )
+        return ""
+
+    with patch_every_gh(side_effect=fake_gh):
+        number = manage_issue_lifecycle(
+            has_issues=False,
+            body="Every crate is full.",
+            labels=[],
+            title=TITLE,
+            update_on_close=update_on_close,
+        )
+
+    assert number is None
+    assert [call[1] for call in calls] == expected_verbs
+    assert bodies == (["Every crate is full."] if update_on_close else [])
+
+
+def test_lifecycle_leaves_the_body_of_a_superseded_issue_alone():
+    """A duplicate closes as superseded, and only the issue kept is updated."""
+    calls: list[list[str]] = []
+
+    def fake_gh(args, **_kwargs):
+        calls.append(list(args))
+        if args[:2] == ["issue", "list"]:
+            return json.dumps([_issue(10, "2024-06-01"), _issue(42, "2025-01-01")])
+        return ""
+
+    with patch_every_gh(side_effect=fake_gh):
+        manage_issue_lifecycle(
+            has_issues=True,
+            body="The crate is empty.",
+            labels=[],
+            title=TITLE,
+            update_on_close=True,
+        )
+
+    assert [call[:3] for call in calls[2:]] == [
+        ["issue", "close", "10"],
+        ["issue", "edit", "42"],
+    ]
+
+
 def test_lifecycle_returns_nothing_when_no_issue_is_needed():
     with patch_every_gh(return_value="[]"):
         assert (

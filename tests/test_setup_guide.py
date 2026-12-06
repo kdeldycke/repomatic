@@ -25,9 +25,11 @@ collapse state, and the close/keep-open decision) stays under test.
 
 from __future__ import annotations
 
+import json
 import re
 from contextlib import ExitStack, contextmanager
 from datetime import UTC, datetime
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -37,6 +39,7 @@ from repomatic.checks import CheckResult
 from repomatic.cli.main import repomatic as repomatic_cli
 from repomatic.config import Config, LintRepoConfig
 from repomatic.github.gh import GhCommandError
+from repomatic.github.issue import manage_issue_lifecycle
 from repomatic.lint_repo.context import LintContext
 from repomatic.lint_repo.settings import REPOSITORY_FEATURES
 from repomatic.setup_guide import CANNOT_VERIFY, SETUP_STEPS
@@ -659,6 +662,60 @@ def test_setup_guide_asks_by_hand_for_the_settings_no_api_reaches():
     assert f"{page} → **Commits** → uncheck **Allow comments on individual" in body
     assert f"{page} → **Issues** → check **Auto-close issues with merged" in body
     assert lifecycle.call_args_list[0][1]["has_issues"] is False
+
+
+def test_setup_guide_closing_run_writes_its_marks_into_the_issue():
+    """The run that closes the guide first writes the body it rendered.
+
+    Without that write, the closed issue keeps the marks of the last run that
+    held it open: ❌ on each step that the closing run found done. A step that
+    no API can confirm keeps its ❌, as on every other run.
+    """
+    listing = json.dumps([
+        {
+            "number": 1,
+            "title": "Repomatic setup guide",
+            "createdAt": "2026-01-01T00:00:00Z",
+            "state": "OPEN",
+        }
+    ])
+    calls: list[list[str]] = []
+    written: list[str] = []
+
+    def fake_gh(args: list[str], **_kwargs: object) -> str:
+        calls.append(list(args))
+        if args[:2] == ["issue", "list"]:
+            return listing
+        if args[:2] == ["issue", "edit"]:
+            body_file = Path(args[args.index("--body-file") + 1])
+            written.append(body_file.read_text(encoding="UTF-8"))
+        return ""
+
+    with (
+        _offline_setup_guide() as (lifecycle, _bodies),
+        patch("repomatic.github.gh.run_gh_command", side_effect=fake_gh),
+        patch("repomatic.github.issue.run_gh_command", side_effect=fake_gh),
+        patch("repomatic.github.threads.run_gh_command", side_effect=fake_gh),
+        patch("repomatic.github.issue.Metadata"),
+        patch("repomatic.github.issue.generate_pr_metadata_block", return_value=""),
+    ):
+        lifecycle.side_effect = manage_issue_lifecycle
+        result = _invoke(
+            ["setup-guide", "--has-pat", "--repo", REPO_SLUG, "--has-virustotal-key"],
+            env=FULLY_CONFIGURED,
+        )
+
+    assert result.exit_code == 0, result.output
+    assert [args[:3] for args in calls[2:]] == [
+        ["issue", "edit", "1"],
+        ["issue", "close", "1"],
+    ]
+    (body,) = written
+    assert "<details>\n<summary>✅ <strong>Create and configure the token" in body
+    assert "❌ <strong>Create and configure the token" not in body
+    assert (
+        f"<details open>\n<summary>❌ <strong>{MANUAL_SETTINGS_STEP}</strong>" in body
+    )
 
 
 def test_setup_guide_requests_administration_permission():
