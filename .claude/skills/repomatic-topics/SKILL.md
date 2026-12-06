@@ -18,8 +18,9 @@ You help users optimize their GitHub repository topics (tags) for maximum discov
 
 ### Determine repository
 
-- Read `pyproject.toml` for the project name, description, and `keywords` list.
+- Read `pyproject.toml` for the project name, description, and `keywords` list. When it has no `[project]` table, read the repository description with `gh api` instead.
 - Use `gh api` to fetch the current GitHub topics from the repo.
+- Read the `private` flag of the repository. Topic pages list public repositories only, so a private repository gets no visitors from its topics until it goes public: say so at the top of the audit.
 
 ### Argument handling
 
