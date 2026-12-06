@@ -45,6 +45,7 @@ from repomatic.config import (
     LabelsConfig,
     LintRepoConfig,
     SyncRunnerImagesConfig,
+    WorkflowConfig,
     load_repomatic_config,
 )
 from repomatic.deps.pins import Candidate
@@ -58,7 +59,12 @@ from repomatic.github.labels import (
     serialize_inline_labels,
 )
 from repomatic.github.token import PAT_PERMISSION_PROBES
-from repomatic.github.workflow_sync import generate_thin_caller
+from repomatic.github.workflow_files import WORKFLOW_DIR, load_workflows, path_filters
+from repomatic.github.workflow_sync import (
+    PathsSpec,
+    generate_thin_caller,
+    generate_workflow_header,
+)
 from repomatic.gitignore import any_depth_rule, parse_rules
 from repomatic.http import FetchError, get_bytes
 from repomatic.lint_repo.context import (
@@ -138,6 +144,8 @@ from repomatic.lint_repo.workflows import (
     RELEASE_ONLY_GATES,
     ReleaseGate,
     check_metadata_keys,
+    check_path_filter_case,
+    check_path_filter_matches,
     check_pr_templates,
     check_python_version_consistency,
     check_release_path,
@@ -3989,6 +3997,219 @@ def test_workflow_dispatch_settled_in_this_repository():
     """
     results = check_workflow_dispatch(LintContext())
     assert [r.message for r in results if r.passed is False] == []
+
+
+# --- Workflow path filter checks ---
+
+
+ORCHARD_TRACKED = (
+    ".github/workflows/tests.yaml",
+    "Package.swift",
+    "Sources/Orchard/Apple.swift",
+    "Tests/OrchardTests/AppleTests.swift",
+    "recipes/pie.md",
+)
+"""The tracked files of a repository whose tests live in `Tests/`, not `tests/`."""
+
+OWN_WORKFLOW = ".github/workflows/tests.yaml"
+"""The path of the workflow that the path filter tests read."""
+
+
+def _path_filter_context(
+    paths: list[str] | None, stem: str = "tests", config: Config | None = None
+) -> LintContext:
+    """A context whose one workflow filters its `push` trigger on *paths*.
+
+    :param paths: The `paths:` entries, or `None` for a trigger with no filter.
+    :param stem: The name of the workflow file, without its extension.
+    :param config: The `[tool.repomatic]` configuration, the default if `None`.
+    """
+    settings = {"branches": ["main"]}
+    if paths is not None:
+        settings["paths"] = paths
+    ctx = _workflows(**{stem: yaml.safe_dump({"on": {"push": settings}, "jobs": {}})})
+    ctx.__dict__["tracked_paths"] = ORCHARD_TRACKED
+    ctx.config = config or Config()
+    return ctx
+
+
+@pytest.mark.parametrize(
+    ("tracked", "matches"),
+    (
+        pytest.param(ORCHARD_TRACKED, [False, False], id="pyproject-untracked"),
+        pytest.param(
+            (*ORCHARD_TRACKED, "pyproject.toml"), [True, True], id="pyproject-tracked"
+        ),
+    ),
+)
+def test_path_filter_checks_catch_the_canonical_tests_filter(tracked, matches):
+    """The canonical `tests.yaml` filter misses a `Tests/` folder.
+
+    Synced into a repository whose tests live in `Tests/`, its `tests/**`,
+    `pyproject.toml` and `uv.lock` entries match nothing, so only a change to
+    the workflow file starts the workflow, which fails the run. Once
+    `pyproject.toml` is tracked, a change to it starts the workflow too, and
+    the case warning is what still names `tests/**`.
+    """
+    header = generate_workflow_header("tests.yaml", paths_spec=PathsSpec())
+    ctx = _workflows(tests=f"{header}jobs: {{}}\n")
+    ctx.__dict__["tracked_paths"] = tracked
+    fatal = _roster_check("path-filter-matches")
+    fatal_results = fatal.results(ctx)
+    assert [r.passed for r in fatal_results] == matches
+    assert any(fatal.fails(r) for r in fatal_results) is (False in matches)
+    failures = [r.message for r in fatal_results if r.passed is False]
+    assert all("(`tests/**`, `pyproject.toml`, `uv.lock`)" in m for m in failures)
+    (warning,) = check_path_filter_case(ctx)
+    assert warning.passed is False
+    assert "`tests/**`" in warning.message
+    assert "`Tests/OrchardTests/AppleTests.swift`" in warning.message
+
+
+@pytest.mark.parametrize(
+    ("paths", "matches", "case", "fails", "named"),
+    (
+        pytest.param(
+            [OWN_WORKFLOW, "Package.swift", "Sources/**", "Tests/**"],
+            [True],
+            [True],
+            False,
+            (),
+            id="live-source-entries",
+        ),
+        pytest.param(
+            ["lib/**", "uv.lock"],
+            [False],
+            [True],
+            True,
+            ("lib/**", "uv.lock"),
+            id="all-dead",
+        ),
+        pytest.param(
+            [OWN_WORKFLOW, "Sources/**", "tests/**", "citation.cff"],
+            [True],
+            [False],
+            False,
+            ("tests/**",),
+            id="case-hint",
+        ),
+        pytest.param([OWN_WORKFLOW], [True], [True], False, (), id="own-file-only"),
+        pytest.param(
+            ["**.swift", "recipes/**/*.md"], [True], [True], False, (), id="globstar"
+        ),
+        pytest.param(
+            ["Sources/**", "!uv.lock"], [True], [True], False, (), id="negation"
+        ),
+        pytest.param(None, [None], [None], False, (), id="no-paths"),
+    ),
+)
+def test_path_filter_checks(paths, matches, case, fails, named):
+    """A filter that reaches no tracked file but its own fails the run.
+
+    The case warning names an entry that misses a tracked path by its case
+    alone, and leaves an absent file like `citation.cff` alone. A filter that
+    names only its own workflow file passes: it means to start on that file.
+    `**.swift` reaches below the root and `recipes/**/*.md` matches a file
+    right in `recipes/`, as GitHub's `**` does. A `!` entry is never read.
+    """
+    ctx = _path_filter_context(paths)
+    fatal = _roster_check("path-filter-matches")
+    advisory = _roster_check("path-filter-case")
+    fatal_results = fatal.results(ctx)
+    advisory_results = advisory.results(ctx)
+    assert [r.passed for r in fatal_results] == matches
+    assert [r.passed for r in advisory_results] == case
+    assert any(fatal.fails(r) for r in fatal_results) is fails
+    assert not any(advisory.fails(r) for r in advisory_results)
+    failures = " ".join(
+        r.message for r in (*fatal_results, *advisory_results) if r.passed is False
+    )
+    assert tuple(e for e in paths or () if f"`{e}`" in failures) == named
+
+
+@pytest.mark.parametrize(
+    ("stem", "config", "keys"),
+    (
+        pytest.param("tests", Config(), True, id="synced"),
+        pytest.param("orchard", Config(), False, id="repository-owned"),
+        pytest.param(
+            "tests",
+            Config(workflow=WorkflowConfig(sync=False)),
+            False,
+            id="sync-off",
+        ),
+    ),
+)
+def test_path_filter_checks_point_at_the_fix(stem, config, keys):
+    """A filter that `repomatic init` writes is corrected in `[tool.repomatic]`.
+
+    An edit to the file itself is lost on the next sync. A workflow the sync
+    does not write keeps its filter, so the fix is in the file.
+    """
+    ctx = _path_filter_context(["lib/**", "tests/**"], stem=stem, config=config)
+    messages = [
+        result.message
+        for check in (check_path_filter_matches, check_path_filter_case)
+        for result in check(ctx)
+        if result.passed is False
+    ]
+    assert len(messages) == 2
+    for message in messages:
+        for key in ("workflow.paths", "workflow.ignore-paths", "workflow.extend-paths"):
+            assert (f"{key}`" in message) is keys
+        assert ("in the workflow file" in message) is not keys
+
+
+def test_path_filter_checks_read_each_trigger():
+    """Each trigger gets its verdict, and an entry warns once per workflow."""
+    triggers = {
+        "push": {"paths": ["Sources/**", "tests/**"]},
+        "pull_request": {"paths": ["Sources/**", "tests/**"]},
+        "pull_request_target": {"paths": ["tests/**"]},
+        "workflow_dispatch": None,
+    }
+    text = yaml.safe_dump({"on": triggers, "jobs": {}}, sort_keys=False)
+    ctx = _workflows(tests=text)
+    ctx.__dict__["tracked_paths"] = ORCHARD_TRACKED
+    assert [r.passed for r in check_path_filter_matches(ctx)] == [True, True, False]
+    (warning,) = check_path_filter_case(ctx)
+    assert warning.message.count("`tests/**`") == 1
+
+
+def test_path_filter_checks_skip_outside_a_git_checkout(tmp_path, monkeypatch):
+    """With no git index to read, neither check can tell what a filter reaches."""
+    monkeypatch.chdir(tmp_path)
+    ctx = _workflows(tests=yaml.safe_dump({"on": {"push": {"paths": ["uv.lock"]}}}))
+    assert ctx.tracked_paths is None
+    for check in (check_path_filter_matches, check_path_filter_case):
+        (result,) = check(ctx)
+        assert result.passed is None
+        assert "no git checkout" in result.message
+
+
+def test_path_filter_checks_settled_in_this_repository():
+    """This repository's own filters pass both checks.
+
+    `lint-repo` runs here on every push, and the fatal one would fail it.
+    """
+    ctx = LintContext()
+    for check in (check_path_filter_matches, check_path_filter_case):
+        assert [r.message for r in check(ctx) if r.passed is False] == []
+
+
+def test_every_path_filter_here_names_its_own_workflow():
+    """Each `paths:` filter of this repository matches its own workflow file.
+
+    These filters are the canonical ones that `repomatic init` copies
+    downstream, so an edit to a synced workflow always starts a run of it.
+    `path-filter-matches` reads such a filter past that entry, and passes a
+    filter that names nothing else, like the one of `debug.yaml`.
+    """
+    filters = path_filters(load_workflows(PROJECT_ROOT / WORKFLOW_DIR))
+    assert filters
+    for path_filter in filters:
+        own = (path_filter.workflow_path,)
+        assert path_filter.dead_entries(own) != path_filter.entries, path_filter
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@
 
 - **Breaking:** Replace actionlint with [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.jactionlint]`, and set `profile = "correctness"` there to keep the checks of actionlint.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
+- Add two `lint-repo` checks on workflow `paths:` filters: `path-filter-matches` fails when no tracked file but the workflow itself matches, and `path-filter-case` warns on case mismatches.
 - `repomatic init --delete-unmodified`, which the `sync-repomatic` job passes, now deletes a `dependabot.yml` that asks only for updates repomatic jobs run.
 - The Dependabot step of `setup-guide` now stays open while `dependabot.yml` asks for an update that a repomatic job runs.
 - Generated callers of `changelog.yaml` and `labels.yaml` now cap the cache access of the workflow they call with `cache-mode: read`.

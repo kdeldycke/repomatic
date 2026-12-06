@@ -27,6 +27,7 @@ import yaml
 from repomatic.github import workflow_files
 from repomatic.github.workflow_files import (
     WORKFLOW_DIR,
+    PathFilter,
     github_yaml_paths,
     iter_jobs,
     iter_steps,
@@ -36,6 +37,8 @@ from repomatic.github.workflow_files import (
     load_workflows,
     matrix_runners,
     parse_workflow_texts,
+    path_filter_match,
+    path_filters,
     read_workflow_texts,
     steps_of,
     workflow_paths,
@@ -159,6 +162,124 @@ def test_workflow_triggers(text, expected):
 def test_workflow_triggers_of_a_non_mapping():
     """A document that is not a mapping declares no trigger."""
     assert workflow_triggers(["apricot"]) == {}
+
+
+GITHUB_FILTER_CHEAT_SHEET = (
+    ("Octo*", ("Octocat",), ("Octo/cat",)),
+    ("*", ("README.md", "server.rb"), ("docs/README.md",)),
+    ("*.jsx?", ("page.js", "page.jsx"), ("page.jsxx",)),
+    ("**", ("all/the/files.md",), ()),
+    ("*.js", ("app.js", "index.js"), ("js/index.js",)),
+    ("**.js", ("index.js", "js/index.js", "src/js/app.js"), ()),
+    ("docs/*", ("docs/README.md", "docs/file.txt"), ("docs/mona/octocat.txt",)),
+    ("docs/**", ("docs/README.md", "docs/mona/octocat.txt"), ("README.md",)),
+    (
+        "docs/**/*.md",
+        ("docs/README.md", "docs/mona/hello-world.md", "docs/a/markdown/file.md"),
+        ("docs/file.txt",),
+    ),
+    (
+        "**/docs/**",
+        ("docs/hello.md", "dir/docs/my-file.txt", "space/docs/plan/space.doc"),
+        ("docsite/hello.md",),
+    ),
+    ("**/README.md", ("README.md", "js/README.md"), ("readme.md",)),
+    ("**/*src/**", ("a/src/app.js", "my-src/code/js/app.js"), ("src.js",)),
+    ("**/*-post.md", ("my-post.md", "path/their-post.md"), ()),
+    (
+        "**/migrate-*.sql",
+        ("migrate-10909.sql", "db/migrate-v1.0.sql", "db/sept/migrate-v1.sql"),
+        (),
+    ),
+    ("[CB]at", ("Cat", "Bat"), ("cat",)),
+    ("[1-2]00", ("100", "200"), ("300",)),
+)
+"""Each pattern of GitHub's filter cheat sheet, with what it matches and misses.
+
+The matches are quoted from GitHub's
+[cheat sheet](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#filter-pattern-cheat-sheet).
+The misses follow from its rules: `*` stops at `/`, `?` repeats only the
+character before it, a bracket class holds one character, and the match is
+case-sensitive.
+"""
+
+
+@pytest.mark.parametrize(
+    ("entry", "matches", "misses"),
+    GITHUB_FILTER_CHEAT_SHEET,
+    ids=[entry for entry, _matches, _misses in GITHUB_FILTER_CHEAT_SHEET],
+)
+def test_path_filter_pattern_reads_the_github_cheat_sheet(entry, matches, misses):
+    """A translated entry matches the paths GitHub's documentation says it does."""
+    path_filter = PathFilter(Path("tests.yaml"), "push", (entry,))
+    for path in matches:
+        assert path_filter.dead_entries((path,)) == (), path
+    for path in misses:
+        assert path_filter.dead_entries((path,)) == (entry,), path
+
+
+@pytest.mark.parametrize(
+    ("entry", "matches", "misses"),
+    (
+        pytest.param("ap+le.md", ("aple.md", "appple.md"), ("ale.md",), id="plus"),
+        pytest.param(
+            "[ab]?pple.md", ("apple.md", "pple.md"), ("abpple.md",), id="optional-class"
+        ),
+        pytest.param(
+            "figs (dried)/*",
+            ("figs (dried)/box.md",),
+            ("figs dried/box.md",),
+            id="parentheses",
+        ),
+    ),
+)
+def test_path_filter_pattern_beyond_the_cheat_sheet(entry, matches, misses):
+    """`+` and `?` repeat a class too, and a parenthesis matches itself."""
+    path_filter = PathFilter(Path("tests.yaml"), "push", (entry,))
+    for path in matches:
+        assert path_filter.dead_entries((path,)) == (), path
+    for path in misses:
+        assert path_filter.dead_entries((path,)) == (entry,), path
+
+
+def test_path_filters_reads_the_triggers_that_take_one():
+    """Only `push`, `pull_request` and `pull_request_target` carry a filter.
+
+    A `!` entry and an entry that is not a string are left out, and a
+    `paths:` value that is not a list is no filter at all.
+    """
+    path = Path(".github/workflows/orchard.yaml")
+    workflows = parse_workflow_texts({
+        path: '"on":\n'
+        "  push:\n    paths: [plum.md, '!pear.md', 42]\n"
+        "  pull_request:\n    paths: fig.md\n"
+        "  pull_request_target:\n    paths: [kiwi/**]\n"
+        "  workflow_run:\n    paths: [lime.md]\n"
+        "  workflow_dispatch:\n"
+    })
+    assert path_filters(workflows) == [
+        PathFilter(path, "push", ("plum.md",)),
+        PathFilter(path, "pull_request_target", ("kiwi/**",)),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("ignore_case", "expected"),
+    (
+        pytest.param(False, None, id="as-github-matches"),
+        pytest.param(True, "Tests/AppleTests.swift", id="ignoring-case"),
+    ),
+)
+def test_path_filter_match_can_ignore_case(ignore_case, expected):
+    """Only a match that ignores case finds the folder an entry misspells."""
+    paths = ("Sources/Apple.swift", "Tests/AppleTests.swift")
+    assert path_filter_match("tests/**", paths, ignore_case=ignore_case) == expected
+
+
+def test_path_filter_names_its_workflow_as_git_does():
+    """The workflow path drops the directory the workflow was read from."""
+    path_filter = PathFilter(Path("/orchard/.github/workflows/tests.yaml"), "push", ())
+    assert path_filter.workflow_path == ".github/workflows/tests.yaml"
 
 
 @pytest.mark.parametrize(

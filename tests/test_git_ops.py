@@ -67,6 +67,7 @@ from repomatic.git_ops import (
     restore_paths,
     show_file,
     stage_all,
+    tracked_paths,
     tree_sha,
 )
 from repomatic.metadata.project import is_version_bump_allowed
@@ -578,6 +579,28 @@ def test_changed_paths_lists_what_a_reset_would_discard(git_workdir):
     (git_workdir / "notes.txt").write_text("untracked\n", encoding="UTF-8")
 
     assert changed_paths() == ("kiwis.txt", "pears.txt", "plums.txt", "seed.txt")
+
+
+def test_tracked_paths_lists_the_index(git_workdir):
+    """A staged file counts, an untracked one does not, and no name is quoted.
+
+    Without `-z`, git quotes a path holding a non-ASCII character, so the
+    accented name would never match the filter entry that spells it.
+    """
+    (git_workdir / "fruit salad").mkdir()
+    seed_commit(git_workdir, "fruit salad/kiwi é.txt", "kiwi\n", "Seed kiwis")
+    (git_workdir / "pears.txt").write_text("pear\n", encoding="UTF-8")
+    run_git("add", "pears.txt", cwd=git_workdir)
+    (git_workdir / "notes.txt").write_text("untracked\n", encoding="UTF-8")
+
+    assert tracked_paths() == ("fruit salad/kiwi é.txt", "pears.txt", "seed.txt")
+
+
+def test_tracked_paths_outside_a_checkout(tmp_path, monkeypatch, hermetic_git):
+    """A directory in no git checkout raises, so a caller can report a skip."""
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(GitError):
+        tracked_paths()
 
 
 def test_stage_all_pathspec_leaves_everything_else_dirty(git_workdir):

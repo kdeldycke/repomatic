@@ -352,6 +352,21 @@ def changed_paths() -> tuple[str, ...]:
     return _status_paths(output)
 
 
+def tracked_paths() -> tuple[str, ...]:
+    """Return every path the index of the current checkout tracks.
+
+    The paths are relative to the current directory and use `/` on every
+    platform. `-z` keeps a path holding a space or a non-ASCII character as
+    written, where the default output quotes it. An untracked file is left
+    out, ignored or not.
+
+    :return: The paths, in index order.
+    :raises GitError: When the current directory is in no git checkout.
+    """
+    output = _git("ls-files", "-z").stdout
+    return tuple(path for path in output.split("\0") if path)
+
+
 class WorkTreeState(NamedTuple):
     """The commit and the uncommitted paths of a work tree, read at one moment."""
 

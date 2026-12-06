@@ -29,12 +29,15 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
+from wcmatch import fnmatch
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    import pathlib
+    from collections.abc import Iterable, Iterator, Mapping, Sequence
     from typing import Any, Final
 
 WORKFLOW_DIR: Final[Path] = Path(".github/workflows")
@@ -66,6 +69,24 @@ or `init` would floor against a file `sync-workflow-pins` never bumps.
 
 WORKFLOW_SUFFIXES: Final[frozenset[str]] = frozenset((".yaml", ".yml"))
 """File extensions GitHub reads a workflow from."""
+
+PATH_FILTER_EVENTS: Final[tuple[str, ...]] = (
+    "push",
+    "pull_request",
+    "pull_request_target",
+)
+"""The triggers that take a `paths:` filter, in GitHub's workflow syntax."""
+
+PATH_FILTER_FLAGS: Final[int] = (
+    fnmatch.CASE | fnmatch.DOTMATCH | fnmatch.EXTMATCH | fnmatch.FORCEUNIX
+)
+"""The wcmatch `fnmatch` flags that read a pattern of {func}`path_filter_pattern`.
+
+`CASE` and `FORCEUNIX` keep the match case-sensitive on every platform, as
+GitHub's is: an entry `tests/**` matches no file under `Tests/`. `DOTMATCH`
+lets `*` match a leading dot, as GitHub's `*` does. `EXTMATCH` reads the
+`?(...)` and `+(...)` groups that the translation writes.
+"""
 
 _YAML_LOADER: Final = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 """The fastest safe YAML loader this PyYAML build provides.
@@ -199,6 +220,158 @@ def workflow_triggers(data: object) -> dict[str, Any]:
     if isinstance(triggers, list):
         return dict.fromkeys(event for event in triggers if isinstance(event, str))
     return triggers if isinstance(triggers, dict) else {}
+
+
+def path_filter_pattern(entry: str) -> str:
+    """Spell one entry of a `paths:` filter in the wcmatch `fnmatch` dialect.
+
+    GitHub's
+    [filter syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#filter-pattern-cheat-sheet)
+    is not a shell glob. Its `?` and `+` repeat the character before them, as
+    in a regular expression, and its `**` also matches `/` inside a path
+    segment: `**.js` matches `src/app.js`. The wcmatch `glob` dialect reads
+    these three in another way. The `fnmatch` dialect reads `/` as an ordinary
+    character, and its extended groups give the rest:
+
+    - `**/` becomes `?(*/)`: no directory, or any number of them.
+    - `**` becomes `*`: any characters, `/` included.
+    - `*` becomes `*([!/])`: any characters but `/`.
+    - `c?` becomes `?(c)` and `c+` becomes `+(c)`, where `c` is the character
+      or the bracket class before the operator.
+    - `[...]` stays a bracket class.
+
+    Each other character is escaped, so it matches only itself.
+
+    :param entry: One entry, without the `!` that negates it.
+    :return: The pattern to match with {data}`PATH_FILTER_FLAGS`.
+    """
+    tokens: list[str] = []
+    index = 0
+    while index < len(entry):
+        char = entry[index]
+        if entry.startswith("**/", index):
+            tokens.append("?(*/)")
+            index += 3
+            continue
+        if entry.startswith("**", index):
+            tokens.append("*")
+            index += 2
+            continue
+        close = entry.find("]", index + 2) if char == "[" else -1
+        if close != -1:
+            tokens.append(entry[index : close + 1])
+            index = close + 1
+            continue
+        if char == "*":
+            tokens.append("*([!/])")
+        elif char in "?+" and tokens:
+            tokens[-1] = f"{char}({tokens[-1]})"
+        else:
+            tokens.append(fnmatch.escape(char))
+        index += 1
+    return "".join(tokens)
+
+
+def path_filter_match(
+    entry: str, paths: Iterable[str], *, ignore_case: bool = False
+) -> str | None:
+    """Find the first of *paths* that one entry of a `paths:` filter matches.
+
+    :param entry: One entry, without the `!` that negates it.
+    :param paths: Repository paths, relative to its root, with `/` as the
+        separator.
+    :param ignore_case: Match without regard to case. GitHub never does: this
+        finds the path that an entry misses only by its case.
+    :return: The first path that the entry matches, or `None`.
+    """
+    flags = PATH_FILTER_FLAGS
+    if ignore_case:
+        flags = (flags & ~fnmatch.CASE) | fnmatch.IGNORECASE
+    matcher = fnmatch.compile(path_filter_pattern(entry), flags=flags)
+    return next((path for path in paths if matcher.match(path)), None)
+
+
+class PathFilter(NamedTuple):
+    """The `paths:` filter of one trigger of one workflow."""
+
+    # Spelled in full: Sphinx renders the signature of a named tuple from its
+    # generated `__new__`, which reads no import of this module.
+    path: pathlib.Path
+    """The workflow file."""
+
+    event: str
+    """The trigger, one of {data}`PATH_FILTER_EVENTS`."""
+
+    entries: tuple[str, ...]
+    """The entries that select files, in file order.
+
+    An entry that starts with `!` is left out. It only removes files that an
+    entry before it selects, so it never starts a run.
+    """
+
+    @property
+    def workflow_path(self) -> str:
+        """The path of the workflow file in the repository, as git spells it.
+
+        GitHub reads a workflow only from {data}`WORKFLOW_DIR`, so the file
+        name is enough, whatever directory {attr}`path` is relative to.
+        """
+        return f"{WORKFLOW_DIR.as_posix()}/{self.path.name}"
+
+    def dead_entries(self, paths: Sequence[str]) -> tuple[str, ...]:
+        """The entries that match none of *paths*.
+
+        :param paths: Repository paths, relative to its root, with `/` as the
+            separator.
+        :return: The entries, in file order.
+        """
+        return tuple(
+            entry for entry in self.entries if path_filter_match(entry, paths) is None
+        )
+
+    def outside_entries(self) -> tuple[str, ...]:
+        """The entries that do not match the workflow file itself.
+
+        A filter with none, like the one of a workflow meant to run only when
+        its own file changes, starts on that file alone by design.
+        """
+        return tuple(
+            entry
+            for entry in self.entries
+            if path_filter_match(entry, (self.workflow_path,)) is None
+        )
+
+    def reaches_beyond_itself(self, paths: Sequence[str]) -> bool:
+        """Whether an entry matches a path of *paths* other than the workflow file.
+
+        :param paths: Repository paths, relative to its root, with `/` as the
+            separator.
+        """
+        others = [path for path in paths if path != self.workflow_path]
+        return any(path_filter_match(entry, others) for entry in self.entries)
+
+
+def path_filters(workflows: Mapping[Path, Mapping[str, Any]]) -> list[PathFilter]:
+    """Every `paths:` filter of *workflows*, in file order, then trigger order.
+
+    Only the triggers of {data}`PATH_FILTER_EVENTS` take one. A `paths:` value
+    that is not a list is skipped, and so is an entry that is not a string.
+
+    :param workflows: Parsed workflow documents, keyed by path.
+    """
+    filters = []
+    for path, data in workflows.items():
+        for event, settings in workflow_triggers(data).items():
+            entries = settings.get("paths") if isinstance(settings, dict) else None
+            if event not in PATH_FILTER_EVENTS or not isinstance(entries, list):
+                continue
+            selecting = tuple(
+                entry
+                for entry in entries
+                if isinstance(entry, str) and not entry.startswith("!")
+            )
+            filters.append(PathFilter(path, event, selecting))
+    return filters
 
 
 def jobs_of(data: Mapping[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:

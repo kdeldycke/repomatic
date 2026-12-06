@@ -89,6 +89,8 @@ from .tool_config import (
 )
 from .workflows import (
     check_metadata_keys,
+    check_path_filter_case,
+    check_path_filter_matches,
     check_pr_templates,
     check_python_version_consistency,
     check_release_path,
@@ -650,6 +652,52 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             "Warns when a workflow that neither calls an upstream reusable workflow"
             " nor is reusable itself has no `workflow_dispatch` trigger, so a"
             " maintainer cannot rerun it without a push"
+        ),
+    ),
+    # Fatal, like `pages-redirects`: a trigger that only its own workflow file
+    # can start is already dead for every change to the code, and GitHub
+    # reports nothing about it, since no run starts to fail.
+    RepoCheck(
+        "path-filter-matches",
+        check_path_filter_matches,
+        summary=(
+            "Every workflow paths: filter matches a tracked file besides the"
+            " workflow itself"
+        ),
+        description=(
+            "Fails when no entry of a `paths:` filter, on a `push`, `pull_request`"
+            " or `pull_request_target` trigger, matches a file `git ls-files`"
+            " lists besides the workflow file itself. The trigger then starts the"
+            " workflow on a change to its own file at most, never on a change to"
+            " the code, and GitHub reports nothing: no run starts, so no run"
+            " fails. A filter that names only the workflow file, like the one of"
+            " `debug.yaml`, passes, and an entry that starts with `!` is left out."
+            " The check reads each entry with GitHub's [filter"
+            " syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#filter-pattern-cheat-sheet)"
+            " and matches case-sensitively, as GitHub does. For a workflow that"
+            " `repomatic init` writes, the error names the keys that correct the"
+            " filter: [`workflow.paths`](configuration.md#workflow-paths),"
+            " [`workflow.ignore-paths`](configuration.md#workflow-ignore-paths)"
+            " and [`workflow.extend-paths`](configuration.md#workflow-extend-paths)"
+        ),
+        fatal=True,
+    ),
+    # Advisory: the filter can still start the workflow through its other
+    # entries, and the check above fails the run when none can.
+    RepoCheck(
+        "path-filter-case",
+        check_path_filter_case,
+        summary=(
+            "No workflow paths: entry matches a tracked path only once case is ignored"
+        ),
+        description=(
+            "Warns about each `paths:` entry that matches no tracked file but"
+            " matches one once case is ignored, and names that tracked path:"
+            " GitHub matches case-sensitively, so a `tests/**` entry misses a"
+            " `Tests/` folder. An entry that matches no tracked path in any case,"
+            " like a `citation.cff` the repository does not have, is left alone:"
+            " it starts the workflow once the repository adds the file. The"
+            " warning names the same keys as the check above"
         ),
     ),
     RepoCheck(

@@ -34,6 +34,7 @@ from pathlib import Path
 
 from packaging.utils import canonicalize_name
 
+from .. import git_ops
 from ..changelog import resolved_changelog_path
 from ..cloudflare.r2 import oversized_files
 from ..config import Config, deploys_to
@@ -396,6 +397,20 @@ class LintContext:
     def workflows(self) -> dict[Path, dict[str, Any]]:
         """The parsed workflows, from {attr}`workflow_texts`."""
         return parse_workflow_texts(self.workflow_texts)
+
+    @cached_property
+    def tracked_paths(self) -> tuple[str, ...] | None:
+        """Every path the git index of the checkout tracks, read once.
+
+        {attr}`files` walks the disk instead, and so keeps an untracked file
+        that `.gitignore` does not exclude. `None` outside a git checkout, or
+        when git cannot run: a check that reads it then reports skipped.
+        """
+        try:
+            return git_ops.tracked_paths()
+        except (git_ops.GitError, OSError) as error:
+            logging.debug(f"Could not list the tracked files: {error}")
+            return None
 
     @classmethod
     def from_project(

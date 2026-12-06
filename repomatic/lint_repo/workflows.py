@@ -16,11 +16,12 @@
 
 """Checks of the repository's workflow files.
 
-The permissions, the runner images, the Python test matrix, the release-only
-gates, the metadata keys a workflow asks for, and the repository-local PR
-templates. The thin callers of the upstream reusable workflows get four checks
-of their own: the pinned version, the triggers and the secrets they pass, and
-the manual trigger every other workflow carries.
+The permissions, the `paths:` filters of the triggers, the runner images, the
+Python test matrix, the release-only gates, the metadata keys a workflow asks
+for, and the repository-local PR templates. The thin callers of the upstream
+reusable workflows get four checks of their own: the pinned version, the
+triggers and the secrets they pass, and the manual trigger every other workflow
+carries.
 """
 
 from __future__ import annotations
@@ -31,12 +32,15 @@ from pathlib import Path
 from typing import NamedTuple
 
 from ..checks import CheckResult
+from ..components import ALL_WORKFLOW_FILES
 from ..frontmatter import split_frontmatter
 from ..github.urls import repo_name
 from ..github.workflow_files import (
     iter_jobs,
     jobs_of,
     literal_runners,
+    path_filter_match,
+    path_filters,
     steps_of,
     workflow_triggers,
 )
@@ -59,6 +63,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from typing import Any, Final
 
+    from ..config import Config
     from ..metadata.core import Metadata
     from .context import LintContext
 
@@ -292,6 +297,134 @@ def check_workflow_dispatch(ctx: LintContext) -> list[CheckResult]:
             )
         )
     return results
+
+
+def _path_filter_fix(path: Path, config: Config) -> str:
+    """Tell how to correct the `paths:` filter of the workflow at *path*.
+
+    `repomatic init` rewrites the filter of a workflow it syncs, so an edit to
+    the file itself is lost on the next sync, and the fix goes through
+    {class}`~repomatic.config.WorkflowConfig` instead.
+    """
+    if config.workflow.sync and path.name in ALL_WORKFLOW_FILES:
+        return (
+            "`repomatic init` writes this filter: replace it with `[tool.repomatic]"
+            " workflow.paths`, drop an entry with `workflow.ignore-paths`, or add"
+            " one with `workflow.extend-paths`."
+        )
+    return "Correct the filter in the workflow file."
+
+
+def check_path_filter_matches(ctx: LintContext) -> list[CheckResult]:
+    """Flag a `paths:` filter that no tracked file but the workflow itself matches.
+
+    GitHub starts a workflow on a push or a pull request only when a changed
+    file matches the `paths:` filter of the trigger. A synced filter lists the
+    workflow file itself, so a filter whose other entries all miss still
+    starts the workflow, but only when that one file changes: a change to the
+    code never starts it. GitHub matches case-sensitively, so a `tests/**`
+    entry misses a `Tests/` folder, and a tests workflow left with that entry
+    and its own file never tests a change. A filter whose entries all miss is
+    caught the same way.
+
+    A filter whose every entry names the workflow file itself, like the one of
+    `debug.yaml`, means to start on that file alone, and passes. An entry that
+    starts with `!` only removes files, so a filter with no other entry is
+    left out.
+
+    Fatal, like {func}`~repomatic.lint_repo.site.check_pages_redirects`: the
+    trigger is already dead for every change but one, and GitHub reports
+    nothing, since no run starts to fail.
+    """
+    filters = [f for f in path_filters(ctx.workflows) if f.entries]
+    if not filters:
+        return [CheckResult(None, "Path filters: skipped (no paths: filter).")]
+    tracked = ctx.tracked_paths
+    if tracked is None:
+        return [CheckResult(None, "Path filters: skipped (no git checkout).")]
+
+    results: list[CheckResult] = []
+    for path_filter in filters:
+        path, event = path_filter.path, path_filter.event
+        outside = path_filter.outside_entries()
+        if path_filter.reaches_beyond_itself(tracked):
+            results.append(
+                CheckResult(
+                    True,
+                    f"{path.name}: the {event} paths: filter matches tracked files"
+                    " besides the workflow.",
+                )
+            )
+        elif not outside:
+            results.append(
+                CheckResult(
+                    True,
+                    f"{path.name}: the {event} paths: filter names only the"
+                    " workflow file, so it starts the workflow on that file alone.",
+                )
+            )
+        else:
+            joined = ", ".join(f"`{entry}`" for entry in outside)
+            results.append(
+                CheckResult(
+                    False,
+                    f"{path.name}: no entry of the `paths:` filter of its `{event}`"
+                    f" trigger matches a tracked file besides the workflow itself"
+                    f" ({joined}), so a change to another file never starts the"
+                    f" workflow. The match is case-sensitive, as on GitHub."
+                    f" {_path_filter_fix(path, ctx.config)}",
+                )
+            )
+    return results
+
+
+def check_path_filter_case(ctx: LintContext) -> list[CheckResult]:
+    """Warn about a `paths:` entry that misses a tracked path only by its case.
+
+    GitHub matches each entry case-sensitively, so a `tests/**` entry misses a
+    `Tests/` folder, and its trigger does not start on a change there. An
+    entry that matches no tracked path in any case, like `citation.cff` in a
+    repository with no citation file, is left alone: it starts the workflow
+    once the repository adds the file, which is why a canonical filter
+    carries it.
+
+    Advisory: the filter can still start the workflow through its other
+    entries, and {func}`check_path_filter_matches` fails the run when none can.
+    """
+    filters = path_filters(ctx.workflows)
+    if not filters:
+        return [CheckResult(None, "Path filter case: skipped (no paths: filter).")]
+    tracked = ctx.tracked_paths
+    if tracked is None:
+        return [CheckResult(None, "Path filter case: skipped (no git checkout).")]
+
+    # The tracked spelling of each dead entry, once per workflow: `push` and
+    # `pull_request` usually carry the same filter.
+    spellings: dict[tuple[Path, str], str] = {}
+    for path_filter in filters:
+        for entry in path_filter.dead_entries(tracked):
+            key = (path_filter.path, entry)
+            if key in spellings:
+                continue
+            spelling = path_filter_match(entry, tracked, ignore_case=True)
+            if spelling is not None:
+                spellings[key] = spelling
+
+    if not spellings:
+        return [
+            CheckResult(
+                True, "Path filter case: no entry misses a tracked path by its case."
+            )
+        ]
+    return [
+        CheckResult(
+            False,
+            f"{path.name}: the `paths:` entry `{entry}` matches no tracked file,"
+            f" but it matches `{spelling}` once case is ignored. GitHub matches"
+            f" case-sensitively. {_path_filter_fix(path, ctx.config)}",
+        )
+        for (path, entry), spelling in spellings.items()
+    ]
 
 
 def check_thin_caller_pins(ctx: LintContext) -> list[CheckResult]:

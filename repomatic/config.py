@@ -849,6 +849,12 @@ class WorkflowConfig:
     filter in the canonical workflow. Workflows without `paths:` upstream
     keep their unrestricted trigger semantics.
 
+    The `path-filter-matches` check of `lint-repo` fails on a filter that no
+    tracked file but the workflow itself matches. The `path-filter-case` check
+    warns about an entry that matches a tracked path only once case is
+    ignored, like a `tests/**` entry in a repository whose tests live in
+    `Tests/`.
+
     Example:
 
     ```toml
