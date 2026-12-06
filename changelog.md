@@ -15,6 +15,7 @@
 - The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.
 - The bundled `repomatic-deps` skill now reads the whole lockfile history when no release tag exists.
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
+- The bundled `repomatic-topics` skill now drops a topic whose GitHub page answers 404.
 - The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
