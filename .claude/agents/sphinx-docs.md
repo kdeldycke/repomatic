@@ -597,6 +597,7 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`repo` `repo`                                 | `man-page.md`, `man.md`                                    |
 | {octicon}`rocket` `rocket`                             | `releasing.md`                                             |
 | {octicon}`search` `search`                             | `config-discovery.md`                                      |
+| {octicon}`server` `server`                             | `services.md`                                              |
 | {octicon}`shield-check` `shield-check`                 | `testing.md`                                               |
 | {octicon}`shield-lock` `shield-lock`                   | `security.md`                                              |
 | {octicon}`sliders` `sliders`                           | `config.md`, `configuration.md`                            |
