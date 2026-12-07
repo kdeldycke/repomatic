@@ -25,6 +25,7 @@
 - The bundled `repomatic-topics` skill now reads the `private` flag, since a private repository gets no visitors from its topics.
 - The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
+- The bundled `sphinx-docs` agent now lists `click_extra.config_docstring_heading`, which fails the build on a Markdown heading in a `{click:config}` option docstring.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
 - Fix `repomatic init` warning about local edits in a skill or agent copy that differs from the bundled one only by its CRLF line endings.

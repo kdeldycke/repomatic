@@ -702,7 +702,7 @@ Linkcheck and intersphinx:
 Strictness flags:
 
 - `nitpicky = True` is the default in this lineage. Each missing reference then logs a warning, which fails a build run with `-W`. Don't disable it; fix the missing target.
-- `click_extra_fail_on_warnings = ["myst.xref_missing"]` fails the build on a fragment link that lands nowhere. Set it on a build that logs too many warnings to run with `-W`. The setting needs click-extra `9.4.0`: an older release ignores it, and the build passes. A `page.md#anchor` link to an ID that autodoc generates reports the same warning, though the ID exists: write it as a `{role}` cross-reference. List `click_extra.todo_unrendered` beside it to also fail on a `{todo}` that no page renders, which needs click-extra `9.5.1`.
+- `click_extra_fail_on_warnings = ["myst.xref_missing"]` fails the build on a fragment link that lands nowhere. Set it on a build that logs too many warnings to run with `-W`. The setting needs click-extra `9.4.0`: an older release ignores it, and the build passes. A `page.md#anchor` link to an ID that autodoc generates reports the same warning, though the ID exists: write it as a `{role}` cross-reference. List `click_extra.todo_unrendered` beside it to also fail on a `{todo}` that no page renders, which needs click-extra `9.5.1`. On a site that renders `{click:config}`, also list `click_extra.config_docstring_heading`, which needs click-extra `10.0.0`: it fails on a Markdown heading in an option docstring, which the reference renders as a section of its own.
 - `autosectionlabel_prefix_document = True` avoids duplicate-label warnings when two pages have the same heading. Pair with `"sphinx.ext.autosectionlabel"` in `extensions`.
 
 `suppress_warnings` governance:

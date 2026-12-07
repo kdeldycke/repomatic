@@ -117,10 +117,18 @@ myst_heading_slug_func = "docutils"
 # `myst.xref_missing` warning for a link it cannot place, and ships the link as
 # written anyway. Also fail the build on a docstring `{todo}` that no page
 # renders: the todolist page cannot list it, and click-extra logs a
-# `click_extra.todo_unrendered` warning for it. Sphinx exits 0 on warnings. CI
-# fails on every warning through `[tool.repomatic] sphinx.fail-on-warning`, so
-# this list is what still fails a local build run without `--fail-on-warning`.
-click_extra_fail_on_warnings = ["click_extra.todo_unrendered", "myst.xref_missing"]
+# `click_extra.todo_unrendered` warning for it. Fail it too on a Markdown
+# heading in an option docstring: the `{click:config}` reference renders it as
+# a section of its own, and click-extra logs a
+# `click_extra.config_docstring_heading` warning for it. Sphinx exits 0 on
+# warnings. CI fails on every warning through `[tool.repomatic]
+# sphinx.fail-on-warning`, so this list is what still fails a local build run
+# without `--fail-on-warning`.
+click_extra_fail_on_warnings = [
+    "click_extra.config_docstring_heading",
+    "click_extra.todo_unrendered",
+    "myst.xref_missing",
+]
 
 # Anchor each changelog release on its version, like `#v1-4-2`, in place of a
 # positional `#idN`. See click-extra's click_extra/sphinx/changelog.py.
