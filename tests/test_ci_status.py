@@ -1655,6 +1655,17 @@ GATEWAY_TIMEOUT = (
             '/actions/runs/1": net/http: TLS handshake timeout',
             id="tls-handshake-timeout",
         ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/actions/runs?per_page=100":'
+            " read tcp 192.0.2.7:63530->192.0.2.80:443: read: connection reset by"
+            " peer",
+            id="connection-reset",
+        ),
+        pytest.param(
+            'failed to get run: Get "https://api.github.com/repos/kiwi/orchard'
+            '/actions/runs/1": dial tcp 192.0.2.80:443: connect: network is down',
+            id="network-down",
+        ),
     ),
 )
 def test_watch_skips_a_poll_that_fails_transiently(stderr, caplog):

@@ -120,15 +120,21 @@ start never does, and the next call opens a new stream. The other reset codes
 stay final: a query string holding a raw emoji gets `PROTOCOL_ERROR` from GitHub
 on every attempt."""
 
-_TRANSIENT_CONNECTION_MARKERS = ("net/http: TLS handshake timeout",)
-"""A TLS handshake that did not finish in time, as `gh` reports it.
+_TRANSIENT_CONNECTION_MARKERS = (
+    "connection reset by peer",
+    "net/http: TLS handshake timeout",
+    "network is down",
+)
+"""A connection to a resolved host that failed, as `gh` reports it.
 
 `gh` prints `net/http: TLS handshake timeout` when the server, or a proxy on the
-way to it, accepts the connection but does not finish the handshake in time. The
-error names no HTTP status, but the host name resolved and the connection opened,
-which a `gh` that cannot start never does, and the next call opens a new
-connection. The other network errors stay final, like a host name that does not
-resolve."""
+way to it, accepts the connection but does not finish the handshake in time. It
+prints `read: connection reset by peer` when one of them drops an open
+connection, and `connect: network is down` when the network of the machine drops,
+like a phone hotspot that loses its signal. These errors name no HTTP status, but
+the host name resolved, which a `gh` that cannot start never does, and the next
+call opens a new connection. The other network errors stay final, like a host
+name that does not resolve."""
 
 _TRANSIENT_SERVER_MARKERS = ("Something went wrong while executing your query",)
 """GitHub's GraphQL answer to a query that failed on the server side.
@@ -251,8 +257,9 @@ class GhCommandError(RuntimeError):
         names the limit, and `gh api graphql` reports its secondary limit with no
         HTTP status (see `_TRANSIENT_THROTTLE_MARKERS`). An HTTP/2 stream the
         server cancelled has no HTTP status either, and is transient too (see
-        `_TRANSIENT_STREAM_MARKERS`), like a TLS handshake that timed out (see
-        `_TRANSIENT_CONNECTION_MARKERS`) and a GraphQL query that failed on the
+        `_TRANSIENT_STREAM_MARKERS`), like a connection that a TLS timeout, a
+        reset or a network drop cut (see `_TRANSIENT_CONNECTION_MARKERS`) and
+        a GraphQL query that failed on the
         server side (see `_TRANSIENT_SERVER_MARKERS`). Any other client error
         (`4xx`) is not transient: the same request gets the same answer. Nor is
         any other failure with no HTTP status: a network error then reads the

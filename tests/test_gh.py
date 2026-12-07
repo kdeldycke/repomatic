@@ -394,6 +394,19 @@ def test_command_error_defaults_its_stderr_to_the_message():
             True,
             id="tls-handshake-timeout",
         ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/actions/runs?per_page=100":'
+            " read tcp 192.0.2.7:63530->192.0.2.80:443: read: connection reset by"
+            " peer",
+            True,
+            id="connection-reset",
+        ),
+        pytest.param(
+            'failed to get run: Get "https://api.github.com/repos/kiwi/orchard'
+            '/actions/runs/1": dial tcp 192.0.2.80:443: connect: network is down',
+            True,
+            id="network-down",
+        ),
         pytest.param(_SERVER_ERROR_STDERR, True, id="graphql-server-error"),
         pytest.param(
             "non-200 OK status code: 504 Gateway Timeout", True, id="graphql-504"
@@ -407,7 +420,7 @@ def test_command_error_defaults_its_stderr_to_the_message():
     ),
 )
 def test_command_error_tells_a_transient_failure(stderr, transient):
-    """A server error, a rate limit, a cancelled stream or a TLS timeout may clear."""
+    """A server error, a rate limit, a dropped stream or a cut connection may clear."""
     assert GhCommandError(stderr).transient is transient
 
 
