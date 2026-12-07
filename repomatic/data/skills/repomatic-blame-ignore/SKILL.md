@@ -1,0 +1,1 @@
+../../../../.claude/skills/repomatic-blame-ignore/SKILL.md

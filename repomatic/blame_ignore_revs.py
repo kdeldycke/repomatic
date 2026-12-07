@@ -21,10 +21,11 @@ commit to the commit before it. The blame view of GitHub reads the file at the
 root of the repository by itself. A local `git blame` reads it once the
 `blame.ignoreRevsFile` setting names it.
 
-The file belongs to the repository. The `sync-blame-ignore-revs` command appends
-the commit of each merged formatter pull request to it. It never rewrites or
-removes a line, and never adds a SHA that the file mentions, in an entry or in
-a comment.
+The file belongs to the repository. The `repomatic-blame-ignore` skill writes
+its first version, which also lists the reformatting commits that no formatter
+pull request made. The `sync-blame-ignore-revs` command then appends the commit
+of each formatter pull request merged since. It never rewrites or removes a
+line, and never adds a SHA that the file mentions, in an entry or in a comment.
 
 ```{note}
 A pull request cannot list its own commit. The rebase and squash merges of

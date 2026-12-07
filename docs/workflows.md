@@ -228,6 +228,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 
 - Appends the commit of each merged `format-*` pull request to `.git-blame-ignore-revs` using [`repomatic sync-blame-ignore-revs`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/blame_ignore_revs.py), so `git blame` skips those commits. `format-images` stays out, since `git blame` does not read binary files
 - Reads from the GitHub API the commit that each pull request put on the default branch, since a rebase or squash merge gives it a new SHA. Skips a pull request with more than one commit, and never adds a SHA that the file already mentions, even in a comment
+- The [`/repomatic-blame-ignore`](agent-skills.md) skill writes the first version of the file, with the reformatting commits that no formatter pull request made
 - The blame view of GitHub reads the file by itself. For a local `git blame`, set `blame.ignoreRevsFile` to `:(optional).git-blame-ignore-revs` once in the global git configuration: git `2.52.0` and later skip it in a repository without the file
 - **Requires**:
   - A `.git-blame-ignore-revs` file in the repository root
