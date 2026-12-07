@@ -51,6 +51,13 @@ from click_extra import (
 from extra_platforms import is_github_ci
 
 from ..awesome_toc import fix_awesome_toc
+from ..blame_ignore_revs import (
+    BLAME_IGNORE_REVS_HEADER,
+    BLAME_IGNORE_REVS_PATH,
+    append_entries,
+    merged_formatter_commits,
+    unlisted_commits,
+)
 from ..checks import report_result
 from ..components import (
     COMPONENTS,
@@ -109,6 +116,7 @@ from .main import (
     repo_name_option,
     repo_option,
     report_options,
+    resolve_repo,
     subcommand,
     write_output,
 )
@@ -1188,6 +1196,70 @@ def sync_mailmap(
         "updated mailmap",
         generated_header(ctx.command_path) + new_content,
         destination_mailmap,
+    )
+
+
+@subcommand(
+    short_help="Add the commits of merged formatter PRs to .git-blame-ignore-revs",
+    examples=(
+        (
+            "Append the commits of new formatter pull requests",
+            "repomatic sync-blame-ignore-revs",
+        ),
+        ("Preview the result on stdout", "repomatic sync-blame-ignore-revs --output -"),
+    ),
+)
+@repo_option(deferred=True)
+@output_option("Write the result to this file. Defaults to .git-blame-ignore-revs.")
+@option(
+    "--create-if-missing/--skip-if-missing",
+    default=True,
+    help="Create .git-blame-ignore-revs when it does not exist, or exit without "
+    "writing anything.",
+)
+@pass_context
+def sync_blame_ignore_revs(
+    ctx: Context,
+    repo: str | None,
+    output: Path | None,
+    create_if_missing: bool,
+) -> None:
+    """Add the commits of merged formatter PRs to .git-blame-ignore-revs.
+
+    Reads the merged pull requests of the format-* branches from the GitHub API,
+    and appends the commit that each one put on the default branch. Skips a pull
+    request from a fork, and one with more than one commit: check those by hand.
+
+    Never rewrites or removes a line, and never adds a SHA that the file
+    mentions, even in a comment. To drop an entry for good, comment it out.
+    """
+    exit_if_disabled(ctx, "blame-ignore-revs.sync")
+    exists = BLAME_IGNORE_REVS_PATH.is_file()
+    if not exists and not create_if_missing:
+        logging.warning(f"{BLAME_IGNORE_REVS_PATH} does not exist, stop the sync.")
+        ctx.exit()
+    repo = resolve_repo(repo, ctx)
+
+    content = (
+        BLAME_IGNORE_REVS_PATH.read_text(encoding="UTF-8")
+        if exists
+        else BLAME_IGNORE_REVS_HEADER
+    )
+    try:
+        commits = merged_formatter_commits(repo)
+    except RuntimeError as error:
+        msg = f"Cannot read the merged pull requests of {repo}: {error}"
+        raise ClickException(msg) from error
+    new_commits = unlisted_commits(content, commits)
+    if exists and not new_commits:
+        logging.info(f"{BLAME_IGNORE_REVS_PATH} lists every formatter commit.")
+        ctx.exit()
+
+    logging.info(f"Add {len(new_commits)} formatter commit(s).")
+    write_output(
+        str(BLAME_IGNORE_REVS_PATH),
+        append_entries(content, new_commits).rstrip("\n"),
+        BLAME_IGNORE_REVS_PATH if output is None else output,
     )
 
 

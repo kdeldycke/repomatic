@@ -948,6 +948,17 @@ class Config:
     CSV, or scan record is published.
     """
 
+    blame_ignore_revs_sync: bool = field(
+        default=True,
+        metadata={CONFIG_PATH_METADATA_KEY: "blame-ignore-revs.sync"},
+    )
+    """Whether the `sync-blame-ignore-revs` job keeps `.git-blame-ignore-revs` current.
+
+    The job runs only in a repository that has the file, and appends the commit
+    of each merged formatter pull request to it. Projects that maintain the
+    file by hand can set this to `false`.
+    """
+
     bumpversion_sync: bool = field(
         default=True,
         metadata={CONFIG_PATH_METADATA_KEY: "bumpversion.sync"},

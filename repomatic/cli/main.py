@@ -133,6 +133,9 @@ COMMANDS: dict[str, LazySubcommand] = {
     "sync-binaries": LazySubcommand(
         "repomatic.cli.release.sync_binaries", section=_section_sync
     ),
+    "sync-blame-ignore-revs": LazySubcommand(
+        "repomatic.cli.repo.sync_blame_ignore_revs", section=_section_sync
+    ),
     "sync-bumpversion": LazySubcommand(
         "repomatic.cli.release.sync_bumpversion", section=_section_sync
     ),

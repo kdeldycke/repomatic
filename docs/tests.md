@@ -20,6 +20,7 @@
    tests.test_binaries
    tests.test_binaries_page
    tests.test_binary
+   tests.test_blame_ignore_revs
    tests.test_broken_links
    tests.test_cache
    tests.test_changelog

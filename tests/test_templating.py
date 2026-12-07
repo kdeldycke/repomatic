@@ -486,6 +486,11 @@ def test_render_prepare_release_without_review_steps():
         # separately proves each listed key exists and is anchored, so only the
         # roster is asserted here.
         pytest.param(
+            "sync-blame-ignore-revs",
+            ("## ⚙️ Configuration", "[tool.repomatic]", "blame-ignore-revs.sync"),
+            id="sync-blame-ignore-revs",
+        ),
+        pytest.param(
             "sync-bumpversion",
             ("## ⚙️ Configuration", "[tool.repomatic]", "bumpversion.sync"),
             id="sync-bumpversion",

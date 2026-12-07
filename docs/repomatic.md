@@ -35,6 +35,7 @@
    :maxdepth: 4
 
    repomatic.awesome_toc
+   repomatic.blame_ignore_revs
    repomatic.broken_links
    repomatic.bundle
    repomatic.cache

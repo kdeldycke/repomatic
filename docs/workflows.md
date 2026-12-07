@@ -224,6 +224,16 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 - In the upstream repository, regenerates bundled data files from the project's own config (workflows are excluded via `[tool.repomatic]`)
 - The upgrade pull request gives the command launching the [`/repomatic-upgrade`](agent-skills.md) skill with both versions filled in, to run once the pull request is merged. The skill applies what the new release lets the repository adopt, reuse or drop, then audits the drift against the adopted tag. It commits the upgrade, then its own changes, and pushes nothing. A manual `repomatic init` that moves the upstream pin prints the same command as its last next step, in place of the commit-and-push step, and records the run in `.git/repomatic/upgrade.json` for the skill to read. When the new release pins a tool that the cooldown still holds back, its first next step names that pin, and the `exclude-newer-package` entry to add when one can admit it
 
+### 🫣 Sync `.git-blame-ignore-revs` (`sync-blame-ignore-revs`)
+
+- Appends the commit of each merged `format-*` pull request to `.git-blame-ignore-revs` using [`repomatic sync-blame-ignore-revs`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/blame_ignore_revs.py), so `git blame` skips those commits. `format-images` stays out, since `git blame` does not read binary files
+- Reads from the GitHub API the commit that each pull request put on the default branch, since a rebase or squash merge gives it a new SHA. Skips a pull request with more than one commit, and never adds a SHA that the file already mentions, even in a comment
+- The blame view of GitHub reads the file by itself. For a local `git blame`, set `blame.ignoreRevsFile` to `:(optional).git-blame-ignore-revs` once in the global git configuration: git `2.52.0` and later skip it in a repository without the file
+- **Requires**:
+  - A `.git-blame-ignore-revs` file in the repository root
+- **Skipped if**:
+  - `blame-ignore-revs.sync = false` in `[tool.repomatic]`
+
 ### 📬 Sync `.mailmap` (`sync-mailmap`)
 
 - Keeps `.mailmap` file up to date with contributors using [`repomatic sync-mailmap`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/mailmap.py)
@@ -734,6 +744,7 @@ flowchart TD
   - `format-json` (JSON formatting)
   - `format-markdown` (documentation formatting)
   - `format-shell` (shell script formatting)
+  - `sync-blame-ignore-revs` (`.git-blame-ignore-revs` sync)
   - `sync-gitignore` (`.gitignore` sync)
   - `sync-mailmap` (`.mailmap` sync)
   - `update-dep-graph` (dependency graph docs)

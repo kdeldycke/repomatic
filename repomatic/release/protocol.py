@@ -268,6 +268,7 @@ SKIP_BINARY_BUILD_BRANCHES: Final[frozenset[str]] = frozenset((
     "format-json",
     "format-markdown",
     "format-shell",
+    "sync-blame-ignore-revs",
     "sync-gitignore",
     "sync-mailmap",
     "update-dep-graph",
@@ -275,8 +276,8 @@ SKIP_BINARY_BUILD_BRANCHES: Final[frozenset[str]] = frozenset((
 """Autofix branches whose changes cannot affect compiled binaries.
 
 Members are PR branch names produced by autofix jobs that touch only
-repository housekeeping (`.mailmap`, `.gitignore`, JSON, Markdown,
-images, shell scripts, dependency graph). The binary output is
+repository housekeeping (`.git-blame-ignore-revs`, `.mailmap`, `.gitignore`,
+JSON, Markdown, images, shell scripts, dependency graph). The binary output is
 unchanged, so {attr}`~repomatic.metadata.git.GitMetadata.skip_binary_build`
 returns `True` when the PR head branch matches a member, saving an
 expensive Nuitka compilation.

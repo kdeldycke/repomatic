@@ -91,6 +91,7 @@ def test_skip_binary_build_branches_constant():
     assert isinstance(SKIP_BINARY_BUILD_BRANCHES, frozenset)
     # Verify the list contains expected branches for non-code changes.
     assert "sync-mailmap" in SKIP_BINARY_BUILD_BRANCHES
+    assert "sync-blame-ignore-revs" in SKIP_BINARY_BUILD_BRANCHES
     assert "format-markdown" in SKIP_BINARY_BUILD_BRANCHES
     assert "format-images" in SKIP_BINARY_BUILD_BRANCHES
     assert "sync-gitignore" in SKIP_BINARY_BUILD_BRANCHES

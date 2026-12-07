@@ -423,6 +423,12 @@ strip_ansi = true
 stdout_contains = "Usage: repomatic sync-binaries"
 
 [[cases]]
+cli_parameters = "sync-blame-ignore-revs --help"
+exit_code = 0
+strip_ansi = true
+stdout_contains = "Usage: repomatic sync-blame-ignore-revs"
+
+[[cases]]
 cli_parameters = "sync-bumpversion --help"
 exit_code = 0
 strip_ansi = true

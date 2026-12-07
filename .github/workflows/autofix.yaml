@@ -165,7 +165,7 @@ jobs:
           --output-format github-json --output "$GITHUB_OUTPUT"
           python_files json_files doc_files markdown_files
           is_python_project is_python_package is_awesome mailmap_exists
-          image_files shfmt_files active_autodoc tool_versions
+          blame_ignore_revs_exists image_files shfmt_files active_autodoc tool_versions
 
   # --- Formatters: rewrite files to enforce canonical style. ---
 
@@ -590,6 +590,36 @@ jobs:
         run: >
           uv --no-progress run --frozen -- repomatic
           pr-sync --template sync-bumpversion
+  sync-blame-ignore-revs:
+    name: 🫣 Sync .git-blame-ignore-revs
+    needs:
+      - metadata
+    if: fromJSON(needs.metadata.outputs.metadata).blame_ignore_revs_exists
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.13.9"
+      # Reads the merged formatter pull requests from the GitHub API, not from
+      # the history, so the default one-commit checkout is enough. See
+      # repomatic/blame_ignore_revs.py for rationale.
+      - name: Sync .git-blame-ignore-revs
+        env:
+          GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          sync-blame-ignore-revs --skip-if-missing
+      - name: Sync pull request
+        env:
+          GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          pr-sync --template sync-blame-ignore-revs
   sync-mailmap:
     name: 📬 Sync .mailmap
     needs:

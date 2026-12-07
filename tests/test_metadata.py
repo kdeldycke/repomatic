@@ -477,6 +477,7 @@ expected: dict[str, Any] = {
     "zsh_changed": AnyBool(),
     "workflows_changed": AnyBool(),
     "mailmap_exists": True,
+    "blame_ignore_revs_exists": False,
     "gitignore_exists": True,
     "python_files": _tracked_inventory("py", "pyi", "pyw", "pyx", "ipynb"),
     "json_files": _tracked_inventory(

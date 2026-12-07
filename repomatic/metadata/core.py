@@ -64,6 +64,7 @@ from typing import NamedTuple
 
 from click_extra import ColumnSpec, field_docstrings
 
+from ..blame_ignore_revs import BLAME_IGNORE_REVS_PATH
 from ..config import Config
 from ..deps.pins import min_release_age_days
 from ..file_inventory import FileInventory
@@ -139,6 +140,9 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
         "Current event's commit range touches at least one GitHub workflow file."
     ),
     "mailmap_exists": "Whether a .mailmap file exists in the repository.",
+    "blame_ignore_revs_exists": (
+        "Whether a .git-blame-ignore-revs file exists in the repository."
+    ),
     "gitignore_exists": "Whether a .gitignore file exists in the repository.",
     "python_files": "List of Python files in the repository.",
     "json_files": "List of JSON files in the repository.",
@@ -469,6 +473,10 @@ class Metadata(
     @cached_property
     def mailmap_exists(self) -> bool:
         return MAILMAP_PATH.is_file()
+
+    @cached_property
+    def blame_ignore_revs_exists(self) -> bool:
+        return BLAME_IGNORE_REVS_PATH.is_file()
 
     @cached_property
     def cloudflare_project(self) -> str:
