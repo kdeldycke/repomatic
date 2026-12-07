@@ -1427,27 +1427,27 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "c726185a85f26d09aa94ea556509a19827979074b35d65f357f3a4947573e934",
+        ): "a615936cb17f36a9a6472d3a402a0752403b49c5cf18c1820cdbc74012759fa4",
         (
             LINUX,
             X86_64,
-        ): "d5400967b8f0d3a5ae9a4cee21f56400a50eb3f05d0cbb4ef17184f17f0760c8",
+        ): "a86405db17b2dd04c0b431d07da7c4cc3ff49f13f5b3c0f72d732d72af4bee7a",
         (
             MACOS,
             AARCH64,
-        ): "c3f373c7eac668aacb390b9c802cf4b5e2ad1a11b0b0c0aea6b04ca0cfa0c018",
+        ): "2d5b5cad53212b5d6eee235596715c24d25acbcdbe73e347fe49785395458814",
         (
             MACOS,
             X86_64,
-        ): "aa89c49ad5c9530f2308f18333166050f97f14d420f478a8225d043bef1e2cab",
+        ): "a383f17a2d5cc1b26bc5a0e531175704a94ac2b08abbb5f6d46027f36fa3a244",
         (
             WINDOWS,
             AARCH64,
-        ): "18fc5bd05e94b2fef1ebf76e7e763d0624f93223cc582a2f159d42c471d97730",
+        ): "916f788cb314dea7d6ca3bc3b9e762fa08c181f19a19d66a8ce6ce1ae75b2c58",
         (
             WINDOWS,
             X86_64,
-        ): "e939dd8c0eeeb620e70d30aa9aa21c671be078876660a831a82d07e372f0fa4d",
+        ): "61909e844575bf04f0418df0d1e1aa2674bff760597f85fa64eccbcee5cfdc86",
     },
     "labelmaker": {
         (
@@ -1598,7 +1598,7 @@ VERSIONS: dict[str, str] = {
     "biome": "2.6.9",
     "gh": "2.106.0",
     "gitleaks": "8.30.1",
-    "jactionlint": "2.6.0",
+    "jactionlint": "2.7.0",
     "labelmaker": "0.6.5",
     "lychee": "0.24.2",
     "oxipng": "10.2.1",
@@ -1771,7 +1771,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "bump-my-version": ToolSpec(
         name="bump-my-version",
-        version="1.8.1",
+        version="1.8.4",
         reads_pyproject=True,
         pyproject_table="bumpversion",
         source_url="https://github.com/callowayproject/bump-my-version",
@@ -1936,7 +1936,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "jactionlint": ToolSpec(
         name="jactionlint",
-        version="2.6.0",
+        version="2.7.0",
         # jactionlint also reads the config files of actionlint, after its own.
         native_config_files=(
             ".github/jactionlint.yaml",
@@ -2683,7 +2683,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "wrangler": ToolSpec(
         name="wrangler",
         display_name="Wrangler",
-        version="4.168.0",
+        version="4.169.1",
         npm=NpmSpec(),
         source_url="https://github.com/cloudflare/workers-sdk",
         # The monorepo tags each package of it, like `wrangler@4.150.0`: the
