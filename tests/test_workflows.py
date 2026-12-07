@@ -1437,6 +1437,28 @@ def test_cloudflare_deploy_fails_after_publishing_a_dropped_file() -> None:
     )
 
 
+def test_cloudflare_deploy_nests_the_tree_it_uploads() -> None:
+    """The nest must reshape the directory `wrangler` uploads, before the upload.
+
+    The command leaves the tree as built when no prefix is declared, so the
+    step runs on every deploy. A nest of another directory, or one after the
+    deploy, would publish the site at the root of its project while the proxy
+    asks for it under the prefix.
+    """
+    steps = load_workflow("docs.yaml")["jobs"]["deploy-docs-cloudflare"]["steps"]
+    runs = [step.get("run", "") for step in steps]
+    nest = next(
+        (index for index, run in enumerate(runs) if "cloudflare-pages --nest" in run),
+        None,
+    )
+    assert nest is not None, "No step nests the site under its path prefix."
+    deploy = [step.get("name") for step in steps].index("Deploy to Cloudflare Pages")
+    assert nest < deploy
+    uploaded = re.search(r"pages deploy (\S+)", runs[deploy])
+    assert uploaded
+    assert f"--nest {uploaded[1]}" in runs[nest]
+
+
 # --- Action version pinning tests ---
 
 

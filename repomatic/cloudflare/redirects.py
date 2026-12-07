@@ -224,7 +224,8 @@ def _validate_url(
     )
 
 
-def _url_has_host(token: str) -> bool:
+def url_has_host(token: str) -> bool:
+    """Whether *token* is an absolute URL to the engine, like ``urlHasHost``."""
     match = URL_REGEX.match(token)
     return bool(match and match["host"])
 
@@ -321,7 +322,7 @@ def parse_redirects(text: str) -> ParseResult:
 
         # The engine refuses rules whose destination would re-trigger themselves
         # through its own .html / /index stripping.
-        has_relative_path = not _url_has_host(destination)
+        has_relative_path = not url_has_host(destination)
         to_index = bool(INDEX_DESTINATION_REGEX.search(destination))
         wildcard_to_index = source.endswith("/*") and to_index
         root_to_index = source.endswith("/") and to_index
@@ -338,7 +339,7 @@ def parse_redirects(text: str) -> ParseResult:
             continue
         seen_sources.add(source)
 
-        if status == 200 and _url_has_host(destination):
+        if status == 200 and url_has_host(destination):
             result.invalid.append(
                 Invalid(
                     f"Proxy (200) redirects can only point to relative paths. "

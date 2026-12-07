@@ -34,7 +34,7 @@ from click_extra import (
 )
 
 from ..cloudflare.api import CloudflareError, resolve_project
-from ..cloudflare.pages import PagesMode, run_cloudflare_pages
+from ..cloudflare.pages import PagesMode, run_cloudflare_pages, run_nest
 from ..cloudflare.r2 import PAGES_LIMIT_LABEL, R2Mode, run_cloudflare_r2, run_offload
 from ..docs import DocsPhase, PhaseStatus, update_docs
 from ..github.outputs import emit_report
@@ -128,6 +128,10 @@ def _update_docs_help() -> str:
             "Serve the project at a custom domain, DNS record included",
             "repomatic cloudflare-pages --attach-domain example.com",
         ),
+        (
+            "In CI, before the upload: move the site under site.path-prefix",
+            "repomatic cloudflare-pages --nest ./docs/_build",
+        ),
     ),
 )
 @option(
@@ -173,6 +177,18 @@ def _update_docs_help() -> str:
         " leaving the domain pending forever; this does both."
     ),
 )
+@option(
+    "--nest",
+    metavar="DIRECTORY",
+    type=dir_path(exists=True, readable=True, resolve_path=True),
+    default=None,
+    help=(
+        "Move the built site in DIRECTORY under [tool.repomatic]"
+        " site.path-prefix, for a project that serves it there. _redirects and"
+        " _headers go back to DIRECTORY, where Cloudflare reads them, with their"
+        " paths under the prefix. Without a prefix, change nothing."
+    ),
+)
 @pass_context
 def cloudflare_pages(
     ctx: Context,
@@ -182,6 +198,7 @@ def cloudflare_pages(
     dump: bool,
     create: bool,
     attach_domain: str | None,
+    nest: Path | None,
 ) -> None:
     """Reconcile the Cloudflare Pages project against the declared state.
 
@@ -195,6 +212,9 @@ def cloudflare_pages(
     Credentials come from CLOUDFLARE_API_TOKEN, falling back to the OAuth
     token a local `wrangler login` stored. The account is derived from the
     credential at run time, never declared beside it.
+
+    --nest works on a built site instead, before its upload, and reads no
+    credential: it serves the site under [tool.repomatic] site.path-prefix.
     """
     mode = _one_mode({
         PagesMode.APPLY: apply_,
@@ -202,8 +222,15 @@ def cloudflare_pages(
         PagesMode.CHECK: check,
         PagesMode.CREATE: create,
         PagesMode.DUMP: dump,
+        PagesMode.NEST: nest is not None,
     })
     config = get_tool_config(ctx)
+    if nest is not None:
+        try:
+            run_nest(nest, config.site_path_prefix)
+        except ValueError as error:
+            raise ClickException(str(error)) from error
+        return
     name = _project(project)
     try:
         exit_code = run_cloudflare_pages(

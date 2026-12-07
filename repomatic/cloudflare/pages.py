@@ -27,7 +27,9 @@ makes that state explicit, diffable and re-applicable, from the
 `[tool.repomatic] site.*` keys.
 
 Backs the `cloudflare-pages` command, in the modes of {class}`PagesMode`.
-{mod}`repomatic.cloudflare.api` resolves the credential and the account.
+{mod}`repomatic.cloudflare.api` resolves the credential and the account. One
+mode works on a built tree rather than on the project: {func}`nest` serves the
+site under the folder `site.path-prefix` declares.
 """
 
 from __future__ import annotations
@@ -35,15 +37,18 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from uuid import uuid4
 
 from click_extra import echo
 
 from . import api
 from .api import CloudflareError, CloudflareHTTPError, Status, print_status
+from .redirects import INLINE_COMMENT_REGEX, MAX_LINE_LENGTH, URL_REGEX, url_has_host
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Iterable
+    from pathlib import Path
     from typing import Any, Final
 
 MISSING: Final = object()
@@ -70,6 +75,9 @@ class PagesMode(StrEnum):
 
     DUMP = "dump"
     """Print the live project state as JSON, secrets redacted."""
+
+    NEST = "nest"
+    """Move a built site under the declared path prefix, before its upload."""
 
     @property
     def writes(self) -> bool:
@@ -487,3 +495,203 @@ def run_cloudflare_pages(
     api.call(endpoint, token, method="PATCH", body=_patch_body(writable))
     echo(f"\nApplied {len(writable)} setting(s).")
     return 1 if readonly else 0
+
+
+def _under(prefix: str, path: str) -> str:
+    """Put *path*, a path of the site, under *prefix*.
+
+    The engine adds a missing leading slash to a `_redirects` source, so such a
+    source moves the same way.
+    """
+    return f"/{prefix}/{path.removeprefix('/')}"
+
+
+def prefix_redirects(text: str, prefix: str) -> str:
+    """Move every path of a `_redirects` file under *prefix*.
+
+    A source is a path of the site, so it moves. A destination moves when it
+    is a path, and stays as written when it is an absolute URL, which names a
+    host of its own. A rule keeps its status and loses its inline comment.
+
+    Each line the engine skips stays as it is: a blank line, a comment, a line
+    over the length limit, a line with the wrong number of fields, and a rule
+    with an absolute source. The prefix holds no `*` and no `:`, so each rule
+    stays exact or dynamic, and the budgets of
+    {mod}`repomatic.cloudflare.redirects` keep the same rules. Only the length
+    of a line grows: {func}`nest` checks it.
+
+    :param text: The `_redirects` file of the built site.
+    :param prefix: `site.path-prefix`, like `app`.
+    :return: The file with its paths under `/app/`, for the prefix `app`.
+    """
+    lines = []
+    for raw in text.split("\n"):
+        line = raw.strip()
+        tokens = INLINE_COMMENT_REGEX.sub("", line).split()
+        if (
+            line.startswith("#")
+            or len(line) > MAX_LINE_LENGTH
+            or not 2 <= len(tokens) <= 3
+            or url_has_host(tokens[0])
+        ):
+            lines.append(raw)
+            continue
+        source, destination, *status = tokens
+        if destination.startswith("/"):
+            destination = _under(prefix, destination)
+        lines.append(" ".join((_under(prefix, source), destination, *status)))
+    return "\n".join(lines)
+
+
+def prefix_headers(text: str, prefix: str) -> str:
+    """Move the path of every `_headers` rule under *prefix*.
+
+    A rule opens with a line the engine reads as its path: a path of the site,
+    or an absolute URL, whose path moves while its host stays. Header lines,
+    comments, blank lines and the lines over the length limit stay as they are.
+
+    :param text: The `_headers` file of the built site.
+    :param prefix: `site.path-prefix`, like `app`.
+    :return: The file with its rule paths under `/app/`, for the prefix `app`.
+    """
+    lines = []
+    for raw in text.split("\n"):
+        line = raw.strip()
+        url = URL_REGEX.match(line)
+        if len(line) > MAX_LINE_LENGTH:
+            lines.append(raw)
+        elif line.startswith("/"):
+            lines.append(_under(prefix, line))
+        elif url:
+            lines.append(f"https://{url['host']}{_under(prefix, url['path'])}")
+        else:
+            lines.append(raw)
+    return "\n".join(lines)
+
+
+RULE_FILES: Final = {"_headers": prefix_headers, "_redirects": prefix_redirects}
+"""The rule files of a site, each with the function that moves its paths.
+
+Cloudflare Pages reads them at the root of a deployment only, so {func}`nest`
+moves them back there.
+"""
+
+
+def _overflowing(before: str, after: str) -> list[int]:
+    """Number the lines that *after* pushes over the length the engine reads.
+
+    The engine ignores a longer line without a word, so the rule on it stops
+    working.
+    """
+    return [
+        number
+        for number, (old, new) in enumerate(
+            zip(before.split("\n"), after.split("\n"), strict=True), start=1
+        )
+        if len(new.strip()) > MAX_LINE_LENGTH >= len(old.strip())
+    ]
+
+
+def _is_nested(root: Path, prefix: str) -> bool:
+    """Whether *root* holds the site under *prefix* already.
+
+    That is the tree {func}`nest` leaves: each folder of the prefix holds the
+    next one alone, and the root holds the rule files beside it.
+    """
+    folder, beside = root, frozenset(RULE_FILES)
+    for name in prefix.split("/"):
+        if {entry.name for entry in folder.iterdir()} - beside != {name}:
+            return False
+        folder, beside = folder / name, frozenset()
+        if not folder.is_dir():
+            return False
+    return True
+
+
+def nest(root: Path, prefix: str) -> tuple[str, ...] | None:
+    """Move the built site in *root* under *prefix*, and its rule files back up.
+
+    A site can share its host with another one. A Worker or another proxy on
+    the host then sends each request under the prefix to the project, with the
+    same path. So the project must serve the prefix itself, like `/app/` for
+    the prefix `app`, which is what moving the tree into an `app` folder does.
+
+    ```{note}
+    Each step keeps one behavior of the site:
+
+    - **The rule files go back to the root.** Cloudflare reads `_redirects`
+      and `_headers` there only. Every page moved under the prefix, so every
+      path of the rules moves too: see {func}`prefix_redirects` and
+      {func}`prefix_headers`.
+    - **The `404.html` stays with the pages.** Cloudflare answers a missing
+      path with the nearest `404.html` up the tree, which is the one under the
+      prefix for each path there. A path outside the prefix gets a plain `404`:
+      the root has no `index.html` for the single-page fallback to serve.
+    - **Nothing moves before each rule file is checked.** A longer path can
+      push a rule over the line length the engine reads, and the engine then
+      ignores the rule without a word. Such a rule stops the command, and the
+      tree stays as it was.
+    - **A second run changes nothing.** A root that holds the prefix folder
+      and the rule files alone is nested already.
+    ```
+
+    :param root: Built site, as `wrangler pages deploy` uploads it.
+    :param prefix: `site.path-prefix`, like `app` or `docs/v2`.
+    :return: The rule files moved back to *root*. `None` when *root* already
+        held the site under *prefix*, which leaves it as it was.
+    :raises ValueError: When the prefix pushes a rule over the line length the
+        engine reads.
+    """
+    if _is_nested(root, prefix):
+        return None
+    rewritten: dict[str, str] = {}
+    for name, rewrite in RULE_FILES.items():
+        path = root / name
+        if not path.is_file():
+            continue
+        before = path.read_text(encoding="UTF-8")
+        after = rewrite(before, prefix)
+        overflow = _overflowing(before, after)
+        if overflow:
+            numbers = ", ".join(map(str, overflow))
+            msg = (
+                f"Under /{prefix}/, line(s) {numbers} of {path} would be over"
+                f" {MAX_LINE_LENGTH} characters, and Cloudflare ignores a longer"
+                " line. Shorten them. Nothing moved."
+            )
+            raise ValueError(msg)
+        rewritten[name] = after
+
+    entries = list(root.iterdir())
+    folder = root / f".nest-{uuid4().hex}"
+    folder.mkdir()
+    for entry in entries:
+        entry.rename(folder / entry.name)
+    target = root / prefix
+    target.parent.mkdir(parents=True, exist_ok=True)
+    folder.rename(target)
+    for name, text in rewritten.items():
+        (root / name).write_text(text, encoding="UTF-8")
+        (target / name).unlink()
+    return tuple(rewritten)
+
+
+def run_nest(root: Path, prefix: str) -> None:
+    """Serve the built site in *root* under *prefix*, and print what moved.
+
+    :param root: Built site, before `wrangler pages deploy` uploads it.
+    :param prefix: `site.path-prefix`. Empty leaves *root* as it is.
+    :raises ValueError: See {func}`nest`.
+    """
+    if not prefix:
+        print_status(Status.OK, f"no site.path-prefix declared: {root} stays as it is.")
+        return
+    moved = nest(root, prefix)
+    if moved is None:
+        print_status(Status.OK, f"{root} already serves the site under /{prefix}/.")
+        return
+    print_status(Status.OK, f"moved the site in {root} under /{prefix}/.")
+    for name in moved:
+        print_status(
+            Status.OK, f"moved {name} back to {root}, with its paths under /{prefix}/."
+        )

@@ -172,6 +172,31 @@ Three limits remain:
 - One S3 upload takes 5 MiB short of 5 GiB. A bigger file needs a multipart upload by hand, and an absolute link.
 - Nothing is ever deleted from the bucket. Old Pages deployments stay online, and they still redirect to the objects they knew.
 
+## Serving the site under a path prefix
+
+A site can share its host with another one: `https://example.com/app/` comes from one Pages project, and the rest of `example.com` from another. A Worker on the route `example.com/app/*` fetches each request from `<project>.pages.dev`, at the same path. For that host swap to work, the project must serve its pages under `/app/` itself. Declare the folder:
+
+```toml
+[tool.repomatic]
+site.deploy = "cloudflare-pages"
+site.path-prefix = "app"
+```
+
+Before the offload and the upload, the deploy job runs `repomatic cloudflare-pages --nest` on the built tree. The command moves the whole tree into the `app` folder. Then it moves `_redirects` and `_headers` back to the root of the upload, the only place Cloudflare reads them. Each path in them moves under the prefix, so write both files as if the site had its host to itself. An absolute URL stays as written. When the longer paths push a rule over the 2000 characters a line can hold, the command stops before it moves anything.
+
+Pages writes the `Location` of a redirect to its own host as a bare path, so a redirect behind the Worker keeps the visitor on `example.com`.
+
+Other parts of the site change with the prefix:
+
+- Cloudflare answers a missing path with the nearest `404.html` up the tree. Under `/app/`, that is the `404.html` of the site. Write its links from the root of the host, prefix included, since it answers at every depth. A path outside the prefix gets a plain `404`: the root of the project has no `index.html` for the single-page fallback to serve.
+- Set `html_baseurl` to the full address, like `https://example.com/app/`, for the canonical links and the sitemap.
+- A crawler reads `robots.txt` at the root of the host only, so a copy under `/app/` has no effect. Put its rules in the site that serves the root.
+- The custom domain stays on the project that serves the root of the host. This project needs none, and the root of `<project>.pages.dev` answers `404`: open `/app/` on the deployment address that `wrangler` prints.
+- A GitHub Pages custom domain sends `<owner>.github.io/<repo>/page` to `<domain>/page`, without the prefix, so it cannot keep the old URLs of such a site. `lint-repo` skips its [redirect check](#leaving-github-pages-behind-urls-intact) for it.
+- The prefix does not cover Pages Functions: a `_worker.js` or a `_routes.json` moves under the prefix with the rest of the tree, where Cloudflare does not run it.
+
+Only the Cloudflare deploy job nests the tree, so the configuration refuses a prefix with `site.deploy = "github-pages"`.
+
 ## The redirects engine, as it actually is
 
 Cloudflare's [documentation](https://developers.cloudflare.com/pages/configuration/redirects/) describes the `_redirects` file format. The behaviour that decides whether rules *exist* is only in the implementation: `parseRedirects.ts`, `constructConfiguration.ts` and `rules-engine.ts` in [cloudflare/workers-sdk](https://github.com/cloudflare/workers-sdk), the code wrangler and Miniflare bundle. {mod}`repomatic.cloudflare.redirects` is a faithful Python replica, transcribed 2026-08-10 and compared again on 2026-10-08 with [cloudflare/workers-sdk@6478d32](https://github.com/cloudflare/workers-sdk/commit/6478d32f66da0e95d9de79aa572bcacb23bd9a4b). `lint-repo` runs every committed `_redirects` file through it.

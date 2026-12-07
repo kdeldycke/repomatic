@@ -23,6 +23,7 @@ validates, and returns a typed `Config` instance.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, is_dataclass
 from functools import cache
@@ -195,6 +196,18 @@ SITE_DEPLOY_TARGETS: Final[frozenset[str]] = frozenset((
 One deploy job per target, each with the permissions its own host needs, so a
 value outside this set has no job at all behind it. `Config.__post_init__`
 rejects one rather than letting the workflow run green and publish nothing.
+"""
+
+SITE_PATH_PREFIX_RE: Final[re.Pattern[str]] = re.compile(
+    r"[\w~-][\w.~-]*(?:/[\w~-][\w.~-]*)*", re.ASCII
+)
+"""Shape of `site.path-prefix`: folder names joined by `/`, no slash at either end.
+
+A name holds the unreserved characters of a URL alone (letters, digits, `-`,
+`.`, `_` and `~`), and does not start with a dot, so `.` and `..` cannot climb
+out of the uploaded tree. That also keeps out what the `_redirects` engine
+reads as syntax: a `*` or a `:` would turn every rule into a pattern rule, and
+a space or a `#` would split it.
 """
 
 
@@ -1428,6 +1441,26 @@ class Config:
     any edge rule on the apex all depend on.
     """
 
+    site_path_prefix: str = field(
+        default="",
+        metadata={CONFIG_PATH_METADATA_KEY: "site.path-prefix"},
+    )
+    """Path of the site on its host, like `app` for `https://example.com/app/`.
+
+    For a site that shares its host with another one. A Worker or another
+    proxy on that host sends each request under the prefix to the Cloudflare
+    Pages project, with its path unchanged, so the project must serve the
+    prefix itself. Before the upload, `repomatic cloudflare-pages --nest` moves
+    the built tree into a folder of that name. It moves `_redirects` and
+    `_headers` back to the root, where Cloudflare reads them, with each of
+    their paths under the prefix.
+
+    Write one folder name or more, joined by `/`, with no slash at either end:
+    `app` or `docs/v2`. Empty (the default) serves the site from the root of
+    its host. Only the Cloudflare deploy job nests the tree, so a prefix needs
+    `site.deploy` set to `cloudflare-pages`.
+    """
+
     skills_location: str = field(
         default="./.claude/skills/",
         metadata={CONFIG_PATH_METADATA_KEY: "skills.location"},
@@ -1588,7 +1621,9 @@ class Config:
         `site.cloudflare-placement` value the Pages API would bounce far from
         the line that caused it. An R2 bucket and its domain must come as a
         pair, and the domain must be a bare hostname: the offload builds
-        `https://{domain}/{key}` URLs from it.
+        ``https://{domain}/{key}`` URLs from it. A path prefix needs the
+        Cloudflare target, whose deploy job alone nests the tree, and the shape
+        of {data}`SITE_PATH_PREFIX_RE`.
         """
         if self.site_deploy not in SITE_DEPLOY_TARGETS:
             targets = ", ".join(sorted(SITE_DEPLOY_TARGETS))
@@ -1616,6 +1651,19 @@ class Config:
             msg = (
                 f"site.cloudflare-r2-domain {self.site_cloudflare_r2_domain!r}"
                 " must be a bare hostname, like files.example.com."
+            )
+            raise ValueError(msg)
+        prefix = self.site_path_prefix
+        if prefix and self.site_deploy != "cloudflare-pages":
+            msg = (
+                f"site.path-prefix {prefix!r} needs site.deploy set to"
+                " cloudflare-pages: no other deploy job nests the site."
+            )
+            raise ValueError(msg)
+        if prefix and not SITE_PATH_PREFIX_RE.fullmatch(prefix):
+            msg = (
+                f"site.path-prefix {prefix!r} must be folder names joined by /,"
+                " with no slash at either end, like app or docs/v2."
             )
             raise ValueError(msg)
 

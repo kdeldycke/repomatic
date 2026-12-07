@@ -237,6 +237,17 @@ jobs:
           version: "0.13.9"
       - *install-docs-toolchain
       - *build-docs
+      - name: Nest the site under its path prefix
+        # For a site under a folder of a shared host, reached through a proxy
+        # that forwards the path unchanged: the tree moves into the folder
+        # `[tool.repomatic] site.path-prefix` names, and `_redirects` and
+        # `_headers` go back to the root with their paths under it. Without a
+        # prefix, the tree stays as built. Runs before the offload, so the
+        # offload table names the paths the site serves.
+        # See repomatic/cloudflare/pages.py for rationale.
+        run: >
+          uv --no-progress run --frozen -- repomatic cloudflare-pages
+          --nest ./docs/_build
       - name: Offload files over the Pages upload limit
         id: offload
         # Direct Upload rejects any file over 25 MiB, and `wrangler` fails the

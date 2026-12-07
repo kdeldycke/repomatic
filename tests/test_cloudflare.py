@@ -56,8 +56,13 @@ from repomatic.cloudflare.pages import (
     _patch_body,
     _redact,
     desired_settings,
+    nest,
+    prefix_headers,
+    prefix_redirects,
     run_cloudflare_pages,
+    run_nest,
 )
+from repomatic.cloudflare.redirects import MAX_LINE_LENGTH, parse_redirects
 from repomatic.config import Config, publish_config
 from tests.conftest import FakeResponse
 
@@ -921,6 +926,187 @@ def test_resolve_project_falls_back_to_the_repository_name(monkeypatch):
     assert resolve_project() == "papaya"
 
 
+# ----- The path prefix
+
+
+REDIRECTS = (
+    "# Pages that moved.\n"
+    "/old /new 301\n"
+    "lemon /citrus/lemon/  # The engine adds the leading slash.\n"
+    "/blog/* /posts/:splat 301\n"
+    "/:fruit/recipes /:fruit/dishes\n"
+    "/market https://market.example.com/ 302\n"
+    "/basket/* /fruit-list 200\n"
+    "\n"
+    "https://example.com/kiwi /kiwi 301\n"
+    "/lonely\n"
+)
+"""A `_redirects` file with each kind of line the engine reads."""
+
+SITE = {
+    "404.html": "<p>No fig here.</p>",
+    "_headers": "/*\n  X-Content-Type-Options: nosniff\n",
+    "_redirects": "/old /new 301\n",
+    "_static/style.css": "p {}",
+    # A folder named like the prefix moves under it with the rest.
+    "app/index.html": "<p>Apricot.</p>",
+    "index.html": "<p>Kiwi.</p>",
+}
+"""A built site, each file by its path, with both rule files."""
+
+
+def _build(root, files):
+    """Write *files*, a mapping of paths to contents, under *root*.
+
+    Give *root* a folder of its own: `tmp_path` also holds the `app-dir` of
+    the fixture that isolates the user configuration, which would join the site.
+    """
+    for name, text in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="UTF-8")
+    return root
+
+
+def _tree(root):
+    """Every file under *root*, by its path, with its content."""
+    return {
+        path.relative_to(root).as_posix(): path.read_text(encoding="UTF-8")
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def test_prefix_redirects_moves_every_path_of_the_site():
+    assert prefix_redirects(REDIRECTS, "app") == (
+        "# Pages that moved.\n"
+        "/app/old /app/new 301\n"
+        "/app/lemon /app/citrus/lemon/\n"
+        "/app/blog/* /app/posts/:splat 301\n"
+        "/app/:fruit/recipes /app/:fruit/dishes\n"
+        "/app/market https://market.example.com/ 302\n"
+        "/app/basket/* /app/fruit-list 200\n"
+        "\n"
+        # The engine reads no rule on either line, so neither changes.
+        "https://example.com/kiwi /kiwi 301\n"
+        "/lonely\n"
+    )
+
+
+def test_prefix_redirects_keeps_every_rule_the_engine_reads():
+    """The engine keeps, drops and counts the same rules, under the prefix.
+
+    Past 100 pattern rules, the engine stops reading the file. The prefix
+    leaves that line where it was, and a duplicate source stays a duplicate.
+    """
+    patterns = "\n".join(f"/fig-{index}/* /plum/:splat" for index in range(101))
+    text = f"{REDIRECTS}/old /elsewhere\n{patterns}\n"
+    before = parse_redirects(text)
+    after = parse_redirects(prefix_redirects(text, "docs/v2"))
+    assert before.aborted_at_line is not None
+    assert after.aborted_at_line == before.aborted_at_line
+    assert len(after.invalid) == len(before.invalid)
+    assert [(rule.source, rule.destination, rule.status) for rule in after.rules] == [
+        (
+            f"/docs/v2{rule.source}",
+            f"/docs/v2{rule.destination}"
+            if rule.destination.startswith("/")
+            else rule.destination,
+            rule.status,
+        )
+        for rule in before.rules
+    ]
+
+
+def test_prefix_headers_moves_the_path_of_every_rule():
+    text = (
+        "# Every page.\n"
+        "/*\n"
+        "  X-Content-Type-Options: nosniff\n"
+        "/downloads/*\n"
+        "  ! Cache-Control\n"
+        "https://:project.pages.dev/*\n"
+        "  X-Robots-Tag: noindex\n"
+    )
+    assert prefix_headers(text, "app") == (
+        "# Every page.\n"
+        "/app/*\n"
+        "  X-Content-Type-Options: nosniff\n"
+        "/app/downloads/*\n"
+        "  ! Cache-Control\n"
+        "https://:project.pages.dev/app/*\n"
+        "  X-Robots-Tag: noindex\n"
+    )
+
+
+def test_nest_moves_the_site_under_the_prefix(tmp_path):
+    root = _build(tmp_path / "site", SITE)
+    assert nest(root, "app") == ("_headers", "_redirects")
+    assert _tree(root) == {
+        "_headers": "/app/*\n  X-Content-Type-Options: nosniff\n",
+        "_redirects": "/app/old /app/new 301\n",
+        "app/404.html": "<p>No fig here.</p>",
+        "app/_static/style.css": "p {}",
+        "app/app/index.html": "<p>Apricot.</p>",
+        "app/index.html": "<p>Kiwi.</p>",
+    }
+    assert sorted(entry.name for entry in root.iterdir()) == [
+        "_headers",
+        "_redirects",
+        "app",
+    ]
+
+
+def test_nest_makes_each_folder_of_a_deeper_prefix(tmp_path):
+    root = _build(tmp_path / "site", {"index.html": "<p>Kiwi.</p>"})
+    assert nest(root, "docs/v2") == ()
+    assert _tree(root) == {"docs/v2/index.html": "<p>Kiwi.</p>"}
+
+
+def test_nest_moves_a_file_named_like_the_prefix(tmp_path):
+    """Only a folder of that name can be the prefix of a nested site."""
+    root = _build(tmp_path / "site", {"app": "Apricot."})
+    assert nest(root, "app") == ()
+    assert _tree(root) == {"app/app": "Apricot."}
+
+
+def test_nest_twice_changes_nothing(tmp_path, capsys):
+    root = _build(tmp_path / "site", SITE)
+    run_nest(root, "app")
+    nested = _tree(root)
+    assert nest(root, "app") is None
+    run_nest(root, "app")
+    assert _tree(root) == nested
+    assert "already serves the site under /app/" in capsys.readouterr().out
+
+
+def test_prefixes_leave_a_line_the_engine_skips_as_written():
+    """The engine ignores a line over its length limit, so no rule moves there."""
+    line = "/" + "a" * MAX_LINE_LENGTH
+    assert prefix_headers(line, "app") == line
+    assert prefix_redirects(f"{line} /b", "app") == f"{line} /b"
+
+
+def test_nest_refuses_a_rule_the_prefix_pushes_over_the_line_limit(tmp_path):
+    """The engine ignores a longer line, so the rule on it would stop working."""
+    source = "/" + "a" * (MAX_LINE_LENGTH - 4)
+    root = _build(
+        tmp_path / "site",
+        {"_redirects": f"/kiwi /fig\n{source} /b\n", "index.html": "<p>Kiwi.</p>"},
+    )
+    before = _tree(root)
+    with pytest.raises(ValueError, match=r"line\(s\) 2 of \S+_redirects would be over"):
+        nest(root, "app")
+    assert _tree(root) == before
+
+
+def test_run_nest_leaves_the_site_alone_without_a_prefix(tmp_path, capsys):
+    root = _build(tmp_path / "site", SITE)
+    run_nest(root, "")
+    assert _tree(root) == SITE
+    assert "no site.path-prefix declared" in capsys.readouterr().out
+
+
 # ----- The command line
 
 
@@ -935,8 +1121,8 @@ def test_cli_wants_exactly_one_mode(args):
     result = CliRunner().invoke(repomatic, ["cloudflare-pages", *args])
     assert result.exit_code == 2
     assert (
-        "Pick exactly one of --apply, --attach-domain, --check, --create, --dump."
-        in result.output
+        "Pick exactly one of --apply, --attach-domain, --check, --create, --dump,"
+        " --nest." in result.output
     )
 
 
@@ -948,10 +1134,44 @@ def test_cli_wants_exactly_one_mode(args):
         (PagesMode.CHECK, False),
         (PagesMode.CREATE, True),
         (PagesMode.DUMP, False),
+        (PagesMode.NEST, False),
     ),
 )
 def test_pages_mode_says_whether_it_writes_the_settings(mode, writes):
     assert mode.writes is writes
+
+
+@pytest.fixture
+def prefixed_project(tmp_path, monkeypatch):
+    """A checkout that serves its Cloudflare Pages site under `/app/`."""
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "papaya"\n\n[tool.repomatic]\n'
+        'site.deploy = "cloudflare-pages"\nsite.path-prefix = "app"\n',
+        encoding="UTF-8",
+    )
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def test_cli_nest_reads_the_prefix_and_no_project(prefixed_project, monkeypatch):
+    """The nest works on files alone: it needs no project and no credential."""
+    monkeypatch.setattr("repomatic.cli.site.resolve_project", lambda project: "")
+    site = _build(prefixed_project / "site", SITE)
+    result = CliRunner().invoke(repomatic, ["cloudflare-pages", "--nest", str(site)])
+    assert result.exit_code == 0, result.output
+    assert "moved the site in" in result.output
+    assert (site / "app" / "index.html").is_file()
+    redirects = (site / "_redirects").read_text(encoding="UTF-8")
+    assert redirects == "/app/old /app/new 301\n"
+
+
+def test_cli_nest_reports_a_refusal_without_a_traceback(prefixed_project):
+    source = "/" + "a" * (MAX_LINE_LENGTH - 4)
+    site = _build(prefixed_project / "site", {"_redirects": f"{source} /b\n"})
+    result = CliRunner().invoke(repomatic, ["cloudflare-pages", "--nest", str(site)])
+    assert result.exit_code == 1
+    assert "Nothing moved." in result.output
+    assert "Traceback" not in result.output
 
 
 def test_cli_needs_a_project_name(monkeypatch):

@@ -889,6 +889,24 @@ def test_pages_redirect_check_follows_the_deploy_target():
     assert not check.applies(LintContext(config=cloudflare))
 
 
+def test_pages_redirect_check_skips_a_site_under_a_path_prefix():
+    """A custom domain redirects the old URLs to the root of its host.
+
+    The site is under a folder of that host, so no custom domain can keep the
+    old URLs alive, and the advice to set one would be wrong.
+    """
+    ctx = LintContext(
+        repo="kdeldycke/repomatic",
+        docs_url="https://example.com/app/",
+        config=Config(site_deploy="cloudflare-pages", site_path_prefix="app"),
+    )
+    with patch("repomatic.lint_repo.site.gh_json") as api:
+        result = check_pages_redirect_preserved(ctx)
+    assert result.passed is None
+    assert "served under /app/" in result.message
+    api.assert_not_called()
+
+
 def _lock_with(tmp_path: Path, *packages: tuple[str, str]) -> Path:
     """A minimal `uv.lock` holding one `[[package]]` entry per name/version pair."""
     lock = tmp_path / "uv.lock"

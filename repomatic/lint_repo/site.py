@@ -182,8 +182,13 @@ def check_pages_redirect_preserved(ctx: LintContext) -> CheckResult:
     of the documentation, which stops being rebuilt the moment the deploy job
     is gated off, so the two hosts disagree more with every release.
 
+    A site under `site.path-prefix` is out of reach of that field: the custom
+    domain sends each old URL to the same path at the root of its host, where
+    the prefix is missing.
+
     :return: A `CheckResult`. `passed` is `None` when the repository has no
-        legacy Pages URLs to preserve, or the declared URL is unreadable.
+        legacy Pages URLs to preserve, the declared URL is unreadable, or the
+        site is under a path prefix.
     """
     host = urlsplit(ctx.docs_url or "").netloc.lower()
     if not host:
@@ -198,6 +203,14 @@ def check_pages_redirect_preserved(ctx: LintContext) -> CheckResult:
             f"[project.urls] still documents {host}, the host this project"
             " deploys away from. Point it at the site's own domain: until it"
             " moves, every new release publishes metadata naming the old host.",
+        )
+    prefix = ctx.config.site_path_prefix
+    if prefix:
+        return CheckResult(
+            None,
+            f"Pages redirect check: skipped (the site is served under /{prefix}/,"
+            " and a GitHub Pages custom domain redirects the old URLs to the root"
+            " of its host).",
         )
 
     repo = ctx.slug

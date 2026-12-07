@@ -33,6 +33,7 @@ site.cloudflare-compatibility-date = "2026-06-16"
 site.cloudflare-placement = "smart"
 site.cloudflare-r2-bucket = "my-site-files"
 site.cloudflare-r2-domain = "files.example.com"
+site.path-prefix = "app"
 uv-lock.sync = false
 
 dependency-graph.update = true

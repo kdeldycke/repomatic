@@ -305,7 +305,9 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " `github.io` URLs redirecting: `[project.urls]` still naming the"
             " `github.io` host, GitHub Pages disabled, or its custom domain unset or"
             " naming another host"
-            " ([details](cloudflare.md#leaving-github-pages-behind-urls-intact))"
+            " ([details](cloudflare.md#leaving-github-pages-behind-urls-intact))."
+            " Skipped for a site under `site.path-prefix`: the custom domain"
+            " redirects to the root of its host"
         ),
         applies=lambda ctx: bool(ctx.repo and ctx.deploys_to("cloudflare-pages")),
     ),

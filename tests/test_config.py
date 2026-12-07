@@ -322,6 +322,53 @@ def test_site_cloudflare_r2_domain_must_be_a_bare_hostname():
         })
 
 
+def _site_with_prefix(prefix: str, deploy: str = "cloudflare-pages") -> Config:
+    """Load a `[tool.repomatic]` table declaring *prefix* for the *deploy* target."""
+    return load_repomatic_config({
+        "tool": {"repomatic": {"site": {"deploy": deploy, "path-prefix": prefix}}}
+    })
+
+
+@pytest.mark.parametrize("prefix", ("app", "docs/v2", "fig_tree-1.0~beta"))
+def test_site_path_prefix_takes_folder_names(prefix):
+    assert _site_with_prefix(prefix).site_path_prefix == prefix
+
+
+def test_site_path_prefix_needs_the_cloudflare_target():
+    """Only the Cloudflare deploy job nests the site.
+
+    The GitHub Pages job would publish the tree at the root of its host, while
+    the prefix promises it under a folder.
+    """
+    with pytest.raises(ValueError, match=r"site\.path-prefix 'app' needs site\.deploy"):
+        _site_with_prefix("app", deploy="github-pages")
+
+
+@pytest.mark.parametrize(
+    "prefix",
+    (
+        pytest.param("/app", id="leading-slash"),
+        pytest.param("app/", id="trailing-slash"),
+        pytest.param("docs//v2", id="empty-folder"),
+        pytest.param("..", id="parent"),
+        pytest.param("docs/../app", id="climbing"),
+        pytest.param(".kiwi", id="hidden"),
+        pytest.param("lemon tree", id="space"),
+        pytest.param("fig*", id="splat"),
+        pytest.param(":fruit", id="placeholder"),
+        pytest.param("plum#1", id="comment"),
+    ),
+)
+def test_site_path_prefix_rejects_anything_but_folder_names(prefix):
+    """A prefix lands in a file path and in every `_redirects` rule.
+
+    A dot folder could leave the uploaded tree, and a `*` or a `:` would turn
+    each exact rule into a pattern rule.
+    """
+    with pytest.raises(ValueError, match=r"must be folder names joined by /"):
+        _site_with_prefix(prefix)
+
+
 def test_lint_repo_declined_keeps_its_keys_verbatim():
     """A declined entry is named by a tool's own keys, so none may be rewritten.
 
