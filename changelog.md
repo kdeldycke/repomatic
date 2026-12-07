@@ -26,6 +26,7 @@
 - Fix `setup-guide` leaving the closed issue with the step marks of the last run that held it open.
 - Fix the Dependabot step of `setup-guide`, which asked to turn off a version updates toggle that GitHub replaced with the `dependabot.yml` file.
 - Fix the copy button of the docs, which dropped the continuation line of a command.
+- Fix `sync-mailmap` writing all aliases of a contributor on one line, of which git maps only the first: it now writes one line per alias.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)
 

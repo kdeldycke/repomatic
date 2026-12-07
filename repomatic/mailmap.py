@@ -62,12 +62,20 @@ class Record:
 
     @property
     def mapping(self) -> str:
-        """The mapping line: the canonical identity, then the sorted aliases.
+        """The mapping lines: one per alias, each opening on the canonical identity.
 
-        The aliases sort without case sensitivity. The canonical identity
-        keeps its place in front.
+        git reads at most two identities on a mailmap line and ignores the rest
+        ([syntax](https://git-scm.com/docs/gitmailmap#_syntax)), so a line
+        holding several aliases maps its first alias only. The aliases sort
+        without case sensitivity. A record with no alias renders as the
+        canonical identity alone.
         """
-        return " ".join((self.canonical, *sorted(self.aliases, key=str.casefold)))
+        if not self.aliases:
+            return self.canonical
+        return "\n".join(
+            f"{self.canonical} {alias}"
+            for alias in sorted(self.aliases, key=str.casefold)
+        )
 
     def __str__(self) -> str:
         """Render the pre-comment first, followed by the identity mapping."""

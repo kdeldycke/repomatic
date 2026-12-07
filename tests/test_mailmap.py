@@ -149,6 +149,38 @@ def test_mailmap():
     )
 
 
+def test_every_alias_maps_to_the_canonical_identity(tmp_path, hermetic_git):
+    """git maps each alias of a record, not only the first one.
+
+    git reads at most two identities on a mailmap line, so a record rendered
+    on one line with three aliases left the last two unmapped.
+    """
+    canonical = "Kiwi Papaya <kiwi@example.com>"
+    aliases = (
+        "kiwi <kiwi@orchard.example.org>",
+        "K. Papaya <papaya@example.com>",
+        "Papaya Kiwi <kp@example.net>",
+    )
+    mailmap = Mailmap()
+    mailmap.parse(" ".join((canonical, *aliases)) + "\n")
+    rendered = mailmap.render()
+    subprocess.run(["git", "init", "--quiet", str(tmp_path)], check=True)
+    (tmp_path / ".mailmap").write_text(rendered + "\n", encoding="UTF-8")
+
+    result = subprocess.run(
+        ["git", "-C", str(tmp_path), "check-mailmap", *aliases],
+        capture_output=True,
+        check=True,
+        encoding="UTF-8",
+    )
+
+    assert result.stdout.splitlines() == [canonical] * len(aliases)
+    # Parsing the rendered lines gives back the same rendering.
+    again = Mailmap()
+    again.parse(rendered)
+    assert again.render() == rendered
+
+
 def test_new_entry():
     mailmap = Mailmap()
 
