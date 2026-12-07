@@ -528,6 +528,7 @@ None of these jobs read a label config committed to the repository. `labels.toml
   print(repo_check_reference())
   ```
 - Runs on every repository, Python project or not. A check whose subject the repository lacks, like a package name or a Sphinx site, is skipped
+- Fetches the whole history in a repository that has a `.git-blame-ignore-revs` file, for the `blame-ignore-revs` check to look up each of its entries
 - **Skipped for**:
   - `prepare-release` branch
 

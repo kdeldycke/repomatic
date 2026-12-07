@@ -578,6 +578,19 @@ def count_commits_between(start: str, end: str) -> int:
     return int(_git("rev-list", "--count", f"{start}..{end}").stdout.strip())
 
 
+def reachable_commits(ref: str = "HEAD") -> frozenset[str]:
+    """Return the full SHA of every commit that *ref* reaches.
+
+    One walk of the history answers any number of membership questions, where
+    {func}`is_ancestor` runs git once per commit. A shallow clone answers only
+    the commits it holds: ask {func}`is_shallow` first.
+
+    :raises GitError: When git cannot walk the history, like outside a
+        repository.
+    """
+    return frozenset(_git("rev-list", ref).stdout.split())
+
+
 def is_ancestor(maybe_ancestor: str, ref: str) -> bool | None:
     """Return whether *maybe_ancestor* is reachable from *ref*.
 

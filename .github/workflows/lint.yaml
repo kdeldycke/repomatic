@@ -106,7 +106,7 @@ jobs:
         run: >
           uv --no-progress run --frozen -- repomatic show-metadata
           --output-format github-json --output "$GITHUB_OUTPUT"
-          is_bot is_awesome is_python_project python_files
+          is_bot is_awesome is_python_project python_files blame_ignore_revs_exists
           yaml_changed shfmt_changed zsh_changed zsh_files workflows_changed tool_versions
 
   lint-repo:
@@ -119,6 +119,10 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The `blame-ignore-revs` check looks up each entry of the file in the
+          # history, so a repository with the file fetches all of it.
+          fetch-depth: ${{ fromJSON(needs.metadata.outputs.metadata).blame_ignore_revs_exists && '0' || '1' }}
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: "0.13.9"

@@ -19,8 +19,9 @@
 The description, the website field and the topics come from the one
 repository object
 {attr}`~repomatic.lint_repo.context.LintContext.repo_object` reads. The other
-checks read the funding file, the name of the instructions file, the labels,
-the draft releases and the release assets the install guide links to.
+checks read the funding file, the name of the instructions file, the entries of
+`.git-blame-ignore-revs`, the labels, the draft releases and the release assets
+the install guide links to.
 """
 
 from __future__ import annotations
@@ -30,7 +31,9 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from ..blame_ignore_revs import BLAME_IGNORE_REVS_PATH, parse_entries
 from ..checks import CheckResult
+from ..git_ops import GitError, is_shallow, reachable_commits
 from ..github.gh import gh_graphql, gh_json
 from ..upstream import INSTALL_GUIDE_PATH
 
@@ -278,6 +281,52 @@ def check_instructions_file_name(ctx: LintContext) -> CheckResult:
     return CheckResult(
         None, "Instructions file check: skipped (no instructions file at the root)"
     )
+
+
+def check_blame_ignore_revs(ctx: LintContext) -> CheckResult:
+    """Check that each entry of `.git-blame-ignore-revs` names a commit of the history.
+
+    Git reads an entry that is not a full SHA as an error, and stops `git blame`
+    with `fatal: invalid object name` for everyone whose configuration reads
+    the file. It skips a full SHA missing from the history without a word, so
+    that entry does nothing. The usual cause is the SHA of a pull request
+    commit, taken before a rebase or squash merge gave the commit a new one.
+
+    The history is the one of the checkout. A shallow clone holds too little of
+    it to tell, so the second half of the check is skipped there.
+    """
+    path = BLAME_IGNORE_REVS_PATH
+    entries = parse_entries(path.read_text(encoding="UTF-8"))
+    malformed = [entry for entry in entries if not entry.is_full_sha]
+    if malformed:
+        listing = ", ".join(f"line {entry.line} ({entry.text})" for entry in malformed)
+        return CheckResult(
+            False,
+            f"{path}: not a full commit SHA, so git blame stops with an error"
+            f" wherever it reads the file: {listing}.",
+        )
+
+    try:
+        if is_shallow():
+            return CheckResult(
+                None,
+                f"{path} check: skipped (shallow clone, so the history is incomplete)",
+            )
+        history = reachable_commits()
+    except GitError as error:
+        logging.warning(f"Cannot read the git history: {error}")
+        return CheckResult(None, f"{path} check: skipped (cannot read the history)")
+
+    missing = [entry for entry in entries if entry.text.lower() not in history]
+    if missing:
+        listing = ", ".join(f"line {entry.line} ({entry.text})" for entry in missing)
+        return CheckResult(
+            False,
+            f"{path}: no commit of the history has this SHA, so git blame skips"
+            f" the entry: {listing}. Use the SHA the commit has on the default"
+            " branch.",
+        )
+    return CheckResult(True, f"{path}: every entry names a commit of the history.")
 
 
 def check_stale_draft_releases(ctx: LintContext) -> CheckResult:

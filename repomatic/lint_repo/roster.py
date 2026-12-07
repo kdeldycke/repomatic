@@ -27,6 +27,7 @@ from __future__ import annotations
 import textwrap
 from dataclasses import dataclass
 
+from ..blame_ignore_revs import BLAME_IGNORE_REVS_PATH
 from ..checks import CheckResult
 from ..cloudflare.r2 import PAGES_LIMIT_LABEL
 from ..components import SyncMode
@@ -42,6 +43,7 @@ from .pins import (
     check_setup_uv_version_pin,
 )
 from .repo import (
+    check_blame_ignore_revs,
     check_description_matches,
     check_funding_file,
     check_install_guide_downloads,
@@ -446,6 +448,27 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " when no `CLAUDE.md` exists. A repository with no instructions file is"
             " skipped"
         ),
+    ),
+    RepoCheck(
+        # Fatal: a line that is not a full SHA already breaks `git blame` for
+        # every reader of the file, and a SHA missing from the history is an
+        # entry that already does nothing.
+        "blame-ignore-revs",
+        check_blame_ignore_revs,
+        summary=(
+            "Each entry of .git-blame-ignore-revs is the full SHA of a commit of"
+            " the history"
+        ),
+        description=(
+            "Fails when an entry of `.git-blame-ignore-revs` is not a full commit"
+            " SHA, which stops `git blame` with an error for everyone whose"
+            " configuration reads the file, or names no commit of the history,"
+            " which git skips without a word. The usual cause of the second is the"
+            " SHA of a pull request commit, taken before a rebase or squash merge"
+            " gave it a new one. A shallow clone skips the history half"
+        ),
+        applies=lambda ctx: BLAME_IGNORE_REVS_PATH.is_file(),
+        fatal=True,
     ),
     RepoCheck(
         "stale-draft-releases",

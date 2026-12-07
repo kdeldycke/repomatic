@@ -21,6 +21,7 @@ from __future__ import annotations
 import importlib
 import json
 import pkgutil
+import subprocess
 from collections.abc import Callable, Iterator, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
@@ -83,6 +84,7 @@ from repomatic.lint_repo.pins import (
 )
 from repomatic.lint_repo.repo import (
     RELEASE_LIST_LIMIT,
+    check_blame_ignore_revs,
     check_description_matches,
     check_funding_file,
     check_install_guide_downloads,
@@ -172,9 +174,12 @@ from repomatic.upstream import DEFAULT_REPO, INSTALL_GUIDE_PATH
 from tests.conftest import (
     PLAN_WITHOUT_RULESETS_403,
     PROJECT_ROOT,
+    make_shallow_clone,
     metadata_from_pyproject,
     pat_results,
     requested_metadata_keys,
+    run_git,
+    seed_commit,
 )
 
 
@@ -2944,6 +2949,115 @@ def test_instructions_file_name_warns_without_a_repository():
     """The check reads the root of the tree: it needs no repository and never fails."""
     check = _roster_check("instructions-file-name")
     assert check.fatal is False
+    assert check.applies(LintContext()) is True
+
+
+def _fruit_history(repository: Path) -> str:
+    """Commit two fruits to *repository*, and return the SHA of the second commit."""
+    seed_commit(repository, "fruits.txt", "apple\n", "Add apple")
+    seed_commit(repository, "fruits.txt", "apple\nbanana\n", "Add banana")
+    return run_git("rev-parse", "HEAD", cwd=repository).strip()
+
+
+@pytest.mark.parametrize(
+    ("entry", "exit_code"),
+    (
+        pytest.param("{unknown}", 0, id="unknown-sha-is-skipped"),
+        pytest.param("{unknown:.12}", 128, id="abbreviated-sha-stops-blame"),
+    ),
+)
+def test_git_blame_reads_ignore_revs_as_the_check_assumes(
+    hermetic_git, git_repository, entry, exit_code
+):
+    """Git stops on an entry that is not a full SHA, and skips an unknown one.
+
+    The severity of the `blame-ignore-revs` check rests on both behaviors, so
+    the suite holds git to them.
+    """
+    head = _fruit_history(git_repository)
+    (git_repository / ".git-blame-ignore-revs").write_text(
+        entry.format(unknown="f" * len(head)) + "\n", encoding="UTF-8"
+    )
+    result = subprocess.run(
+        [
+            "git",
+            "-c",
+            "blame.ignoreRevsFile=.git-blame-ignore-revs",
+            "blame",
+            "--",
+            "fruits.txt",
+        ],
+        cwd=git_repository,
+        capture_output=True,
+        text=True,
+        encoding="UTF-8",
+        check=False,
+    )
+    assert result.returncode == exit_code, result.stderr
+
+
+@pytest.mark.parametrize(
+    ("content", "passed", "needles"),
+    (
+        pytest.param(
+            "# Reformat\n{head}  # banana\n",
+            True,
+            ("every entry names a commit",),
+            id="ok",
+        ),
+        pytest.param(
+            "{head}\n{head:.12}\nmain\n",
+            False,
+            ("not a full commit SHA", "line 2 ({head:.12})", "line 3 (main)"),
+            id="unreadable-entries",
+        ),
+        pytest.param(
+            "{head}\n{unknown}\n",
+            False,
+            ("no commit of the history has this SHA", "line 2 ({unknown})"),
+            id="sha-outside-the-history",
+        ),
+    ),
+)
+def test_blame_ignore_revs(
+    hermetic_git, git_repository, monkeypatch, content, passed, needles
+):
+    """Each entry must be the full SHA of a commit that HEAD reaches."""
+    head = _fruit_history(git_repository)
+    values = {"head": head, "unknown": "f" * len(head)}
+    (git_repository / ".git-blame-ignore-revs").write_text(
+        content.format(**values), encoding="UTF-8"
+    )
+    monkeypatch.chdir(git_repository)
+
+    result = check_blame_ignore_revs(LintContext())
+
+    assert result.passed is passed
+    for needle in needles:
+        assert needle.format(**values) in result.message
+
+
+def test_blame_ignore_revs_skips_the_history_of_a_shallow_clone(
+    hermetic_git, git_repository, monkeypatch
+):
+    """A shallow clone holds too little history to tell a missing commit."""
+    clone, shas = make_shallow_clone(git_repository)
+    (clone / ".git-blame-ignore-revs").write_text(f"{shas[0]}\n", encoding="UTF-8")
+    monkeypatch.chdir(clone)
+
+    result = check_blame_ignore_revs(LintContext())
+
+    assert result.passed is None
+    assert "shallow clone" in result.message
+
+
+def test_blame_ignore_revs_is_fatal_and_needs_the_file(tmp_path, monkeypatch):
+    """The check fails the command, and runs only where the file exists."""
+    check = _roster_check("blame-ignore-revs")
+    monkeypatch.chdir(tmp_path)
+    assert check.fatal is True
+    assert check.applies(LintContext()) is False
+    (tmp_path / ".git-blame-ignore-revs").write_text("", encoding="UTF-8")
     assert check.applies(LintContext()) is True
 
 
