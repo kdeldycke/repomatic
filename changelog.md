@@ -12,6 +12,7 @@
 - Add the `blame-ignore-revs` check to `lint-repo`, which fails when an entry of `.git-blame-ignore-revs` is not the full SHA of a commit of the history.
 - Add the `repomatic-blame-ignore` skill, which writes the first `.git-blame-ignore-revs` of a repository.
 - Add `[tool.repomatic] site.path-prefix` and `cloudflare-pages --nest`, which deploy a Cloudflare Pages site under a folder of its host, its `_redirects` and `_headers` rules included.
+- Raise the `wcmatch` floor to `10.1`, the first release with the `fnmatch.compile()` that the `path-filter-*` checks of `lint-repo` call.
 - `repomatic init --delete-unmodified`, which the `sync-repomatic` job passes, now deletes a `dependabot.yml` that asks only for updates repomatic jobs run.
 - The Dependabot step of `setup-guide` now stays open while `dependabot.yml` asks for an update that a repomatic job runs.
 - Generated callers of `changelog.yaml` and `labels.yaml` now cap the cache access of the workflow they call with `cache-mode: read`.

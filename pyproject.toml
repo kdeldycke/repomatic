@@ -108,9 +108,9 @@ dependencies = [
   # _carry_comments (init/tool_config.py) writes while it grafts a section
   # before attaching it. Below that, repomatic init crashes on a local comment.
   "tomlrt>=2.2.10",
-  # wcmatch 10.0 fixed globbing inconsistencies with symlinks; our metadata
-  # globbing uses iglob() with FOLLOW for symlink-aware file discovery.
-  "wcmatch>=10",
+  # wcmatch 10.1 added fnmatch.compile(), which the path-filter checks of
+  # lint-repo call. Below it, lint-repo dies with an AttributeError.
+  "wcmatch>=10.1",
 ]
 urls.Changelog = "https://github.com/kdeldycke/repomatic/blob/main/changelog.md"
 urls.Documentation = "https://repomatic.net"
