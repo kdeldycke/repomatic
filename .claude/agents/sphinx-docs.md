@@ -411,7 +411,7 @@ Mirror the same script target in `[tool.repomatic] manpages.script` so the relea
 
 Hand-written, but with a strict structure that downstream projects should mirror:
 
-1. **Repology badge** as a `{sidebar}` at the top: `https://repology.org/badge/vertical-allrepos/<package>.svg` linking to `https://repology.org/project/<package>/versions`. Lets readers cross-check distro coverage at a glance.
+1. **Repology badge** as a `{sidebar}` at the top: `https://repology.org/badge/vertical-allrepos/<package>.svg` linking to `https://repology.org/project/<package>/versions`. Lets readers cross-check distro coverage at a glance. The readme row of the same package carries `Last release`, `Python versions` and `Downloads` badges ahead of the Tests and Docs ones; a `Downloads` badge fed by `https://static.pepy.tech/badge/<package>/month` answers 404 until Pepy indexes the package, so leave it out until the first release. The readme row of the same package carries `Last release`, `Python versions` and `Downloads` badges ahead of the Tests and Docs ones; a `Downloads` badge fed by `https://static.pepy.tech/badge/<package>/month` answers 404 until Pepy indexes the package, so leave it out until the first release.
 
 2. **Quick start** section: the minimum command to bootstrap a project (typically a `uvx` one-liner) followed by a single sentence on what happens next. No setup detail, no exception lists — those belong in a separate getting-started page.
 
