@@ -19,6 +19,7 @@
 - Jobs that use no cache, like the release jobs that hold a write scope, now set `cache-mode: none`, so GitHub gives them no cache token.
 - The `fix-vulnerable-deps` job now reads Dependabot alerts with the `vulnerability-alerts: read` scope of the workflow token, in place of `security-events: read`.
 - The `update-docs` job now runs in every Sphinx project, so it refreshes the self-updating blocks of a project without autodoc too.
+- GitHub release notes now label the tag comparison `Full changes`, since that link shows the code diff and not the changelog.
 - The release pull request of a first release now asks to review the root commit and its comparison with `main`.
 - `lint-deps` now names the `lint-deps.allow` exemption in the remedy it prints for a floor inside the cooldown.
 - The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.

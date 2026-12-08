@@ -13,4 +13,4 @@ footer: false
 
 \$changes
 
-**Full changelog**: [`\$tag_range`]($compare_url)
+**Full changes**: [`\$tag_range`]($compare_url)
