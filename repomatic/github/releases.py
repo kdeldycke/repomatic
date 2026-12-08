@@ -22,7 +22,8 @@ range-to-release-notes fetch every dependency report shares
 ({func}`fetch_github_release_notes`). The {mod}`repomatic.deps.pins` adapters
 and the {mod}`repomatic.deps.report` release-notes helper build on top of these
 reads, and so do the review steps of the prepare-release checklist
-({func}`release_review_steps`).
+({func}`release_review_steps`), which also look up the root commit of a first
+release ({func}`root_commit_sha`).
 
 The write helpers live here too, so every release writer carries the same
 arguments and failure contract: {func}`edit_release_notes`, the shared
@@ -41,7 +42,8 @@ from typing import NamedTuple
 
 from ..cache import get_cached_response, store_response
 from ..config import load_repomatic_config
-from ..http import FetchError, get_json
+from ..git_ops import SHORT_SHA_LENGTH
+from ..http import FetchError, get_json, request as http_request
 from ..versions import parse_tag_version
 from .gh import GhCommandError, api_headers, run_gh_command
 from .urls import parse_github_repo
@@ -53,6 +55,9 @@ if TYPE_CHECKING:
 
     from packaging.version import Version
 
+GITHUB_API_COMMITS_URL = "https://api.github.com/repos/{owner}/{repo}/commits"
+"""GitHub API URL for listing the commits of a branch."""
+
 GITHUB_API_RELEASES_URL = "https://api.github.com/repos/{owner}/{repo}/releases"
 """GitHub API URL for fetching all releases for a repository."""
 
@@ -63,6 +68,9 @@ GITHUB_API_TAG_REF_URL = (
 
 GITHUB_API_TAG_OBJECT_URL = "https://api.github.com/repos/{owner}/{repo}/git/tags/{sha}"
 """GitHub API URL for dereferencing an annotated tag object to its commit."""
+
+LAST_PAGE_LINK_RE = re.compile(r'<(?P<url>[^>]+)>;\s*rel="last"')
+"""The URL of the last page, in the `Link` header of a paginated REST answer."""
 
 RELEASES_PAGE_SIZE = 100
 """Releases per page of a listing, the most the REST API serves."""
@@ -348,13 +356,12 @@ def dev_release_url_and_previous_version(
     :param version: The release version being prepared (e.g. `1.2.3`), with
         the `.dev` suffix already stripped.
     :return: An `(dev_release_url, previous_version)` pair. Either element is
-        `None` when its release cannot be found or the API is unavailable, so
-        the caller degrades each list item independently.
+        `None` when its release does not exist, so the caller degrades each
+        list item independently.
+    :raises GitHubReleasesUnavailable: When the releases cannot be read, so the
+        caller never mistakes a failed lookup for a first release.
     """
-    try:
-        releases = get_releases_with_assets(repo_url)
-    except GitHubReleasesUnavailable:
-        return None, None
+    releases = get_releases_with_assets(repo_url)
 
     target = parse_tag_version(version)
     dev_release_url = None
@@ -387,13 +394,19 @@ def release_review_steps(repo_url: str | None, version: str) -> tuple[str, str]:
     - **Dev pre-release review**: links the rolling `v{version}.dev0` draft
       through its {attr}`~ReleaseWithAssets.html_url` (drafts have no public
       tag URL). Omitted when no such draft is visible.
-    - **Full-changes review**: links the `v{previous}...main` comparison.
-      Omitted when no prior release exists to compare against.
+    - **Full-changes review**: links the `v{previous}...main` comparison. A
+      first release has no previous release, so the step links the root commit
+      and the comparison from it to `main` instead. A comparison leaves out the
+      changes of its base commit, and the root commit link shows them. Omitted
+      when the root commit cannot be found.
 
     Both come from a single {func}`dev_release_url_and_previous_version`
-    lookup. Each returned string is a complete ordered-list line ending in a
-    newline (or empty), written with a `1.` marker so the surrounding lazily
-    numbered list renumbers correctly however many steps survive.
+    lookup, and a first release takes one more, {func}`root_commit_sha`. A
+    failed releases lookup drops both steps, because it cannot tell a first
+    release from a repository whose releases did not load. Each returned string
+    is a complete ordered-list line ending in a newline (or empty), written
+    with a `1.` marker so the surrounding lazily numbered list renumbers
+    correctly however many steps survive.
 
     :param repo_url: Repository URL. Without one, both steps are empty.
     :param version: The release version being prepared (like `1.2.3`).
@@ -401,9 +414,13 @@ def release_review_steps(repo_url: str | None, version: str) -> tuple[str, str]:
     """
     if not repo_url:
         return "", ""
-    dev_release_url, previous_version = dev_release_url_and_previous_version(
-        repo_url, version
-    )
+    try:
+        dev_release_url, previous_version = dev_release_url_and_previous_version(
+            repo_url, version
+        )
+    except GitHubReleasesUnavailable as exc:
+        logging.debug(f"Release review steps skipped: {exc}")
+        return "", ""
 
     dev_release_review = ""
     if dev_release_url:
@@ -418,8 +435,62 @@ def release_review_steps(repo_url: str | None, version: str) -> tuple[str, str]:
             f"[`v{previous_version}...main`]"
             f"({repo_url}/compare/v{previous_version}...main)\n"
         )
+    elif root_sha := root_commit_sha(repo_url, "main"):
+        short_sha = root_sha[:SHORT_SHA_LENGTH]
+        changes_review = (
+            "1. Review the full changes: "
+            f"[`{short_sha}`]({repo_url}/commit/{root_sha}) and "
+            f"[`{short_sha}...main`]({repo_url}/compare/{root_sha}...main)\n"
+        )
 
     return dev_release_review, changes_review
+
+
+def root_commit_sha(repo_url: str, branch: str) -> str | None:
+    """Find the root commit of *branch*, through the GitHub API.
+
+    The commit listing serves one commit per page when asked to, so the `Link`
+    header of its first page names the page that holds the oldest commit. Two
+    requests find it, however long the history is. A local
+    `git rev-list --max-parents=0` needs no request, but the shallow checkout
+    of a CI job does not hold the root commit.
+
+    The listing orders commits by date, so a commit dated before the root
+    takes the last page in its place. A commit with a parent is not a root, and
+    the lookup then returns `None` rather than a wrong commit.
+
+    :param repo_url: Repository URL.
+    :param branch: The branch whose history to read.
+    :return: The full SHA of the root commit, or `None` when it cannot be found
+        (network error, empty repository, or a last commit that has a parent).
+    """
+    parsed = parse_github_repo(repo_url)
+    if parsed is None:
+        return None
+    owner, repo = parsed
+
+    url = (
+        GITHUB_API_COMMITS_URL.format(owner=owner, repo=repo)
+        + f"?sha={branch}&per_page=1"
+    )
+    try:
+        response = http_request(url, headers=api_headers())
+        commits = json.loads(response.body)
+        # A history of one commit fits the first page, which then has no
+        # `Link` header.
+        last_page = LAST_PAGE_LINK_RE.search(response.headers.get("link", ""))
+        if last_page:
+            commits = get_json(last_page["url"], headers=api_headers())
+    except (FetchError, json.JSONDecodeError) as exc:
+        logging.debug(f"Root commit lookup failed for {owner}/{repo}@{branch}: {exc}")
+        return None
+
+    oldest = commits[0] if isinstance(commits, list) and commits else None
+    if not isinstance(oldest, dict) or oldest.get("parents") != []:
+        logging.debug(f"No root commit at the end of {owner}/{repo}@{branch}.")
+        return None
+    sha: str = oldest.get("sha", "")
+    return sha or None
 
 
 def resolve_tag_to_sha(repo_url: str, tag: str) -> str | None:

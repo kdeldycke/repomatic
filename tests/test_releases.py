@@ -41,6 +41,7 @@ from repomatic.github.releases import (
     release_exists,
     release_review_steps,
     resolve_tag_to_sha,
+    root_commit_sha,
     upload_release_files,
 )
 from repomatic.http import FetchError
@@ -664,16 +665,15 @@ def test_dev_release_url_and_previous_version(releases, version, expected):
 
 
 def test_dev_release_url_and_previous_version_unavailable(monkeypatch):
-    """An API failure degrades both lookups to None."""
+    """An API failure raises, so no caller reads it as a first release."""
 
     def _raise(repo_url):
         raise GitHubReleasesUnavailable("boom")
 
     monkeypatch.setattr("repomatic.github.releases.get_releases_with_assets", _raise)
 
-    assert dev_release_url_and_previous_version(
-        "https://github.com/user/repo", "1.0.0"
-    ) == (None, None)
+    with pytest.raises(GitHubReleasesUnavailable):
+        dev_release_url_and_previous_version("https://github.com/user/repo", "1.0.0")
 
 
 # --- release_review_steps() ---
@@ -718,15 +718,143 @@ def test_release_review_steps_partial(monkeypatch):
     assert "v1.2.2...main" in changes_review
 
 
+ROOT_SHA = "c" * 40
+"""The root commit of the histories a first release reads."""
+
+
 @pytest.mark.parametrize("repo_url", ("https://github.com/owner/repo", "", None))
 def test_release_review_steps_unavailable(monkeypatch, repo_url):
-    """Both steps collapse to empty strings when nothing can be looked up."""
+    """Both steps collapse to empty strings when the releases cannot be read.
+
+    A failed lookup never falls back to the root commit: it cannot tell a first
+    release from a repository whose releases did not load.
+    """
+
+    def _raise(repo_url, version):
+        raise GitHubReleasesUnavailable("boom")
+
+    root_lookup = Mock(return_value=ROOT_SHA)
+    monkeypatch.setattr(
+        "repomatic.github.releases.dev_release_url_and_previous_version", _raise
+    )
+    monkeypatch.setattr("repomatic.github.releases.root_commit_sha", root_lookup)
+
+    assert release_review_steps(repo_url, "1.2.3") == ("", "")
+    root_lookup.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("root_sha", "expected"),
+    (
+        pytest.param(
+            ROOT_SHA,
+            "1. Review the full changes: "
+            f"[`ccccccc`](https://github.com/owner/repo/commit/{ROOT_SHA}) and "
+            "[`ccccccc...main`]"
+            f"(https://github.com/owner/repo/compare/{ROOT_SHA}...main)\n",
+            id="root-found",
+        ),
+        pytest.param(None, "", id="root-not-found"),
+    ),
+)
+def test_release_review_steps_first_release(monkeypatch, root_sha, expected):
+    """A first release links its root commit, then the comparison from it."""
+    root_lookup = Mock(return_value=root_sha)
     monkeypatch.setattr(
         "repomatic.github.releases.dev_release_url_and_previous_version",
         lambda repo_url, version: (None, None),
     )
+    monkeypatch.setattr("repomatic.github.releases.root_commit_sha", root_lookup)
 
-    assert release_review_steps(repo_url, "1.2.3") == ("", "")
+    assert release_review_steps("https://github.com/owner/repo", "0.1.0") == (
+        "",
+        expected,
+    )
+    root_lookup.assert_called_once_with("https://github.com/owner/repo", "main")
+
+
+# --- root_commit_sha() ---
+
+
+LAST_PAGE_URL = (
+    "https://api.github.com/repositories/1/commits?sha=main&per_page=1&page=52"
+)
+"""The last page that the `Link` header of a commit listing names."""
+
+LAST_PAGE_LINK = f'<{LAST_PAGE_URL}>; rel="next", <{LAST_PAGE_URL}>; rel="last"'
+"""The `Link` header of the first page of a listing two pages long or more."""
+
+
+def _commit_page(sha: str, *parents: str) -> bytes:
+    """One page of a commit listing, holding the commit *sha*."""
+    return json.dumps([
+        {"sha": sha, "parents": [{"sha": parent} for parent in parents]}
+    ]).encode()
+
+
+def _commits_answer(answer: tuple[bytes, str] | Exception) -> object:
+    """The answer of `urlopen` to one request: a page and its `Link`, or an error."""
+    if isinstance(answer, Exception):
+        return answer
+    body, link = answer
+    return FakeResponse(body, headers={"Link": link} if link else None)
+
+
+@pytest.mark.parametrize(
+    ("repo_url", "answers", "expected"),
+    (
+        pytest.param(
+            "https://github.com/user/repo",
+            [
+                (_commit_page("f" * 40, "e" * 40), LAST_PAGE_LINK),
+                (_commit_page(ROOT_SHA), ""),
+            ],
+            ROOT_SHA,
+            id="last-page",
+        ),
+        pytest.param(
+            "https://github.com/user/repo",
+            [(_commit_page(ROOT_SHA), "")],
+            ROOT_SHA,
+            id="single-commit",
+        ),
+        # A commit dated before the root takes the last page: it is no root.
+        pytest.param(
+            "https://github.com/user/repo",
+            [
+                (_commit_page("f" * 40, "e" * 40), LAST_PAGE_LINK),
+                (_commit_page("d" * 40, "e" * 40), ""),
+            ],
+            None,
+            id="backdated-commit",
+        ),
+        pytest.param(
+            "https://github.com/user/repo", [(b"[]", "")], None, id="empty-listing"
+        ),
+        pytest.param(
+            "https://github.com/user/repo", [(b"<html>", "")], None, id="unparsable"
+        ),
+        pytest.param(
+            "https://github.com/user/repo",
+            [URLError("offline")],
+            None,
+            id="network-error",
+        ),
+        pytest.param("https://example.com/orchard", [], None, id="not-on-github"),
+    ),
+)
+def test_root_commit_sha(repo_url, answers, expected):
+    """The last page of a listing of one commit per page holds the root commit."""
+    responses = [_commits_answer(answer) for answer in answers]
+    with patch("repomatic.http.urlopen", side_effect=responses) as urlopen:
+        assert root_commit_sha(repo_url, "main") == expected
+
+    pages = (
+        "https://api.github.com/repos/user/repo/commits?sha=main&per_page=1",
+        LAST_PAGE_URL,
+    )
+    requested = tuple(call.args[0].full_url for call in urlopen.call_args_list)
+    assert requested == pages[: len(answers)]
 
 
 @pytest.mark.parametrize(
