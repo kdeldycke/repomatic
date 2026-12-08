@@ -538,7 +538,7 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`book` `book`                                 | `sphinx.md`                                                |
 | {octicon}`broadcast` `broadcast`                       | `telemetry.md`                                             |
 | {octicon}`bug` `bug`                                   | `bug-report.md`                                            |
-| {octicon}`checklist` `checklist`                       | `operation-contracts.md`                                   |
+| {octicon}`checklist` `checklist`                       | `operation-contracts.md`, `records.md`                     |
 | {octicon}`chevron-right` `chevron-right`               | `carapace.md`, `shells.md`                                 |
 | {octicon}`circle-slash` `circle-slash`                 | `unsupported.md`                                           |
 | {octicon}`cloud` `cloud`                               | `cloudflare.md`                                            |
@@ -588,6 +588,7 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`package-dependents` `package-dependents`     | `packaging.md`                                             |
 | {octicon}`paintbrush` `paintbrush`                     | `colorize.md`                                              |
 | {octicon}`pencil` `pencil`                             | `myst-docstrings.md`                                       |
+| {octicon}`people` `people`                             | `roles.md`                                                 |
 | {octicon}`pin` `pin`                                   | `envvar.md`, `overrides.md`                                |
 | {octicon}`pivot-column` `pivot-column`                 | `test-matrix.md`                                           |
 | {octicon}`play` `play`                                 | `execution.md`                                             |
