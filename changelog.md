@@ -18,6 +18,7 @@
 - Generated callers of `changelog.yaml` and `labels.yaml` now cap the cache access of the workflow they call with `cache-mode: read`.
 - Jobs that use no cache, like the release jobs that hold a write scope, now set `cache-mode: none`, so GitHub gives them no cache token.
 - The `fix-vulnerable-deps` job now reads Dependabot alerts with the `vulnerability-alerts: read` scope of the workflow token, in place of `security-events: read`.
+- The `update-docs` job now runs in every Sphinx project, so it refreshes the self-updating blocks of a project without autodoc too.
 - The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.
 - The bundled `repomatic-deps` skill now reads the whole lockfile history when no release tag exists.
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.

@@ -165,7 +165,7 @@ jobs:
           --output-format github-json --output "$GITHUB_OUTPUT"
           python_files json_files doc_files markdown_files
           is_python_project is_python_package is_awesome mailmap_exists
-          blame_ignore_revs_exists image_files shfmt_files active_autodoc tool_versions
+          blame_ignore_revs_exists image_files shfmt_files is_sphinx tool_versions
 
   # --- Formatters: rewrite files to enforce canonical style. ---
 
@@ -748,9 +748,11 @@ jobs:
     name: 📚 Update docs
     needs:
       - metadata
+    # Each phase of `update-docs` skips when its input is missing, like an autodoc
+    # extension or a self-updating block. See repomatic/docs.py for the phases.
     if: >
       fromJSON(needs.metadata.outputs.metadata).is_python_project
-      && fromJSON(needs.metadata.outputs.metadata).active_autodoc
+      && fromJSON(needs.metadata.outputs.metadata).is_sphinx
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     permissions:

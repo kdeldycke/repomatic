@@ -324,7 +324,7 @@ A fifth updater, [`sync-tool-versions`](#github-workflows-sync-tool-versions-yam
 
 ### 📚 Update docs (`update-docs`)
 
-- Regenerates Sphinx autodoc files using [`sphinx-apidoc`](https://github.com/sphinx-doc/sphinx), converting the generated RST stubs to [MyST markdown](https://myst-parser.readthedocs.io/) when the docs tree uses it
+- Regenerates Sphinx autodoc files using [`sphinx-apidoc`](https://github.com/sphinx-doc/sphinx) when `docs/conf.py` activates `sphinx.ext.autodoc`, converting the generated RST stubs to [MyST markdown](https://myst-parser.readthedocs.io/) when the docs tree uses it
 - Lists every generated page in the `toctree` of its parent index page (`Subpackages` for a package, `Submodules` for a module), so a module added later never sits orphaned. An index page lacking the section a new page needs is left alone and named in the job log
 - Runs `docs/docs_update.py` if present to generate dynamic content (tables, diagrams, Sphinx directives)
 - Re-formats with [`pyproject-fmt`](https://github.com/tox-dev/pyproject-fmt) each `pyproject.toml` that `docs/docs_update.py` rewrote, so this job's pull request cannot ping-pong with the `format-pyproject` job. A `pyproject.toml` the run left alone keeps its drift, which belongs to `format-pyproject`
@@ -332,7 +332,7 @@ A fifth updater, [`sync-tool-versions`](#github-workflows-sync-tool-versions-yam
 - **Requires**:
   - Python project with a `pyproject.toml` file
   - `docs` dependency group
-  - Sphinx autodoc enabled (checks for `sphinx.ext.autodoc` in `docs/conf.py`)
+  - Sphinx configuration (`docs/conf.py`)
 
 (github-workflows-autolock-yaml-jobs)=
 
