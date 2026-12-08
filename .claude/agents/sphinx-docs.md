@@ -129,6 +129,8 @@ Keep static `shell-session` blocks when the example shows **how to invoke** a co
 
 The Python and Click runners hold **independent per-document namespaces**, so a `{python:source}` import isn't visible to a `{click:run}` block and vice versa. The Click asymmetry (see § Live-rendering over captured output) does not carry over: `PythonRunner.execute_source` and `PythonRunner.run_python` both use the two-argument `exec(code, globals)` shape, so `{python:run}` and the `render` family persist their top-level assignments just like `{python:source}`. Seed shared imports in a leading `{python:source}` block all the same (`:hide-source:` if you don't want the snippet rendered), so moving or deleting one example never breaks the ones after it.
 
+**Pin the width of a rendered help screen.** A `{python:run}` block that prints `--help`, or any text a terminal re-wraps, sets `COLUMNS` before the parser reads it (`os.environ["COLUMNS"] = "80"`). Without the pin the block renders at the width of the build host's terminal, or at 80 where it has none, so one page comes out two ways and churns on every deploy. A `{click:run}` block needs no pin: `CliRunner.isolation` sets Click's `formatting.FORCED_WIDTH` to 80. `extra-platforms` shows the pinned form in its `docs/install.md` and `docs/cli.md`.
+
 With the `render` family, a page generates its own content inline:
 
 ````markdown
