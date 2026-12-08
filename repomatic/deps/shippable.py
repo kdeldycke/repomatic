@@ -930,7 +930,11 @@ def scan_project(
                         f" exclude-newer-package` finds nothing."
                     )
                 ),
-                remedy="Wait for that release to age out of the window.",
+                remedy=(
+                    "Wait for that release to age out of the window, or add the"
+                    " package to `[tool.repomatic] lint-deps.allow` with the"
+                    " reason it is safe to ship now."
+                ),
                 level=(
                     AnnotationLevel.ERROR
                     if stale.published

@@ -407,18 +407,23 @@ class LintDepsConfig:
     """Nested schema for `[tool.repomatic.lint-deps]`."""
 
     allow: dict[str, str] = field(default_factory=dict)
-    """Packages that may ship from somewhere other than PyPI, and why.
+    """Packages that may ship despite a `lint-deps` finding, and why.
 
     `lint-deps` blocks a release whose dependencies do not all resolve from
     the index its users will install from. A handful of arrangements are
     legitimate exceptions: a member of the same monorepo published under its
-    own name, a private mirror an internal project genuinely targets. Name
-    each one here, mapped to the reason it is safe:
+    own name, a private mirror an internal project genuinely targets, a floor
+    on a release still inside the cooldown window. Name each one here, mapped
+    to the reason it is safe:
 
     ```toml
     [tool.repomatic]
     lint-deps.allow = { papaya = "monorepo workspace member, published separately" }
     ```
+
+    A floor inside the cooldown is safe to allow when its release came out
+    before the one being cut: an install whose cooldown admits the new release
+    admits that release too.
 
     A mapping rather than a list, deliberately: the reason is the point.
     An exemption without one is indistinguishable from a forgotten

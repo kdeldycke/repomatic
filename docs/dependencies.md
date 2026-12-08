@@ -173,7 +173,7 @@ Layer 3 is a backstop that should never fire. By the time it does, the freeze co
 
 ### Allowing an exception
 
-Some arrangements are legitimate: a monorepo member published under its own name, a private mirror an internal project genuinely targets. Name each one in `[tool.repomatic]`, mapped to the reason it is safe:
+Some arrangements are legitimate: a monorepo member published under its own name, a private mirror an internal project genuinely targets, a floor on a release still inside the cooldown window. Name each one in `[tool.repomatic]`, mapped to the reason it is safe:
 
 ```toml
 [tool.repomatic]
