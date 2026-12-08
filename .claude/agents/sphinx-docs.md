@@ -538,7 +538,7 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`book` `book`                                 | `sphinx.md`                                                |
 | {octicon}`broadcast` `broadcast`                       | `telemetry.md`                                             |
 | {octicon}`bug` `bug`                                   | `bug-report.md`                                            |
-| {octicon}`checklist` `checklist`                       | `operation-contracts.md`                                   |
+| {octicon}`checklist` `checklist`                       | `operation-contracts.md`, `records.md`                     |
 | {octicon}`chevron-right` `chevron-right`               | `carapace.md`, `shells.md`                                 |
 | {octicon}`circle-slash` `circle-slash`                 | `unsupported.md`                                           |
 | {octicon}`cloud` `cloud`                               | `cloudflare.md`                                            |
@@ -556,7 +556,6 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`desktop-download` `desktop-download`         | `binaries.md`                                              |
 | {octicon}`device-camera` `device-camera`               | `screenshots.md`                                           |
 | {octicon}`device-desktop` `device-desktop`             | `desktop-menus.md`                                         |
-| {octicon}`diff` `diff`                                 | `changelog.md`                                             |
 | {octicon}`diff-added` `diff-added`                     | `add-new-manager.md`                                       |
 | {octicon}`download` `download`                         | `install.md`                                               |
 | {octicon}`file-binary` `file-binary`                   | `nuitka.md`                                                |
@@ -584,10 +583,12 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`milestone` `milestone`                       | `history.md`                                               |
 | {octicon}`mortar-board` `mortar-board`                 | `agent-skills.md`, `tutorial.md`                           |
 | {octicon}`multi-select` `multi-select`                 | `types.md`                                                 |
+| {octicon}`note` `note`                                 | `changelog.md`                                             |
 | {octicon}`package-dependencies` `package-dependencies` | `dependencies.md`                                          |
 | {octicon}`package-dependents` `package-dependents`     | `packaging.md`                                             |
 | {octicon}`paintbrush` `paintbrush`                     | `colorize.md`                                              |
 | {octicon}`pencil` `pencil`                             | `myst-docstrings.md`                                       |
+| {octicon}`people` `people`                             | `roles.md`                                                 |
 | {octicon}`pin` `pin`                                   | `envvar.md`, `overrides.md`                                |
 | {octicon}`pivot-column` `pivot-column`                 | `test-matrix.md`                                           |
 | {octicon}`play` `play`                                 | `execution.md`                                             |
