@@ -14,13 +14,12 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Checks of the site deployment: GitHub Pages and Cloudflare Pages.
+"""Checks of the site deployment: GitHub Pages and Cloudflare Workers.
 
 The GitHub Pages source and the redirect of its legacy URLs, the Cloudflare
-credentials, the `_redirects` files as the Pages engine reads them, the
-`wrangler.toml` file, the files over the Pages size limit, whether the Sphinx
-build stops a dead fragment link before it publishes, and the title octicon of
-each docs page.
+credentials, the `_redirects` files as the static-assets engine reads them,
+the files over the assets size limit, whether the Sphinx build stops a dead
+fragment link before it publishes, and the title octicon of each docs page.
 """
 
 from __future__ import annotations
@@ -32,15 +31,14 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from urllib.parse import urlsplit
 
-import tomlrt
 from click_extra.markdown.blocks import fence_spans, walk_fences
 
 from ..bundle import get_data_content
 from ..checks import CheckResult
 from ..cloudflare.r2 import (
     ACCESS_KEY_ID_ENV,
+    ASSETS_LIMIT_LABEL,
     OFFLOAD_DOCS_URL,
-    PAGES_LIMIT_LABEL,
     SECRET_ACCESS_KEY_ENV,
 )
 from ..cloudflare.redirects import (
@@ -56,7 +54,6 @@ from ..cloudflare.redirects import (
 from ..github.gh import GhCommandError, gh_json, run_gh_command
 from ..github.urls import split_slug
 from ..humanize import format_file_size
-from .context import WRANGLER_TOML
 from .settings import RepoSettingProbe
 
 TYPE_CHECKING = False
@@ -167,7 +164,7 @@ def check_pages_deployment_source(ctx: LintContext) -> CheckResult:
 def check_pages_redirect_preserved(ctx: LintContext) -> CheckResult:
     """Check that the old `github.io` URLs still redirect to the live site.
 
-    A repository whose site moved to Cloudflare Pages keeps its
+    A repository whose site moved to Cloudflare Workers keeps its
     `<owner>.github.io/<repo>/…` URLs answering through a single field: the
     GitHub Pages custom domain. Set it, and GitHub redirects that whole space
     with a path-preserving `301`, for free, covering paths the site never even
@@ -483,24 +480,22 @@ def check_title_octicons(ctx: LintContext) -> Iterator[CheckResult]:
 
 
 def check_cloudflare_secrets(ctx: LintContext) -> CheckResult:
-    """Report whether the Cloudflare Pages deploy has the credential it needs.
+    """Report whether the Workers deploy has the credential it needs.
 
-    One secret, and no identifier beside it: the account is derived from the
-    token at run time, since an account-owned token holding `Cloudflare
-    Pages: Edit` and nothing else still enumerates the account it belongs
-    to, measured on 2026-08-16 against a `cfat_` token with exactly that
-    scope. The token is the whole of the authentication surface.
+    One secret, and no identifier beside it: the token holds the Editor role
+    on the site's Worker alone, and the account resolves from it at run time,
+    or from the `CLOUDFLARE_ACCOUNT_ID` variable when the token cannot name
+    it. The token is the whole of the authentication surface.
     """
     if not ctx.has_cloudflare_api_token:
         return CheckResult(
             False,
             "CLOUDFLARE_API_TOKEN not configured, while site.deploy is"
-            " 'cloudflare-pages': the deploy will fail. Create an"
-            " account-owned token scoped to Account → Cloudflare Pages → Edit"
-            " with the pre-filled form at"
-            " https://dash.cloudflare.com/?to=/:account/api-tokens"
-            "&permissionGroupKeys=%5B%7B%22key%22%3A%22page%22%2C%22type%22%3A%22edit%22%7D%5D"
-            " and store it as a repository secret.",
+            " 'cloudflare-workers': the deploy will fail. Create an"
+            " account-owned token holding the Editor role on the Worker, at the"
+            " Individual Workers scope, and store it as a repository secret."
+            " A token holding account-wide Workers Scripts → Edit reaches"
+            " further and still deploys.",
         )
     return CheckResult(
         True,
@@ -512,9 +507,9 @@ def check_cloudflare_r2_secrets(ctx: LintContext) -> CheckResult:
     """Report whether the offload can upload to the declared R2 bucket.
 
     Without the key pair the deploy still publishes, but it drops every file
-    over the Pages limit: the very files the bucket was declared to serve. The
-    pair is limited to that bucket, which Cloudflare allows on the S3 API only,
-    so `CLOUDFLARE_API_TOKEN` cannot stand in for it.
+    over the assets size limit: the very files the bucket was declared to
+    serve. The pair is limited to that bucket, which Cloudflare allows on the
+    S3 API only, so `CLOUDFLARE_API_TOKEN` cannot stand in for it.
     """
     secrets = f"{ACCESS_KEY_ID_ENV} and {SECRET_ACCESS_KEY_ENV}"
     if ctx.has_cloudflare_r2_keys:
@@ -523,7 +518,7 @@ def check_cloudflare_r2_secrets(ctx: LintContext) -> CheckResult:
         False,
         f"{secrets} are not both configured, while site.cloudflare-r2-bucket"
         f" declares {ctx.config.site_cloudflare_r2_bucket!r}: the deploy drops"
-        f" every file over {PAGES_LIMIT_LABEL} instead of serving it from R2."
+        f" every file over {ASSETS_LIMIT_LABEL} instead of serving it from R2."
         " Create an account API token with Object Read & Write, limited to"
         " that bucket, and store its Access Key ID and Secret Access Key as"
         f" those two repository secrets: see {OFFLOAD_DOCS_URL}",
@@ -592,11 +587,11 @@ def _shadowed_report(rules: list[Rule]) -> str:
     return f" Dead where they sit: {'; '.join(verdicts)}{tail}."
 
 
-def check_pages_redirects(ctx: LintContext) -> Iterator[CheckResult]:
-    """Audit every committed `_redirects` file the way the Pages engine reads it.
+def check_cloudflare_redirects(ctx: LintContext) -> Iterator[CheckResult]:
+    """Audit every committed `_redirects` file the way the assets engine reads it.
 
     The engine's budget accounting is undocumented and its failures are silent:
-    `wrangler pages deploy` prints nothing when the parser drops a rule or
+    `wrangler deploy` prints nothing when the parser drops a rule or
     abandons the file, and a dead redirect looks exactly like a URL nobody
     visits. One site carried 18 dead rules for years this way. The replica in
     {mod}`repomatic.cloudflare.redirects` reports here what production would do.
@@ -658,73 +653,25 @@ def check_pages_redirects(ctx: LintContext) -> Iterator[CheckResult]:
         if not problems:
             yield CheckResult(
                 True,
-                f"{path}: {len(parsed.rules)} rules survive the Pages engine.",
-            )
-
-
-def check_wrangler_config(ctx: LintContext) -> Iterator[CheckResult]:
-    """Check the committed `wrangler.toml` against the declared Cloudflare state.
-
-    The file only matters to local `wrangler` commands on a Direct Upload
-    project, but it can still contradict the repository's declared state in
-    two places Cloudflare will not reconcile for anyone: the project name the
-    CI deploy targets, and the compatibility date the live project honours
-    server-side. One value sat three years behind the live one this way,
-    because nothing read it.
-    """
-    path = WRANGLER_TOML
-    try:
-        data = tomlrt.loads(path.read_text(encoding="UTF-8"))
-    except (tomlrt.TOMLParseError, OSError) as error:
-        yield CheckResult(False, f"{path} does not parse: {error}")
-        return
-
-    project = ctx.config.cloudflare_project(ctx.repo_name or "")
-    file_name = data.get("name")
-    if project and file_name:
-        if file_name == project:
-            yield CheckResult(True, f"{path} names the deployed project {project!r}.")
-        else:
-            yield CheckResult(
-                False,
-                f"{path} names project {file_name!r} while the deploy targets"
-                f" {project!r}: local wrangler commands and CI would address"
-                " two different Pages projects.",
-            )
-
-    declared_date = ctx.config.site_cloudflare_compatibility_date
-    file_date = data.get("compatibility_date")
-    if declared_date and file_date is not None:
-        if str(file_date) == declared_date:
-            yield CheckResult(
-                True,
-                f"{path} compatibility date matches the declared {declared_date}.",
-            )
-        else:
-            yield CheckResult(
-                False,
-                f"{path} says compatibility_date {file_date!s} while"
-                f" site.cloudflare-compatibility-date declares {declared_date}:"
-                " Cloudflare honours the server-side value, so the file is the"
-                " one that lies. Keep both equal so the repository states one"
-                " value.",
+                f"{path}: {len(parsed.rules)} rules survive the redirects engine.",
             )
 
 
 def check_oversized_site_files(ctx: LintContext) -> CheckResult:
-    """Warn about tracked files the Cloudflare Pages deploy cannot upload.
+    """Warn about tracked files the Cloudflare deploy cannot upload.
 
-    Direct Upload rejects any file over the Pages limit. The deploy drops such
-    a file unless an R2 bucket takes it, and a dropped file leaves a dead link.
-    No setting names the site's sources, so the check reads every tracked
-    file: a large file outside the site is a false alarm, which is why this
-    warns and never fails.
+    Workers static assets reject any file over the limit. The deploy drops
+    such a file unless an R2 bucket takes it, and a dropped file leaves a
+    dead link. No setting names the site's sources, so the check reads every
+    tracked file: a large file outside the site is a false alarm, which is
+    why this warns and never fails.
     """
     files = ctx.oversized_files
     if not files:
         return CheckResult(
             True,
-            f"No tracked file is over the {PAGES_LIMIT_LABEL} Cloudflare Pages limit.",
+            f"No tracked file is over the {ASSETS_LIMIT_LABEL} Workers"
+            " static-assets limit.",
         )
     listed = ", ".join(
         f"{path} ({format_file_size(path.stat().st_size)})" for path in files
@@ -733,15 +680,15 @@ def check_oversized_site_files(ctx: LintContext) -> CheckResult:
     if bucket:
         return CheckResult(
             True,
-            f"{len(files)} tracked file(s) over the {PAGES_LIMIT_LABEL} Cloudflare"
-            f" Pages limit move to R2 bucket {bucket!r} if the site ships them:"
-            f" {listed}.",
+            f"{len(files)} tracked file(s) over the {ASSETS_LIMIT_LABEL} Workers"
+            f" static-assets limit move to R2 bucket {bucket!r} if the site"
+            f" ships them: {listed}.",
         )
     return CheckResult(
         False,
-        f"{len(files)} tracked file(s) over the {PAGES_LIMIT_LABEL} Cloudflare"
-        f" Pages limit: {listed}. The Cloudflare deploy drops any the site ships,"
-        " then fails. Declare [tool.repomatic] site.cloudflare-r2-bucket and"
-        " site.cloudflare-r2-domain to serve them from R2 instead: see"
-        f" {OFFLOAD_DOCS_URL}",
+        f"{len(files)} tracked file(s) over the {ASSETS_LIMIT_LABEL} Workers"
+        f" static-assets limit: {listed}. The Cloudflare deploy drops any the"
+        " site ships, then fails. Declare [tool.repomatic]"
+        " site.cloudflare-r2-bucket and site.cloudflare-r2-domain to serve"
+        f" them from R2 instead: see {OFFLOAD_DOCS_URL}",
     )

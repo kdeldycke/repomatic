@@ -14,12 +14,13 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Tests for the Cloudflare API client and the Pages drift reconciliation.
+"""Tests for the Cloudflare API client and the Workers deploy lane.
 
-Everything runs against a stand-in for `api.call`, the one seam of the REST
-API: the value is in the diffing, merging and credential-resolution logic, none
-of which needs a live account to prove. The transport tests stub one layer
-lower, at the `urlopen` that {func}`repomatic.http.request` calls.
+Everything runs against stand-ins for the two network seams, `api.call` and
+`run_tool`: the value is in the config generation, the credential resolution
+and the attach-domain decisions, none of which needs a live account to prove.
+The transport tests stub one layer lower, at the `urlopen` that
+{func}`repomatic.http.request` calls.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from datetime import UTC, datetime, timedelta
 from email.message import Message
 from http.client import RemoteDisconnected
 from io import BytesIO
+from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
 
@@ -45,46 +47,34 @@ from repomatic.cloudflare.api import (
     account,
     api_token,
     print_status,
-    resolve_project,
+    resolve_worker,
     token_expiry_warning,
     wrangler_config_paths,
 )
-from repomatic.cloudflare.pages import (
-    PagesMode,
-    Setting,
-    _diff,
-    _patch_body,
-    _redact,
-    desired_settings,
+from repomatic.cloudflare.redirects import MAX_LINE_LENGTH, parse_redirects
+from repomatic.cloudflare.workers import (
+    PLACEHOLDER_PAGE,
+    WorkersMode,
+    _deploy_message,
     nest,
     prefix_headers,
     prefix_redirects,
-    run_cloudflare_pages,
+    run_cloudflare_workers,
     run_nest,
+    wrangler_config,
 )
-from repomatic.cloudflare.redirects import MAX_LINE_LENGTH, parse_redirects
 from repomatic.config import Config, publish_config
+from repomatic.git_ops import GitError
 from tests.conftest import FakeResponse
 
-PROJECT = "papaya-site"
+WORKER = "papaya-site"
 
-CLEAN_PROJECT = {
-    "name": PROJECT,
-    "source": None,
-    "build_config": {"build_command": ""},
-    "deployment_configs": {
-        "production": {
-            "compatibility_date": "2026-06-16",
-            "placement": {"mode": "smart"},
-            "build_image_major_version": 3,
-        },
-        "preview": {
-            "compatibility_date": "2026-06-16",
-            "placement": {"mode": "smart"},
-            "build_image_major_version": 3,
-        },
-    },
-}
+ACCOUNT = "account-under-test"
+"""The account the stand-ins resolve, so `CLOUDFLARE_ACCOUNT_ID` stays unset."""
+
+SOLO_ACCOUNT = [{"id": ACCOUNT, "name": "Test"}]
+"""What `/accounts` answers in the stand-ins: one account, so the
+credential resolves its target without any Worker probing."""
 
 
 @pytest.fixture
@@ -93,13 +83,8 @@ def credentials(monkeypatch):
     monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "token-under-test")
 
 
-SOLO_ACCOUNT = [{"id": "account-under-test", "name": "Test"}]
-"""What `/accounts` answers in the stand-ins: one account, so the
-credential resolves its target without any project probing."""
-
-
-def _api(project_state, calls=None):
-    """An `api.call` stand-in serving *project_state* and recording writes.
+def _api(worker_exists, calls=None, verify_token=True):
+    """An `api.call` stand-in answering the Workers lane's questions.
 
     Token-verify endpoints answer like an account credential with no expiry
     recorded, which keeps the expiry warning out of tests not about it.
@@ -111,163 +96,381 @@ def _api(project_state, calls=None):
         if path == "/accounts":
             return SOLO_ACCOUNT
         if path.endswith("/tokens/verify"):
+            if not verify_token:
+                raise CloudflareError("GET failed: HTTP 401")
             return {"id": "token-id", "status": "active"}
-        if method == "POST":
-            return {"name": PROJECT}
-        return project_state
+        if path.endswith(f"/workers/services/{WORKER}"):
+            if not worker_exists:
+                raise CloudflareHTTPError(f"GET {path} failed: HTTP 404", 404)
+            return {"id": WORKER}
+        raise AssertionError(f"unexpected call: {path}")
 
     return call
 
 
-def test_desired_settings_manage_only_what_is_declared():
-    """An empty declaration leaves the live value alone, floors excepted."""
-    managed = [setting for setting in desired_settings() if setting.managed]
-    # The build image floor is the only always-on managed setting, once per
-    # environment.
-    assert [setting.path for setting in managed] == [
-        ("deployment_configs", "production", "build_image_major_version"),
-        ("deployment_configs", "preview", "build_image_major_version"),
-    ]
-    observed = [setting for setting in desired_settings() if not setting.managed]
-    assert [setting.path for setting in observed] == [
-        ("source",),
-        ("build_config", "build_command"),
-    ]
+# ----- The generated config
 
 
-def test_desired_settings_apply_declarations_to_both_environments():
-    """Pages has exactly production and preview, and both get every value."""
-    settings = desired_settings(compatibility_date="2026-06-16", placement="smart")
-    dates = [
-        setting.path[1]
-        for setting in settings
-        if setting.path[-1:] == ("compatibility_date",)
-    ]
-    assert dates == ["production", "preview"]
-
-
-def test_diff_reads_a_missing_key_as_the_null_it_wants():
-    """Cloudflare reports "unset" as null or as absence, and both must match.
-
-    Without the equivalence, whichever form the API is not currently using
-    reads as drift, and `--apply` would PATCH a no-op forever.
-    """
-    wants_gone = Setting(
-        path=("source",), desired=None, default="x", why="", managed=False
-    )
-    matched, drifted = _diff({}, (wants_gone,))
-    assert matched == [wants_gone]
-    assert not drifted
-
-
-def test_diff_accepts_a_freshly_created_project_as_clean():
-    """A project created seconds ago carries no `build_config` object at all.
-
-    That absence is the strongest possible statement that nothing builds it,
-    so it must not read as drift against the empty string saying the same.
-    Reported as drift, `--create` closed by declaring a fault in the project
-    it had just made correctly, and pointed at a dashboard field that does
-    not exist yet.
-    """
-    fresh = {
-        "name": PROJECT,
-        "deployment_configs": {
-            "production": {"build_image_major_version": 3},
-            "preview": {"build_image_major_version": 3},
+def test_wrangler_config_names_every_setting_the_deploy_needs(tmp_path):
+    """The config replaces the state the Pages project kept server-side."""
+    config = wrangler_config(tmp_path, WORKER, ACCOUNT)
+    assert config == {
+        "name": WORKER,
+        "account_id": ACCOUNT,
+        "compatibility_date": "2026-12-01",
+        "assets": {
+            "directory": str(tmp_path.resolve()),
+            "html_handling": "auto-trailing-slash",
+            "not_found_handling": "404-page",
         },
+        "workers_dev": False,
+        "preview_urls": False,
+        "send_metrics": False,
     }
-    _matched, drifted = _diff(fresh, desired_settings())
-    assert not drifted
 
 
-@pytest.mark.parametrize(
-    "live",
-    (
-        pytest.param({}, id="absent"),
-        pytest.param({"build_config": {}}, id="empty-parent"),
-        pytest.param({"build_config": {"build_command": None}}, id="null"),
-        pytest.param({"build_config": {"build_command": ""}}, id="empty-string"),
-    ),
-)
-def test_diff_treats_every_spelling_of_unset_alike(live):
-    """Which form arrives depends on the field and the project's age."""
-    wants_empty = Setting(
-        path=("build_config", "build_command"),
-        desired="",
-        default="",
-        why="",
-        managed=False,
-    )
-    matched, drifted = _diff(live, (wants_empty,))
-    assert matched == [wants_empty]
-    assert not drifted
+def test_wrangler_config_omits_the_account_of_a_dry_run(tmp_path):
+    """A dry run resolves no credential, so it pins no account either."""
+    config = wrangler_config(tmp_path, WORKER)
+    assert "account_id" not in config
 
 
-def test_diff_still_catches_a_real_build_command():
-    """The equivalence must not swallow a project someone reconnected."""
-    wants_empty = Setting(
-        path=("build_config", "build_command"),
-        desired="",
-        default="",
-        why="",
-        managed=False,
-    )
-    _matched, drifted = _diff(
-        {"build_config": {"build_command": "npm run build"}}, (wants_empty,)
-    )
-    assert drifted == [(wants_empty, "npm run build")]
+def test_wrangler_config_declares_no_routes(tmp_path):
+    """The CI token cannot change routes, and the attach step sets them once."""
+    assert "routes" not in wrangler_config(tmp_path, WORKER, ACCOUNT)
 
 
-def test_diff_reports_live_value_next_to_wanted_one():
-    setting = Setting(
-        path=("deployment_configs", "production", "compatibility_date"),
-        desired="2026-06-16",
-        default="x",
-        why="because",
-    )
-    matched, drifted = _diff(
-        {"deployment_configs": {"production": {"compatibility_date": "2023-03-01"}}},
-        (setting,),
-    )
-    assert not matched
-    assert drifted == [(setting, "2023-03-01")]
+def test_deploy_message_names_the_checkout_commit():
+    """The message tells the dashboard which content a version holds."""
+    sha = _deploy_message("fallback")
+    assert sha
+    assert sha != "fallback"
 
 
-def test_patch_body_nests_every_setting_into_one_body():
-    settings = (
-        Setting(
-            ("deployment_configs", "production", "compatibility_date"), "d", "", ""
+def test_deploy_message_falls_back_when_no_commit_resolves():
+    """A checkout with no `HEAD` still deploys, with a plain message."""
+    defused = GitError(128, ["git", "rev-parse"], "", "not a repository")
+    with patch("repomatic.cloudflare.workers.head_sha", side_effect=defused):
+        assert _deploy_message("fallback") == "fallback"
+
+
+# ----- The deploy mode
+
+
+@pytest.fixture
+def deployed(monkeypatch, tmp_path):
+    """Record what `run_tool` was called with, and answer like wrangler.
+
+    Returns the calls as `(name, args, config, index)` quadruples: the
+    generated config and the placeholder page are read when wrangler would
+    read them, because the temporary files they name are gone by the time an
+    assertion runs.
+    """
+    calls: list = []
+
+    def fake_run_tool(name: str, extra_args: tuple[str, ...] = (), **kwargs):
+        args = list(extra_args)
+        path = Path(args[args.index("--config") + 1])
+        config = json.loads(path.read_text(encoding="UTF-8"))
+        page = Path(config["assets"]["directory"]) / "index.html"
+        index = page.read_text(encoding="UTF-8") if page.is_file() else None
+        calls.append((name, args, config, index))
+        return 0
+
+    monkeypatch.setattr("repomatic.cloudflare.workers.run_tool", fake_run_tool)
+    return calls
+
+
+def test_deploy_uploads_through_wrangler_with_the_resolved_account(
+    credentials, deployed, tmp_path
+):
+    with patch.object(api, "call", side_effect=_api(True)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.DEPLOY, directory=tmp_path
+        )
+    assert exit_code == 0
+    ((name, args, config, index),) = deployed
+    assert name == "wrangler"
+    assert args[0] == "deploy"
+    assert "--message" in args
+    assert config["account_id"] == ACCOUNT
+    assert config["assets"]["directory"] == str(tmp_path.resolve())
+    assert index is None
+
+
+def test_deploy_dry_run_resolves_no_credential(credentials, deployed, tmp_path):
+    """The one mode that runs with no account lookup and no token check."""
+
+    def explode(*args, **kwargs):
+        raise AssertionError("a dry run resolves no credential")
+
+    with (
+        patch.object(api, "api_token", side_effect=explode),
+        patch.object(api, "account", side_effect=explode),
+        patch.object(api, "token_expiry_warning", side_effect=explode),
+    ):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.DEPLOY, directory=tmp_path, dry_run=True
+        )
+    assert exit_code == 0
+    ((name, _args, config, _index),) = deployed
+    assert name == "wrangler"
+    assert "account_id" not in config
+
+
+def test_deploy_warns_a_month_before_the_token_expires(
+    credentials, deployed, tmp_path, capsys
+):
+    """The annotation is what a red-run-free rotation calendar rides on."""
+    with (
+        patch.object(api, "call", side_effect=_api(True)),
+        patch.object(
+            api,
+            "token_expiry_warning",
+            return_value="the API token expires in 5 days. Rotate now.",
         ),
-        Setting(
-            ("deployment_configs", "production", "placement", "mode"), "smart", "", ""
-        ),
-        Setting(("deployment_configs", "preview", "compatibility_date"), "d", "", ""),
-    )
-    assert _patch_body(settings) == {
-        "deployment_configs": {
-            "production": {
-                "compatibility_date": "d",
-                "placement": {"mode": "smart"},
-            },
-            "preview": {"compatibility_date": "d"},
-        }
+    ):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.DEPLOY, directory=tmp_path
+        )
+    assert exit_code == 0
+    assert "::warning::the API token expires in 5 days." in capsys.readouterr().out
+
+
+# ----- The create mode
+
+
+def test_create_deploys_a_placeholder_when_the_worker_is_missing(
+    credentials, deployed, tmp_path
+):
+    """Nothing else creates the Worker, and the placeholder is unreachable."""
+    with patch.object(api, "call", side_effect=_api(False)):
+        exit_code = run_cloudflare_workers(WORKER, WorkersMode.CREATE)
+    assert exit_code == 0
+    ((name, _args, config, index),) = deployed
+    assert name == "wrangler"
+    assert config["name"] == WORKER
+    assert config["account_id"] == ACCOUNT
+    assert index == PLACEHOLDER_PAGE
+
+
+def test_create_leaves_an_existing_worker_alone(credentials, deployed, capsys):
+    """Idempotent: a re-run reports the Worker and uploads nothing."""
+    with patch.object(api, "call", side_effect=_api(True)):
+        exit_code = run_cloudflare_workers(WORKER, WorkersMode.CREATE)
+    assert exit_code == 0
+    assert not deployed
+    assert f"worker {WORKER!r} already exists." in capsys.readouterr().out
+
+
+def test_create_still_fails_on_a_non_404_refusal(credentials, deployed):
+    """A 403 is not 'missing': it must surface, not trigger a deploy."""
+
+    def refuse(path, token, method="GET", body=None):
+        raise CloudflareHTTPError(f"GET {path} failed: HTTP 403", 403)
+
+    with (
+        patch.object(api, "call", side_effect=refuse),
+        pytest.raises(CloudflareHTTPError, match="HTTP 403"),
+    ):
+        run_cloudflare_workers(WORKER, WorkersMode.CREATE)
+    assert not deployed
+
+
+# ----- The attach-domain mode
+
+
+ZONE = {"id": "zone-under-test", "name": "example.com"}
+
+
+def _domain_api(state, calls=None):
+    """An `api.call` stand-in for the attach-domain paths, recording writes.
+
+    Serves the custom-domain list, the custom-domain attach, the zone routes
+    and the DNS records the blocking-record report reads.
+    """
+    domains: list = list(state.get("domains", []))
+    routes: list = list(state.get("routes", []))
+    records: list = list(state.get("records", []))
+    attach_refuses = bool(state.get("attach_refuses", False))
+
+    def call(path, token, method="GET", body=None):
+        if calls is not None:
+            calls.append((method, path, body))
+        if path == "/accounts":
+            return SOLO_ACCOUNT
+        if path == f"/accounts/{ACCOUNT}/workers/domains":
+            return list(domains)
+        if (
+            path == f"/accounts/{ACCOUNT}/workers/scripts/{WORKER}/domains/records"
+            and method == "PUT"
+        ):
+            assert body is not None
+            if attach_refuses:
+                raise CloudflareError("PUT failed: HTTP 400")
+            domains.append({
+                "hostname": body["origins"][0]["hostname"],
+                "service": WORKER,
+            })
+            return {}
+        if path.startswith("/zones?"):
+            wanted = path.split("name=")[1]
+            return [ZONE] if wanted == ZONE["name"] else []
+        if path == f"/zones/{ZONE['id']}/workers/routes":
+            if method == "POST":
+                assert body is not None
+                routes.append({"pattern": body["pattern"], "script": WORKER})
+                return {"pattern": body["pattern"], "script": WORKER}
+            return list(routes)
+        if path == f"/zones/{ZONE['id']}/dns_records?name=example.com":
+            return list(records)
+        raise AssertionError(f"unexpected call: {path}")
+
+    return call
+
+
+def test_attach_domain_makes_the_hostname_a_custom_domain(credentials, capsys):
+    """Cloudflare writes the DNS record and the certificate itself."""
+    calls: list = []
+    with patch.object(api, "call", side_effect=_domain_api({}, calls)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
+        )
+    assert exit_code == 0
+    ((method, path, body),) = [
+        entry for entry in calls if "domains/records" in entry[1] and entry[0] == "PUT"
+    ]
+    assert method == "PUT"
+    assert path == f"/accounts/{ACCOUNT}/workers/scripts/{WORKER}/domains/records"
+    assert body == {
+        "override_scope": True,
+        "override_existing_origin": True,
+        "override_existing_dns_record": True,
+        "origins": [
+            {
+                "hostname": "example.com",
+                "zone_id": ZONE["id"],
+                "enabled": True,
+                "previews_enabled": False,
+            }
+        ],
     }
+    assert "attached example.com" in capsys.readouterr().out
 
 
-def test_setting_describes_its_scope_and_how_sure_its_default_is():
-    setting = Setting(("source",), None, "x", "", verified=True, managed=False)
-    assert setting.describe() == "source  [read-only, stock default 'x': documented]"
-
-
-def test_redact_scrubs_every_secret_key():
-    redacted = _redact({
-        "oauth_token": "secret",
-        "nested": [{"api_token": "secret", "name": "fine"}],
-    })
-    assert redacted == {
-        "oauth_token": "<redacted>",
-        "nested": [{"api_token": "<redacted>", "name": "fine"}],
+def test_attach_domain_replaces_a_blocking_record(credentials, capsys):
+    """The leftover CNAME of the Pages setup is what the override is for."""
+    calls: list = []
+    state = {
+        "records": [{"type": "CNAME", "name": "example.com", "content": "x.pages.dev"}]
     }
+    with patch.object(api, "call", side_effect=_domain_api(state, calls)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
+        )
+    assert exit_code == 0
+    # The override settles the record, so the deploy never reads it.
+    assert not [entry for entry in calls if "dns_records" in entry[1]]
+
+
+def test_attach_domain_names_the_record_to_delete_when_the_api_refuses(
+    credentials, capsys
+):
+    """A refusal that cannot be overridden leaves the record named by hand."""
+    state = {
+        "attach_refuses": True,
+        "records": [{"type": "CNAME", "name": "example.com", "content": "x.pages.dev"}],
+    }
+    with patch.object(api, "call", side_effect=_domain_api(state)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
+        )
+    assert exit_code == 1
+    output = capsys.readouterr().out
+    assert "refused to attach" in output
+    assert "CNAME example.com -> x.pages.dev" in output
+    assert "run this command again" in output
+
+
+def test_attach_domain_is_idempotent(credentials, capsys):
+    state = {"domains": [{"hostname": "example.com", "service": WORKER}]}
+    calls: list = []
+    with patch.object(api, "call", side_effect=_domain_api(state, calls)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
+        )
+    assert exit_code == 0
+    assert not [entry for entry in calls if entry[0] == "PUT"]
+    assert "already a custom domain" in capsys.readouterr().out
+
+
+def test_attach_domain_refuses_to_steal_another_workers_domain(credentials, capsys):
+    """A domain another Worker holds is reported, not taken over."""
+    state = {"domains": [{"hostname": "example.com", "service": "other-worker"}]}
+    with patch.object(api, "call", side_effect=_domain_api(state)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
+        )
+    assert exit_code == 1
+    assert "custom domain of worker 'other-worker'" in capsys.readouterr().out
+
+
+def test_attach_domain_adds_the_routes_of_a_prefixed_site(credentials, capsys):
+    """Two routes: the splat pattern, and the bare prefix it misses."""
+    calls: list = []
+    with patch.object(api, "call", side_effect=_domain_api({}, calls)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com", prefix="app"
+        )
+    assert exit_code == 0
+    created = [entry[2]["pattern"] for entry in calls if entry[0] == "POST"]
+    assert created == ["example.com/app/*", "example.com/app"]
+    output = capsys.readouterr().out
+    assert "added route example.com/app/*" in output
+    assert "added route example.com/app" in output
+
+
+def test_attach_domain_skips_a_route_that_reaches_the_worker(credentials, capsys):
+    calls: list = []
+    state = {"routes": [{"pattern": "example.com/app/*", "script": WORKER}]}
+    with patch.object(api, "call", side_effect=_domain_api(state, calls)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com", prefix="app"
+        )
+    assert exit_code == 0
+    created = [entry[2]["pattern"] for entry in calls if entry[0] == "POST"]
+    assert created == ["example.com/app"]
+    assert "already reaches" in capsys.readouterr().out
+
+
+def test_attach_domain_stops_on_a_route_another_worker_holds(credentials, capsys):
+    """The route names the Worker that holds it, and nothing else is created."""
+    calls: list = []
+    state = {"routes": [{"pattern": "example.com/app/*", "script": "router-worker"}]}
+    with patch.object(api, "call", side_effect=_domain_api(state, calls)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com", prefix="app"
+        )
+    assert exit_code == 1
+    assert not [entry for entry in calls if entry[0] == "POST"]
+    output = capsys.readouterr().out
+    assert "is held by worker 'router-worker'" in output
+
+
+def test_attach_domain_needs_a_zone_it_can_read(credentials, capsys):
+    """A credential that cannot read zones leaves the domain alone."""
+    with (
+        patch.object(api, "call", side_effect=_domain_api({})),
+        patch.object(api, "zone_for", return_value=None),
+    ):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
+        )
+    assert exit_code == 1
+    assert "could not read the zone" in capsys.readouterr().out
+
+
+# ----- Credentials and the account
 
 
 def test_token_prefers_the_environment(monkeypatch):
@@ -334,18 +537,29 @@ def test_token_absence_names_both_remedies(monkeypatch, tmp_path):
         api_token()
 
 
-def test_account_resolves_a_lone_account_from_theapi_token():
+def test_account_resolves_a_lone_account_from_the_api_token():
     """The ordinary case: one account, so nothing needs configuring.
 
-    A token scoped to nothing but `Cloudflare Pages: Edit` still enumerates
-    the account it belongs to, which is what lets CI carry the token alone.
+    A token holding a per-Worker role still enumerates the account it
+    belongs to, which is what lets CI carry the token alone.
     """
     with patch.object(api, "call", return_value=[{"id": "solo", "name": "P"}]):
-        assert account("token", PROJECT) == "solo"
+        assert account("token", WORKER) == "solo"
+
+
+def test_account_reads_the_variable_first(monkeypatch):
+    """A token that cannot enumerate accounts settles on the variable."""
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "declared-account")
+
+    def explode(*args, **kwargs):
+        raise AssertionError("the variable settles the account without a call")
+
+    with patch.object(api, "call", side_effect=explode):
+        assert account("token", WORKER) == "declared-account"
 
 
 def _multi_account_api(owners):
-    """Serve two accounts, letting only *owners* hold the project."""
+    """Serve two accounts, letting only *owners* hold the Worker."""
 
     def call(path, token, method="GET", body=None):
         if path == "/accounts":
@@ -353,9 +567,9 @@ def _multi_account_api(owners):
                 {"id": "personal", "name": "Personal"},
                 {"id": "work", "name": "Work"},
             ]
-        if path.endswith(f"/pages/projects/{PROJECT}"):
+        if path.endswith(f"/workers/services/{WORKER}"):
             if path.split("/")[2] in owners:
-                return CLEAN_PROJECT
+                return {"id": WORKER}
             raise CloudflareError(f"GET {path} failed: HTTP 404")
         raise AssertionError(f"unexpected call: {path}")
 
@@ -363,17 +577,17 @@ def _multi_account_api(owners):
 
 
 def test_account_picks_the_one_owner_among_several_accounts():
-    """A multi-account credential resolves by project ownership.
+    """A multi-account credential resolves by Worker ownership.
 
-    The project name is always known to the caller, so asking which account
+    The Worker name is always known to the caller, so asking which account
     holds it picks the account without a stored identifier.
     """
     with patch.object(api, "call", side_effect=_multi_account_api({"work"})):
-        assert account("token", PROJECT) == "work"
+        assert account("token", WORKER) == "work"
 
 
 def test_account_lookup_skips_no_probing_for_a_lone_account():
-    """The common path costs one call: no project probing when unneeded."""
+    """The common path costs one call: no Worker probing when unneeded."""
     calls: list = []
 
     def call(path, token, method="GET", body=None):
@@ -381,7 +595,7 @@ def test_account_lookup_skips_no_probing_for_a_lone_account():
         return SOLO_ACCOUNT
 
     with patch.object(api, "call", side_effect=call):
-        assert account("token", PROJECT) == "account-under-test"
+        assert account("token", WORKER) == ACCOUNT
     assert calls == ["/accounts"]
 
 
@@ -391,13 +605,13 @@ def test_account_refuses_when_no_account_is_visible():
         patch.object(api, "call", return_value=[]),
         pytest.raises(CloudflareError, match="sees no account at all"),
     ):
-        account("token", PROJECT)
+        account("token", WORKER)
 
 
 @pytest.mark.parametrize(
     ("owners", "fragment"),
     (
-        pytest.param(set(), r"none of them holds a Pages project", id="no-owner"),
+        pytest.param(set(), r"none of them holds a Worker named", id="no-owner"),
         pytest.param({"personal", "work"}, "has no single answer", id="two-owners"),
     ),
 )
@@ -406,317 +620,24 @@ def test_account_refuses_to_guess_among_several_accounts(owners, fragment):
 
     Deploying into a guessed account is worse than not deploying, and the
     remedy for both shapes is the same: a token created under the account
-    the project belongs to.
+    the Worker belongs to, or the `CLOUDFLARE_ACCOUNT_ID` variable.
     """
     with (
         patch.object(api, "call", side_effect=_multi_account_api(owners)),
         pytest.raises(CloudflareError, match=fragment),
     ):
-        account("token", PROJECT)
-
-
-def test_check_clean_project_exits_zero(credentials, capsys):
-    with patch.object(api, "call", side_effect=_api(CLEAN_PROJECT)):
-        exit_code = run_cloudflare_pages(
-            PROJECT,
-            PagesMode.CHECK,
-            compatibility_date="2026-06-16",
-            placement="smart",
-        )
-    assert exit_code == 0
-    assert "No drift" in capsys.readouterr().out
-
-
-def test_check_drifted_project_exits_one_and_explains(credentials, capsys):
-    stale = {
-        **CLEAN_PROJECT,
-        "deployment_configs": {
-            "production": {
-                "compatibility_date": "2023-03-01",
-                "placement": {"mode": "smart"},
-                "build_image_major_version": 3,
-            },
-            "preview": {
-                "compatibility_date": "2026-06-16",
-                "placement": {"mode": "smart"},
-                "build_image_major_version": 3,
-            },
-        },
-    }
-    with patch.object(api, "call", side_effect=_api(stale)):
-        exit_code = run_cloudflare_pages(
-            PROJECT,
-            PagesMode.CHECK,
-            compatibility_date="2026-06-16",
-            placement="smart",
-        )
-    assert exit_code == 1
-    output = capsys.readouterr().out
-    assert "DRIFT" in output
-    assert "live='2023-03-01' want='2026-06-16'" in output
-    assert "1 drifted setting(s)." in output
-
-
-def test_check_flags_a_reattached_git_source_as_read_only(credentials, capsys):
-    """The one drift `--apply` must not touch.
-
-    A source block means a second publisher, and unpicking that belongs in the
-    dashboard, deliberately.
-    """
-    reattached = {**CLEAN_PROJECT, "source": {"type": "github"}}
-    with patch.object(api, "call", side_effect=_api(reattached)):
-        exit_code = run_cloudflare_pages(PROJECT, PagesMode.APPLY)
-    assert exit_code == 1
-    output = capsys.readouterr().out
-    assert "read-only" in output
-    assert "Nothing to apply" in output
-
-
-def test_apply_patches_only_the_managed_drift(credentials, capsys):
-    calls: list = []
-    stale = {
-        **CLEAN_PROJECT,
-        "deployment_configs": {
-            "production": {
-                "compatibility_date": "2023-03-01",
-                "placement": {"mode": "off"},
-                "build_image_major_version": 3,
-            },
-            "preview": {
-                "compatibility_date": "2026-06-16",
-                "placement": {"mode": "smart"},
-                "build_image_major_version": 3,
-            },
-        },
-    }
-    with patch.object(api, "call", side_effect=_api(stale, calls)):
-        exit_code = run_cloudflare_pages(
-            PROJECT,
-            PagesMode.APPLY,
-            compatibility_date="2026-06-16",
-            placement="smart",
-        )
-    assert exit_code == 0
-    patches = [call for call in calls if call[0] == "PATCH"]
-    assert len(patches) == 1
-    assert patches[0][2] == {
-        "deployment_configs": {
-            "production": {
-                "compatibility_date": "2026-06-16",
-                "placement": {"mode": "smart"},
-            },
-        }
-    }
-    assert "Applied 2 setting(s)." in capsys.readouterr().out
-
-
-def _domain_api(attached, records, zones=None, calls=None, dns_write_fails=False):
-    """An `api.call` stand-in for the attach-domain paths, recording writes."""
-    zones = [{"id": "zone-id", "name": "example.com"}] if zones is None else zones
-
-    def call(path, token, method="GET", body=None):
-        if calls is not None:
-            calls.append((method, path, body))
-        if path == "/accounts":
-            return SOLO_ACCOUNT
-        if "/domains" in path:
-            if method == "POST":
-                assert body is not None
-                attached.append({"name": body["name"], "status": "pending"})
-                return attached[-1]
-            return attached
-        if path.startswith("/zones?"):
-            wanted = path.split("name=")[1]
-            return [zone for zone in zones if zone["name"] == wanted]
-        if "/dns_records" in path:
-            if method == "POST":
-                if dns_write_fails:
-                    raise CloudflareError("POST failed: HTTP 403")
-                assert body is not None
-                records.append({
-                    "type": "CNAME",
-                    "name": body["name"],
-                    "content": body["content"],
-                })
-                return records[-1]
-            return records
-        return {}
-
-    return call
-
-
-def test_attach_domain_registers_the_hostname_and_its_dns(credentials, capsys):
-    """The two halves the dashboard does together and the API does not."""
-    attached: list = []
-    records: list = []
-    calls: list = []
-    with patch.object(
-        api, "call", side_effect=_domain_api(attached, records, calls=calls)
-    ):
-        exit_code = run_cloudflare_pages(
-            PROJECT, PagesMode.ATTACH_DOMAIN, domain="example.com"
-        )
-    assert exit_code == 0
-    assert [entry["name"] for entry in attached] == ["example.com"]
-    created = [call for call in calls if call[0] == "POST" and "dns_records" in call[1]]
-    assert created[0][2] == {
-        "type": "CNAME",
-        "name": "example.com",
-        "content": f"{PROJECT}.pages.dev",
-        "proxied": True,
-        "ttl": 1,
-        "comment": "Cloudflare Pages custom domain.",
-    }
-    output = capsys.readouterr().out
-    assert "attached example.com" in output
-    assert "created CNAME" in output
-
-
-def test_attach_domain_is_idempotent(credentials, capsys):
-    """Re-running after fixing one half must not disturb the other."""
-    attached = [{"name": "example.com", "status": "active"}]
-    records = [{"type": "CNAME", "name": "example.com", "content": "x.pages.dev"}]
-    calls: list = []
-    with patch.object(
-        api, "call", side_effect=_domain_api(attached, records, calls=calls)
-    ):
-        exit_code = run_cloudflare_pages(
-            PROJECT, PagesMode.ATTACH_DOMAIN, domain="example.com"
-        )
-    assert exit_code == 0
-    assert not [call for call in calls if call[0] == "POST"]
-    output = capsys.readouterr().out
-    assert "already attached" in output
-    assert "already resolves" in output
-
-
-def test_attach_domain_reports_dns_it_cannot_write(credentials, capsys):
-    """A Pages-only token attaches the hostname and cannot finish the job.
-
-    Exits non-zero: a domain resolving to nothing never leaves `pending`, so
-    reporting success would describe a site that does not load.
-    """
-    with patch.object(
-        api,
-        "call",
-        side_effect=_domain_api([], [], calls=None, dns_write_fails=True),
-    ):
-        exit_code = run_cloudflare_pages(
-            PROJECT, PagesMode.ATTACH_DOMAIN, domain="example.com"
-        )
-    assert exit_code == 1
-    output = capsys.readouterr().out
-    assert "cannot write DNS" in output
-    assert "proxied CNAME named example.com" in output
-
-
-def test_attach_domain_finds_the_zone_above_a_subdomain(credentials, capsys):
-    """`docs.example.com` lives in `example.com`, so labels get stripped."""
-    records: list = []
-    with patch.object(api, "call", side_effect=_domain_api([], records)):
-        exit_code = run_cloudflare_pages(
-            PROJECT, PagesMode.ATTACH_DOMAIN, domain="docs.example.com"
-        )
-    assert exit_code == 0
-    assert records[0]["name"] == "docs.example.com"
-
-
-def test_attach_domain_survives_a_credential_that_cannot_read_zones(
-    credentials, capsys
-):
-    """A deploy token scoped to Pages alone carries no `Zone → Read`."""
-    with patch.object(api, "call", side_effect=_domain_api([], [], zones=[])):
-        exit_code = run_cloudflare_pages(
-            PROJECT, PagesMode.ATTACH_DOMAIN, domain="example.com"
-        )
-    assert exit_code == 1
-    assert "could not read the zone" in capsys.readouterr().out
-
-
-def test_dump_redacts_and_exits_zero(credentials, capsys):
-    leaky = {**CLEAN_PROJECT, "oauth_token": "leaked"}
-    with patch.object(api, "call", side_effect=_api(leaky)):
-        exit_code = run_cloudflare_pages(PROJECT, PagesMode.DUMP)
-    assert exit_code == 0
-    output = capsys.readouterr().out
-    assert "<redacted>" in output
-    assert "leaked" not in output
-
-
-def test_create_posts_the_project_when_missing(credentials, capsys):
-    calls: list = []
-    created = {"done": False}
-
-    def call(path, token, method="GET", body=None):
-        calls.append((method, path, body))
-        if path == "/accounts":
-            return SOLO_ACCOUNT
-        if method == "POST":
-            created["done"] = True
-            return {"name": PROJECT}
-        if path.endswith(f"/pages/projects/{PROJECT}"):
-            if not created["done"]:
-                raise CloudflareHTTPError(f"GET {path} failed: HTTP 404", 404)
-            return CLEAN_PROJECT
-        if path.endswith("/tokens/verify"):
-            return {"id": "token-id", "status": "active"}
-        raise AssertionError(f"unexpected call: {path}")
-
-    with patch.object(api, "call", side_effect=call):
-        exit_code = run_cloudflare_pages(PROJECT, PagesMode.CREATE)
-    assert exit_code == 0
-    posts = [call for call in calls if call[0] == "POST"]
-    assert posts[0] == (
-        "POST",
-        "/accounts/account-under-test/pages/projects",
-        {"name": PROJECT, "production_branch": "main"},
-    )
-    assert f"created Direct Upload project {PROJECT!r}." in capsys.readouterr().out
-
-
-def test_create_reuses_an_existing_project(credentials, capsys):
-    """The API answers 409 on a duplicate name, so a re-run must converge.
-
-    Probing first turns an existing project into the same reconcile path a
-    fresh one takes, instead of an error.
-    """
-    calls: list = []
-    with patch.object(api, "call", side_effect=_api(CLEAN_PROJECT, calls)):
-        exit_code = run_cloudflare_pages(PROJECT, PagesMode.CREATE)
-    assert exit_code == 0
-    assert not [call for call in calls if call[0] == "POST"]
-    output = capsys.readouterr().out
-    assert "already exists" in output
-    assert "No drift" in output
-
-
-def test_create_still_fails_on_a_non_404_refusal(credentials, capsys):
-    """A 403 is not 'missing': it must surface, not trigger a POST."""
-    calls: list = []
-
-    def call(path, token, method="GET", body=None):
-        calls.append((method, path, body))
-        if path == "/accounts":
-            return SOLO_ACCOUNT
-        raise CloudflareHTTPError(f"GET {path} failed: HTTP 403", 403)
-
-    with (
-        patch.object(api, "call", side_effect=call),
-        pytest.raises(CloudflareHTTPError, match="HTTP 403"),
-    ):
-        run_cloudflare_pages(PROJECT, PagesMode.CREATE)
-    assert not [call for call in calls if call[0] == "POST"]
+        account("token", WORKER)
 
 
 @pytest.mark.parametrize(
-    ("days_away", "warns"),
+    "days_away",
     (
-        pytest.param(5, True, id="five-days-out"),
-        pytest.param(200, False, id="far-away"),
+        pytest.param(5, id="five-days-out"),
+        pytest.param(200, id="far-away"),
     ),
 )
-def test_token_expiry_warning_counts_down(days_away, warns):
-    """Cloudflare never warns about expiry, so the drift check has to."""
+def test_token_expiry_warning_counts_down(days_away):
+    """Cloudflare never warns about expiry, so the deploy has to."""
     expires = (datetime.now(UTC) + timedelta(days=days_away, hours=1)).strftime(
         "%Y-%m-%dT%H:%M:%SZ"
     )
@@ -730,7 +651,7 @@ def test_token_expiry_warning_counts_down(days_away, warns):
 
     with patch.object(api, "call", side_effect=call):
         warning = token_expiry_warning("token", "orchard")
-    if warns:
+    if days_away == 5:
         assert warning is not None
         assert "Rotate now" in warning
     else:
@@ -827,7 +748,7 @@ def test_call_keeps_the_status_and_body_of_a_refusal():
         patch("repomatic.http.urlopen", side_effect=refused),
         pytest.raises(CloudflareHTTPError, match="HTTP 404") as excinfo,
     ):
-        api.call("/accounts/orchard/pages/projects/papaya", "token")
+        api.call("/accounts/orchard/workers/services/papaya", "token")
     assert excinfo.value.status == 404
     assert "8000007" in str(excinfo.value)
 
@@ -835,7 +756,7 @@ def test_call_keeps_the_status_and_body_of_a_refusal():
 def test_call_names_the_likely_cause_of_a_403_on_accounts():
     with (
         patch("repomatic.http.urlopen", side_effect=_http_error(403, b"")),
-        pytest.raises(CloudflareHTTPError, match="expired credential"),
+        pytest.raises(CloudflareHTTPError, match="CLOUDFLARE_ACCOUNT_ID"),
     ):
         api.call("/accounts", "token")
 
@@ -872,7 +793,7 @@ def test_print_status_aligns_every_message(capsys, label, expected):
     assert capsys.readouterr().out == expected
 
 
-# ----- Credentials and the project
+# ----- Credentials and the Worker
 
 
 @pytest.mark.parametrize(
@@ -915,15 +836,15 @@ def test_wrangler_config_paths_default_to_the_xdg_home(monkeypatch, tmp_path):
         (None, "kiwi-site", "kiwi-site"),
     ),
 )
-def test_resolve_project_prefers_the_named_project(given, declared, expected):
-    publish_config(Config(site_cloudflare_project=declared))
-    assert resolve_project(given) == expected
+def test_resolve_worker_prefers_the_named_worker(given, declared, expected):
+    publish_config(Config(site_cloudflare_worker=declared))
+    assert resolve_worker(given) == expected
 
 
-def test_resolve_project_falls_back_to_the_repository_name(monkeypatch):
+def test_resolve_worker_falls_back_to_the_repository_name(monkeypatch):
     monkeypatch.setenv("GITHUB_REPOSITORY", "orchard/papaya")
     publish_config(Config())
-    assert resolve_project() == "papaya"
+    assert resolve_worker() == "papaya"
 
 
 # ----- The path prefix
@@ -1025,7 +946,7 @@ def test_prefix_headers_moves_the_path_of_every_rule():
         "  X-Content-Type-Options: nosniff\n"
         "/downloads/*\n"
         "  ! Cache-Control\n"
-        "https://:project.pages.dev/*\n"
+        "https://:project.workers.dev/*\n"
         "  X-Robots-Tag: noindex\n"
     )
     assert prefix_headers(text, "app") == (
@@ -1034,7 +955,7 @@ def test_prefix_headers_moves_the_path_of_every_rule():
         "  X-Content-Type-Options: nosniff\n"
         "/app/downloads/*\n"
         "  ! Cache-Control\n"
-        "https://:project.pages.dev/app/*\n"
+        "https://:project.workers.dev/app/*\n"
         "  X-Robots-Tag: noindex\n"
     )
 
@@ -1114,50 +1035,43 @@ def test_run_nest_leaves_the_site_alone_without_a_prefix(tmp_path, capsys):
     "args",
     (
         pytest.param([], id="none"),
-        pytest.param(["--check", "--dump"], id="two"),
+        pytest.param(["--create", "--attach-domain", "example.com"], id="two"),
     ),
 )
 def test_cli_wants_exactly_one_mode(args):
-    result = CliRunner().invoke(repomatic, ["cloudflare-pages", *args])
+    result = CliRunner().invoke(repomatic, ["cloudflare-workers", *args])
     assert result.exit_code == 2
     assert (
-        "Pick exactly one of --apply, --attach-domain, --check, --create, --dump,"
-        " --nest." in result.output
+        "Pick exactly one of --attach-domain, --create, --deploy, --nest."
+        in result.output
     )
 
 
-@pytest.mark.parametrize(
-    ("mode", "writes"),
-    (
-        (PagesMode.APPLY, True),
-        (PagesMode.ATTACH_DOMAIN, False),
-        (PagesMode.CHECK, False),
-        (PagesMode.CREATE, True),
-        (PagesMode.DUMP, False),
-        (PagesMode.NEST, False),
-    ),
-)
-def test_pages_mode_says_whether_it_writes_the_settings(mode, writes):
-    assert mode.writes is writes
+def test_cli_refuses_a_dry_run_of_another_mode():
+    result = CliRunner().invoke(
+        repomatic, ["cloudflare-workers", "--create", "--dry-run"]
+    )
+    assert result.exit_code == 2
+    assert "--dry-run belongs to --deploy" in result.output
 
 
 @pytest.fixture
 def prefixed_project(tmp_path, monkeypatch):
-    """A checkout that serves its Cloudflare Pages site under `/app/`."""
+    """A checkout that serves its Cloudflare Workers site under `/app/`."""
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "papaya"\n\n[tool.repomatic]\n'
-        'site.deploy = "cloudflare-pages"\nsite.path-prefix = "app"\n',
+        'site.deploy = "cloudflare-workers"\nsite.path-prefix = "app"\n',
         encoding="UTF-8",
     )
     monkeypatch.chdir(tmp_path)
     return tmp_path
 
 
-def test_cli_nest_reads_the_prefix_and_no_project(prefixed_project, monkeypatch):
-    """The nest works on files alone: it needs no project and no credential."""
-    monkeypatch.setattr("repomatic.cli.site.resolve_project", lambda project: "")
+def test_cli_nest_reads_the_prefix_and_no_worker(prefixed_project, monkeypatch):
+    """The nest works on files alone: it needs no Worker and no credential."""
+    monkeypatch.setattr("repomatic.cli.site.resolve_worker", lambda worker: "")
     site = _build(prefixed_project / "site", SITE)
-    result = CliRunner().invoke(repomatic, ["cloudflare-pages", "--nest", str(site)])
+    result = CliRunner().invoke(repomatic, ["cloudflare-workers", "--nest", str(site)])
     assert result.exit_code == 0, result.output
     assert "moved the site in" in result.output
     assert (site / "app" / "index.html").is_file()
@@ -1168,45 +1082,51 @@ def test_cli_nest_reads_the_prefix_and_no_project(prefixed_project, monkeypatch)
 def test_cli_nest_reports_a_refusal_without_a_traceback(prefixed_project):
     source = "/" + "a" * (MAX_LINE_LENGTH - 4)
     site = _build(prefixed_project / "site", {"_redirects": f"{source} /b\n"})
-    result = CliRunner().invoke(repomatic, ["cloudflare-pages", "--nest", str(site)])
+    result = CliRunner().invoke(repomatic, ["cloudflare-workers", "--nest", str(site)])
     assert result.exit_code == 1
     assert "Nothing moved." in result.output
     assert "Traceback" not in result.output
 
 
-def test_cli_needs_a_project_name(monkeypatch):
-    monkeypatch.setattr("repomatic.cli.site.resolve_project", lambda project: "")
-    result = CliRunner().invoke(repomatic, ["cloudflare-pages", "--check"])
+def test_cli_needs_a_worker_name(monkeypatch):
+    monkeypatch.setattr("repomatic.cli.site.resolve_worker", lambda worker: "")
+    result = CliRunner().invoke(repomatic, ["cloudflare-workers", "--create"])
     assert result.exit_code == 2
-    assert "No project name: pass --project" in result.output
+    assert "No Worker name: pass --worker" in result.output
 
 
-def test_cli_passes_the_mode_and_the_project(monkeypatch):
+def test_cli_passes_the_mode_and_the_worker(monkeypatch):
     seen: dict = {}
 
-    def run(project, mode, **kwargs):
-        seen.update(project=project, mode=mode, **kwargs)
+    def run(worker, mode, **kwargs):
+        seen.update(worker=worker, mode=mode, **kwargs)
         return 0
 
-    monkeypatch.setattr("repomatic.cli.site.run_cloudflare_pages", run)
+    monkeypatch.setattr("repomatic.cli.site.run_cloudflare_workers", run)
     result = CliRunner().invoke(
         repomatic,
-        ["cloudflare-pages", "--attach-domain", "example.com", "--project", "fig"],
+        [
+            "cloudflare-workers",
+            "--attach-domain",
+            "example.com",
+            "--worker",
+            "fig",
+        ],
     )
     assert result.exit_code == 0, result.output
-    assert seen["project"] == "fig"
-    assert seen["mode"] is PagesMode.ATTACH_DOMAIN
+    assert seen["worker"] == "fig"
+    assert seen["mode"] is WorkersMode.ATTACH_DOMAIN
     assert seen["domain"] == "example.com"
 
 
 def test_cli_reports_a_cloudflare_error_without_a_traceback(monkeypatch):
-    def refuse(project, mode, **kwargs):
+    def refuse(worker, mode, **kwargs):
         msg = "GET /accounts failed: timed out"
         raise CloudflareError(msg)
 
-    monkeypatch.setattr("repomatic.cli.site.run_cloudflare_pages", refuse)
+    monkeypatch.setattr("repomatic.cli.site.run_cloudflare_workers", refuse)
     result = CliRunner().invoke(
-        repomatic, ["cloudflare-pages", "--check", "--project", "fig"]
+        repomatic, ["cloudflare-workers", "--create", "--worker", "fig"]
     )
     assert result.exit_code == 1
     assert "GET /accounts failed: timed out" in result.output

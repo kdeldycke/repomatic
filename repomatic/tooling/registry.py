@@ -2695,14 +2695,14 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             **Try it:**
 
             ```shell-session
-            $ repomatic run wrangler -- pages deploy ./docs/_build --project-name papaya
+            $ repomatic run wrangler -- deploy --config ./wrangler.json --message papaya
             ```
 
             Cloudflare's CLI, which the `deploy-docs-cloudflare` job uploads the built
             site with. It authenticates from `CLOUDFLARE_API_TOKEN` in the environment,
             or from the session a local `wrangler login` stored. There is no
-            `[tool.wrangler]` section: a Direct Upload project carries no build
-            configuration, see [Cloudflare Pages](cloudflare.md).
+            `[tool.wrangler]` section: repomatic generates the Wrangler config each
+            deploy runs with, see [Cloudflare Workers](cloudflare.md).
             """),
     ),
     "yamllint": ToolSpec(

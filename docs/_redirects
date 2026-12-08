@@ -1,4 +1,4 @@
-# Cloudflare Pages redirect rules, copied to the build root by
+# Cloudflare redirect rules, copied to the build root by
 # `html_extra_path` in conf.py. Every rule is static, so all of them are
 # accounted against the 2000-rule static budget: keep any rule carrying a `*`
 # or a `:placeholder` below the static ones, or the engine bills the remainder
@@ -18,6 +18,7 @@
 /repomatic.cli.sample  /repomatic.cli  301
 /repomatic.cli.setup  /repomatic.cli  301
 /repomatic.cli.sync  /repomatic.cli  301
+/repomatic.cloudflare.pages  /repomatic.cloudflare.workers  301
 /repomatic.cloudflare_r2  /repomatic.cloudflare.r2  301
 /repomatic.deps.dep_graph  /repomatic.deps.graph  301
 /repomatic.deps.dep_policy  /repomatic.deps.policy  301
@@ -43,3 +44,4 @@
 /repomatic.tooling.tool_registry  /repomatic.tooling.registry  301
 /repomatic.tooling.tool_runner  /repomatic.tooling.runner  301
 /tests.test_actions  /tests.test_outputs  301
+/tests.test_pages_redirects  /tests.test_redirects  301

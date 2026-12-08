@@ -72,7 +72,6 @@
    tests.test_npm
    tests.test_nuitka
    tests.test_outputs
-   tests.test_pages_redirects
    tests.test_platform_keys
    tests.test_plugin
    tests.test_plugin_update_detection
@@ -84,6 +83,7 @@
    tests.test_pypi
    tests.test_pyproject
    tests.test_readme
+   tests.test_redirects
    tests.test_release_sync
    tests.test_release_workflow_steps
    tests.test_releases

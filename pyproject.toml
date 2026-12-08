@@ -678,14 +678,16 @@ pypi-package-history = [ "gha-utils", "repokit" ]
 # this asset still installs; what it strands is the offline install and the
 # Claude Desktop upload, the only route to Cowork and claude.ai.
 release-assets = [ "repomatic-claude-plugin.zip" ]
-# Migration in progress: this repository dogfoods its own Cloudflare Pages lane
-# on repomatic.net, so the feature reaches a release proven rather than
-# theoretical. Until the Pages project and its API token exist, the Docs
-# workflow's Cloudflare deploy and drift jobs fail and nothing publishes: that
-# is the intended state, and the setup guide issue is what says so, closing on
-# its own once the token lands. `site.cloudflare-project` stays unset on
-# purpose, exercising the default that names the project after the repository.
-site.deploy = "cloudflare-pages"
+# This repository dogfoods its own Cloudflare Workers lane on repomatic.net,
+# so the feature reaches a release proven rather than theoretical. The move
+# from Pages is a clean break: until the Worker and its per-Worker token
+# exist, the Docs workflow's Cloudflare deploy fails and nothing publishes,
+# which is the intended state, and the setup guide issue closes on its own
+# once the token lands. The Worker and its custom domain are created once, by
+# hand, with `repomatic cloudflare-workers --create` and `--attach-domain`.
+# `site.cloudflare-worker` stays unset on purpose, exercising the default
+# that names the Worker after the repository.
+site.deploy = "cloudflare-workers"
 # The documentation builds with no warning. A new one then fails the build
 # before it can publish.
 sphinx.fail-on-warning = true

@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 from ..blame_ignore_revs import BLAME_IGNORE_REVS_PATH
 from ..checks import CheckResult
-from ..cloudflare.r2 import PAGES_LIMIT_LABEL
+from ..cloudflare.r2 import ASSETS_LIMIT_LABEL
 from ..components import SyncMode
 from ..github.dependabot import DependabotConfig
 from ..github.outputs import AnnotationLevel
@@ -72,15 +72,14 @@ from .settings import (
 )
 from .site import (
     check_cloudflare_r2_secrets,
+    check_cloudflare_redirects,
     check_cloudflare_secrets,
     check_oversized_site_files,
     check_pages_deployment_source,
     check_pages_redirect_preserved,
-    check_pages_redirects,
     check_sphinx_fragment_links,
     check_stale_gh_pages_branch,
     check_title_octicons,
-    check_wrangler_config,
 )
 from .tool_config import (
     check_bootstrap_config_drift,
@@ -260,17 +259,19 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         # so a local run reports the same gap CI does. Gated on the declared
         # target alone, not on Sphinx: a repository building its site with its
         # own workflow needs the same credential.
-        "cloudflare-pages-secrets",
+        "cloudflare-secrets",
         check_cloudflare_secrets,
         summary=(
-            "CLOUDFLARE_API_TOKEN secret set, when site.deploy targets Cloudflare Pages"
+            "CLOUDFLARE_API_TOKEN secret set, when site.deploy targets Cloudflare"
+            " Workers"
         ),
         description=(
             "Warns about a missing `CLOUDFLARE_API_TOKEN` when `site.deploy` targets"
-            " Cloudflare Pages. The token is the whole of the credential: the account"
-            " is derived from it at run time"
+            " Cloudflare Workers. The token is the whole of the credential: the"
+            " account resolves from it at run time, or from the"
+            " CLOUDFLARE_ACCOUNT_ID variable"
         ),
-        applies=lambda ctx: ctx.deploys_to("cloudflare-pages"),
+        applies=lambda ctx: ctx.deploys_to("cloudflare-workers"),
     ),
     RepoCheck(
         # The key pair only matters to a site that declared a bucket: without
@@ -285,10 +286,11 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         description=(
             "Warns about a missing `CLOUDFLARE_R2_ACCESS_KEY_ID` or"
             " `CLOUDFLARE_R2_SECRET_ACCESS_KEY` when `site.deploy` targets Cloudflare"
-            " Pages and `site.cloudflare-r2-bucket` is declared"
+            " Workers and `site.cloudflare-r2-bucket` is declared"
         ),
         applies=lambda ctx: bool(
-            ctx.deploys_to("cloudflare-pages") and ctx.config.site_cloudflare_r2_bucket
+            ctx.deploys_to("cloudflare-workers")
+            and ctx.config.site_cloudflare_r2_bucket
         ),
     ),
     RepoCheck(
@@ -298,33 +300,34 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         "pages-redirect-preserved",
         check_pages_redirect_preserved,
         summary=(
-            "Legacy github.io URLs still redirect, for a site moved to Cloudflare Pages"
+            "Legacy github.io URLs still redirect, for a site moved to Cloudflare"
+            " Workers"
         ),
         description=(
-            "Warns when a site that moved to Cloudflare Pages no longer keeps its old"
-            " `github.io` URLs redirecting: `[project.urls]` still naming the"
+            "Warns when a site that moved to Cloudflare Workers no longer keeps its"
+            " old `github.io` URLs redirecting: `[project.urls]` still naming the"
             " `github.io` host, GitHub Pages disabled, or its custom domain unset or"
             " naming another host"
             " ([details](cloudflare.md#leaving-github-pages-behind-urls-intact))."
             " Skipped for a site under `site.path-prefix`: the custom domain"
             " redirects to the root of its host"
         ),
-        applies=lambda ctx: bool(ctx.repo and ctx.deploys_to("cloudflare-pages")),
+        applies=lambda ctx: bool(ctx.repo and ctx.deploys_to("cloudflare-workers")),
     ),
     RepoCheck(
         # Fatal: a rule the engine drops is already dead in production, not one
         # that might age badly, and the deploy pipeline reports nothing about
         # it. Gated on the file rather than on the deploy target, since a
-        # `_redirects` only means anything to Cloudflare Pages anyway.
-        "pages-redirects",
-        check_pages_redirects,
+        # `_redirects` only means anything to Cloudflare anyway.
+        "cloudflare-redirects",
+        check_cloudflare_redirects,
         summary=(
-            "Committed _redirects files survive the Cloudflare Pages"
+            "Committed _redirects files survive the Workers static-assets"
             " engine: no dropped rules, no silent budget abort"
         ),
         description=(
             "Fails when a committed `_redirects` file would lose rules to the"
-            " Cloudflare Pages engine's undocumented budget accounting, or holds"
+            " static-assets engine's undocumented budget accounting, or holds"
             " a rule that can never apply as written, since such a rule is"
             " silently dead in production"
             " ([details](cloudflare.md#the-redirects-engine-as-it-actually-is))"
@@ -333,33 +336,18 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         fatal=True,
     ),
     RepoCheck(
-        "wrangler-toml",
-        check_wrangler_config,
-        summary=(
-            "wrangler.toml agrees with the declared Cloudflare project"
-            " name and compatibility date"
-        ),
-        description=(
-            "Warns when a committed `wrangler.toml` contradicts the declared"
-            " Cloudflare project name or compatibility date"
-        ),
-        applies=lambda ctx: bool(
-            ctx.deploys_to("cloudflare-pages") and ctx.has_wrangler_toml
-        ),
-    ),
-    RepoCheck(
         "oversized-site-files",
         check_oversized_site_files,
         summary=(
-            f"No tracked file over the {PAGES_LIMIT_LABEL} Cloudflare Pages limit,"
-            " unless an R2 bucket is declared to serve it"
+            f"No tracked file over the {ASSETS_LIMIT_LABEL} Workers static-assets"
+            " limit, unless an R2 bucket is declared to serve it"
         ),
         description=(
-            f"Warns about a tracked file over the {PAGES_LIMIT_LABEL} Cloudflare Pages"
-            " limit when `site.deploy` targets Cloudflare Pages and no R2 bucket is"
-            " declared"
+            f"Warns about a tracked file over the {ASSETS_LIMIT_LABEL} Workers"
+            " static-assets limit when `site.deploy` targets Cloudflare Workers and"
+            " no R2 bucket is declared"
         ),
-        applies=lambda ctx: ctx.deploys_to("cloudflare-pages"),
+        applies=lambda ctx: ctx.deploys_to("cloudflare-workers"),
     ),
     RepoCheck(
         "stale-gh-pages-branch",
@@ -679,7 +667,7 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " maintainer cannot rerun it without a push"
         ),
     ),
-    # Fatal, like `pages-redirects`: a trigger that only its own workflow file
+    # Fatal, like `cloudflare-redirects`: a trigger that only its own workflow file
     # can start is already dead for every change to the code, and GitHub
     # reports nothing about it, since no run starts to fail.
     RepoCheck(

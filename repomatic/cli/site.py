@@ -33,9 +33,9 @@ from click_extra import (
     pass_context,
 )
 
-from ..cloudflare.api import CloudflareError, resolve_project
-from ..cloudflare.pages import PagesMode, run_cloudflare_pages, run_nest
-from ..cloudflare.r2 import PAGES_LIMIT_LABEL, R2Mode, run_cloudflare_r2, run_offload
+from ..cloudflare.api import CloudflareError, resolve_worker
+from ..cloudflare.r2 import ASSETS_LIMIT_LABEL, R2Mode, run_cloudflare_r2, run_offload
+from ..cloudflare.workers import WorkersMode, run_cloudflare_workers, run_nest
 from ..docs import DocsPhase, PhaseStatus, update_docs
 from ..github.outputs import emit_report
 from .main import report_options, subcommand
@@ -68,17 +68,17 @@ def _one_mode(given: Mapping[ModeT, bool]) -> ModeT:
     return selected[0]
 
 
-def _project(project: str | None) -> str:
-    """Name the Pages project a command acts on.
+def _worker(worker: str | None) -> str:
+    """Name the Worker a command acts on.
 
-    :raises click.UsageError: When neither `--project`, the configuration nor the
-        repository names one.
+    :raises click.UsageError: When neither `--worker`, the configuration nor
+        the repository names one.
     """
-    resolved = resolve_project(project)
+    resolved = resolve_worker(worker)
     if not resolved:
         msg = (
-            "No project name: pass --project or set [tool.repomatic]"
-            " site.cloudflare-project."
+            "No Worker name: pass --worker or set [tool.repomatic]"
+            " site.cloudflare-worker."
         )
         raise UsageError(msg)
     return resolved
@@ -107,64 +107,71 @@ def _update_docs_help() -> str:
 
 
 @subcommand(
-    short_help="Create, check or update the Cloudflare Pages project",
+    short_help="Deploy a built site to a Cloudflare Worker",
     examples=(
         (
-            "In CI: fail the job when the live project drifted",
-            "repomatic cloudflare-pages --check",
+            "In CI: deploy the built site as the Worker's next version",
+            "repomatic cloudflare-workers --deploy ./docs/_build",
         ),
         (
-            "Write the declared compatibility date and placement back",
-            "repomatic cloudflare-pages --apply",
+            "Check the generated config without a credential or an upload",
+            "repomatic cloudflare-workers --deploy ./docs/_build --dry-run",
         ),
         (
             (
-                "Create the project if missing; an existing one is reconciled, "
-                "not re-created"
+                "Create the Worker if missing, from a `wrangler login` session;"
+                " an existing one is left alone"
             ),
-            "repomatic cloudflare-pages --create --project my-site",
+            "repomatic cloudflare-workers --create --worker my-site",
         ),
         (
-            "Serve the project at a custom domain, DNS record included",
-            "repomatic cloudflare-pages --attach-domain example.com",
+            "Serve the Worker at a domain, custom domain or routes included",
+            "repomatic cloudflare-workers --attach-domain example.com",
         ),
         (
             "In CI, before the upload: move the site under site.path-prefix",
-            "repomatic cloudflare-pages --nest ./docs/_build",
+            "repomatic cloudflare-workers --nest ./docs/_build",
         ),
     ),
 )
 @option(
-    "--project",
+    "--worker",
     default=None,
     help=(
-        "Cloudflare Pages project to reconcile. Defaults to [tool.repomatic]"
-        " site.cloudflare-project, then to the repository name."
+        "Cloudflare Worker to deploy to. Defaults to [tool.repomatic]"
+        " site.cloudflare-worker, then to the repository name."
     ),
 )
 @option(
-    "--check",
-    is_flag=True,
-    help="Diff the live project against the declared state; exit 1 on drift.",
+    "--deploy",
+    "deploy_directory",
+    metavar="DIRECTORY",
+    type=dir_path(exists=True, readable=True, resolve_path=True),
+    default=None,
+    help=(
+        "Upload the built site in DIRECTORY as the Worker's next version."
+        " The Wrangler config is generated, so nothing of the deploy lives in"
+        " the repository. Warns a month before the API token expires, which"
+        " Cloudflare never signals itself."
+    ),
 )
 @option(
-    "--apply",
-    "apply_",
+    "--dry-run",
     is_flag=True,
-    help="Write the declared values back to the live project.",
-)
-@option(
-    "--dump",
-    is_flag=True,
-    help="Print the live project state as JSON, secrets redacted.",
+    help=(
+        "With --deploy: build the upload bundle and upload nothing. Resolves"
+        " no account and reads no credential; wrangler still authenticates,"
+        " so run it from a `wrangler login` session or with"
+        " CLOUDFLARE_API_TOKEN set."
+    ),
 )
 @option(
     "--create",
     is_flag=True,
     help=(
-        "Create the Direct Upload project when missing, then apply the"
-        " declared values: the rebuild-from-nothing verb. An existing"
-        " project is reused and reconciled, so re-running is safe."
+        "Create the Worker when missing, with a one-page placeholder. Needs"
+        " product-level rights, so run it from a `wrangler login` session."
+        " An existing Worker is left alone, so re-running is safe."
     ),
 )
 @option(
@@ -172,9 +179,9 @@ def _update_docs_help() -> str:
     metavar="DOMAIN",
     default=None,
     help=(
-        "Serve the project at DOMAIN, creating the proxied CNAME it needs."
-        " The API attaches a hostname without any DNS, unlike the dashboard,"
-        " leaving the domain pending forever; this does both."
+        "Serve the site at DOMAIN: a custom domain of the Worker without"
+        " site.path-prefix, else the routes DOMAIN/prefix/* and DOMAIN/prefix."
+        " Needs zone rights, so run it from a `wrangler login` session."
     ),
 )
 @option(
@@ -184,46 +191,47 @@ def _update_docs_help() -> str:
     default=None,
     help=(
         "Move the built site in DIRECTORY under [tool.repomatic]"
-        " site.path-prefix, for a project that serves it there. _redirects and"
-        " _headers go back to DIRECTORY, where Cloudflare reads them, with their"
-        " paths under the prefix. Without a prefix, change nothing."
+        " site.path-prefix, for a Worker that serves it there. _redirects and"
+        " _headers go back to DIRECTORY, where the static-assets engine reads"
+        " them, with their paths under the prefix. Without a prefix, change"
+        " nothing."
     ),
 )
 @pass_context
-def cloudflare_pages(
+def cloudflare_workers(
     ctx: Context,
-    project: str | None,
-    check: bool,
-    apply_: bool,
-    dump: bool,
+    worker: str | None,
+    deploy_directory: Path | None,
+    dry_run: bool,
     create: bool,
     attach_domain: str | None,
     nest: Path | None,
 ) -> None:
-    """Reconcile the Cloudflare Pages project against the declared state.
+    """Deploy a built site to a Cloudflare Worker that serves static assets.
 
-    A Direct Upload project's live settings (compatibility date, Smart
-    Placement, build image, attached source) exist only server-side, where
-    they drift with nothing watching. This command diffs them against the
-    `[tool.repomatic] site.*` declarations, enforces them, and warns when the
-    API token is within a month of its expiry, which Cloudflare itself never
-    signals.
+    The Worker's Wrangler config is generated on each run: the assets
+    directory, the pinned compatibility date, and the settings that make an
+    assets-only Worker serve the site. Nothing of the deploy lives in the
+    repository, and nothing lives server-side either, so there is no state to
+    drift.
 
     Credentials come from CLOUDFLARE_API_TOKEN, falling back to the OAuth
-    token a local `wrangler login` stored. The account is derived from the
-    credential at run time, never declared beside it.
+    token a local `wrangler login` stored. The account resolves from the
+    credential at run time, or from the CLOUDFLARE_ACCOUNT_ID variable when
+    the token cannot name it.
 
     --nest works on a built site instead, before its upload, and reads no
     credential: it serves the site under [tool.repomatic] site.path-prefix.
     """
     mode = _one_mode({
-        PagesMode.APPLY: apply_,
-        PagesMode.ATTACH_DOMAIN: bool(attach_domain),
-        PagesMode.CHECK: check,
-        PagesMode.CREATE: create,
-        PagesMode.DUMP: dump,
-        PagesMode.NEST: nest is not None,
+        WorkersMode.ATTACH_DOMAIN: bool(attach_domain),
+        WorkersMode.CREATE: create,
+        WorkersMode.DEPLOY: deploy_directory is not None,
+        WorkersMode.NEST: nest is not None,
     })
+    if dry_run and mode is not WorkersMode.DEPLOY:
+        msg = "--dry-run belongs to --deploy: it builds the upload and stops."
+        raise UsageError(msg)
     config = get_tool_config(ctx)
     if nest is not None:
         try:
@@ -231,25 +239,26 @@ def cloudflare_pages(
         except ValueError as error:
             raise ClickException(str(error)) from error
         return
-    name = _project(project)
+    name = _worker(worker)
     try:
-        exit_code = run_cloudflare_pages(
+        exit_code = run_cloudflare_workers(
             name,
             mode,
+            directory=deploy_directory,
             domain=attach_domain or "",
-            compatibility_date=config.site_cloudflare_compatibility_date,
-            placement=config.site_cloudflare_placement,
+            prefix=config.site_path_prefix,
+            dry_run=dry_run,
         )
-    except CloudflareError as error:
+    except (CloudflareError, ValueError) as error:
         raise ClickException(str(error)) from error
     ctx.exit(exit_code)
 
 
 @subcommand(
-    short_help="Serve site files over the Pages size limit from Cloudflare R2",
+    short_help="Serve site files over the assets size limit from Cloudflare R2",
     examples=(
         (
-            "In CI, between the build and `wrangler pages deploy`",
+            "In CI, between the build and `wrangler deploy`",
             "repomatic cloudflare-r2 --offload ./docs/_build",
         ),
         (
@@ -270,11 +279,11 @@ def cloudflare_pages(
     ),
 )
 @option(
-    "--project",
+    "--worker",
     default=None,
     help=(
-        "Cloudflare Pages project of the site, which resolves the account."
-        " Defaults to [tool.repomatic] site.cloudflare-project, then to the"
+        "Cloudflare Worker of the site, which resolves the account."
+        " Defaults to [tool.repomatic] site.cloudflare-worker, then to the"
         " repository name."
     ),
 )
@@ -284,7 +293,7 @@ def cloudflare_pages(
     type=dir_path(exists=True, readable=True, resolve_path=True),
     default=None,
     help=(
-        f"Move every file over {PAGES_LIMIT_LABEL} out of the built site in"
+        f"Move every file over {ASSETS_LIMIT_LABEL} out of the built site in"
         " DIRECTORY, to the bucket, and redirect its path there in"
         " DIRECTORY/_redirects. Without a bucket, drop the file with an error."
         " Exits 1 when it drops a file, with the rest of DIRECTORY still ready"
@@ -310,17 +319,17 @@ def cloudflare_pages(
 @pass_context
 def cloudflare_r2(
     ctx: Context,
-    project: str | None,
+    worker: str | None,
     offload: Path | None,
     create: bool,
     check: bool,
     output: Path | None,
     output_format: str,
 ) -> None:
-    """Serve a static site's files over the Pages size limit from Cloudflare R2.
+    """Serve a static site's files over the assets size limit from Cloudflare R2.
 
-    Cloudflare Pages Direct Upload rejects any file over 25 MiB. --offload
-    moves each such file from the built site to the bucket that [tool.repomatic]
+    Workers static assets reject any file over 25 MiB. --offload moves each
+    such file from the built site to the bucket that [tool.repomatic]
     site.cloudflare-r2-bucket declares, and redirects its path to the copy.
     Without a bucket, or when a file cannot move, the file is dropped with an
     error annotation and the command exits 1. The rest of the tree stays ready
@@ -330,7 +339,7 @@ def cloudflare_r2(
     CLOUDFLARE_R2_ACCESS_KEY_ID and CLOUDFLARE_R2_SECRET_ACCESS_KEY. --create
     and --check manage the bucket through the REST API, with
     CLOUDFLARE_API_TOKEN or a local `wrangler login`. The account resolves
-    from the credential, never from a declared identifier.
+    from the credential, or from the CLOUDFLARE_ACCOUNT_ID variable.
     """
     mode = _one_mode({
         R2Mode.CHECK: check,
@@ -343,7 +352,7 @@ def cloudflare_r2(
 
     if offload is not None:
         report = run_offload(
-            offload, bucket=bucket, domain=domain, project=_project(project)
+            offload, bucket=bucket, domain=domain, worker=_worker(worker)
         )
         emit_report(report.markdown(), output, output_format, key="offload_report")
         ctx.exit(report.exit_code)
@@ -354,7 +363,7 @@ def cloudflare_r2(
             " and site.cloudflare-r2-domain."
         )
         raise UsageError(msg)
-    name = _project(project)
+    name = _worker(worker)
     try:
         exit_code = run_cloudflare_r2(name, bucket, domain, mode)
     except CloudflareError as error:

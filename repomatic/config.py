@@ -174,21 +174,21 @@ class DocsConfig:
     """
 
 
-CLOUDFLARE_PLACEMENT_MODES: Final[frozenset[str]] = frozenset((
-    "",
-    "off",
-    "smart",
-))
-"""Values `site.cloudflare-placement` accepts, empty meaning unmanaged.
+CLOUDFLARE_WORKER_NAME_RE: Final[re.Pattern[str]] = re.compile(
+    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.ASCII
+)
+"""Shape of `site.cloudflare-worker`, per the rules wrangler enforces.
 
-The vocabulary of the Pages project's `placement.mode` field, which is what
-`repomatic cloudflare-pages` writes the setting through. Anything else would
-be PATCHed to the live project verbatim and rejected there, far from the
-`pyproject.toml` line that caused it.
+A Worker name takes lowercase letters, digits and dashes, starts and ends
+with a letter or a digit, and holds at most 63 characters. Anything else
+would be bounced by the Workers API far from the `pyproject.toml` line that
+caused it. Transcribed from `checkWorkerNameValidity` of
+[cloudflare/workers-sdk](https://github.com/cloudflare/workers-sdk), which
+wrangler runs on every name it deploys.
 """
 
 SITE_DEPLOY_TARGETS: Final[frozenset[str]] = frozenset((
-    "cloudflare-pages",
+    "cloudflare-workers",
     "github-pages",
 ))
 """Hosts a repository's built site can be published to.
@@ -219,7 +219,7 @@ def deploys_to(site_deploy: str, target: str, *, is_sphinx: bool) -> bool:
     GitHub Pages half stays gated on Sphinx, because the Docs workflow is the
     only publisher repomatic runs for that host and it only builds Sphinx
     trees. The Cloudflare half follows the declaration alone: a repository
-    whose site is built by its own workflow still needs the project and the
+    whose site is built by its own workflow still needs the Worker and the
     credentials the checks and the guide cover.
     """
     if site_deploy != target:
@@ -1347,59 +1347,27 @@ class Config:
     own PAT setup can set this to `false` to suppress the setup guide issue.
     """
 
-    site_cloudflare_compatibility_date: str = field(
+    site_cloudflare_worker: str = field(
         default="",
-        metadata={CONFIG_PATH_METADATA_KEY: "site.cloudflare-compatibility-date"},
+        metadata={CONFIG_PATH_METADATA_KEY: "site.cloudflare-worker"},
     )
-    """Workers runtime date the Cloudflare Pages project is pinned to.
+    """Name of the Cloudflare Worker the site deploys into.
 
-    A `YYYY-MM-DD` date, compared and enforced by `repomatic cloudflare-pages`
-    against the live project's `deployment_configs`, on both the production and
-    preview environments. Inert while the project has no Pages Functions, which
-    is exactly how it drifts unnoticed: the value only starts mattering the
-    moment a Function is added, long after anyone last chose it. Empty (the
-    default) leaves the live value unmanaged.
-
-    This is server-side state, not the `wrangler.toml` key of the same name:
-    Cloudflare honours the project's own configuration, and the file only
-    matters to a build that a Direct Upload project never runs. `lint-repo`
-    warns when a committed `wrangler.toml` disagrees, so the repository states
-    one value rather than two.
-    """
-
-    site_cloudflare_placement: str = field(
-        default="",
-        metadata={CONFIG_PATH_METADATA_KEY: "site.cloudflare-placement"},
-    )
-    """Smart Placement mode declared for the Cloudflare Pages project.
-
-    `smart` or `off`, compared and enforced by `repomatic cloudflare-pages` on
-    both environments. For a static site it changes nothing measurable and
-    costs nothing; declaring it means the dashboard toggle stops looking like
-    an accident. Empty (the default) leaves the live value unmanaged.
-    """
-
-    site_cloudflare_project: str = field(
-        default="",
-        metadata={CONFIG_PATH_METADATA_KEY: "site.cloudflare-project"},
-    )
-    """Name of the Cloudflare Pages project the site deploys into.
-
-    Empty (the default) names the project after the repository, which is what
-    the deploy job falls back to. Set it when the project predates repomatic or
-    otherwise cannot carry the repository's name: renaming a live Pages project
-    would move the `<project>.pages.dev` hostname every custom domain CNAMEs
-    through.
+    Empty (the default) names the Worker after the repository, which is what
+    the deploy job falls back to. Set it when the Worker predates repomatic or
+    otherwise cannot carry the repository's name. The name takes lowercase
+    letters, digits and dashes, starts and ends with a letter or a digit, and
+    holds at most 63 characters.
     """
 
     site_cloudflare_r2_bucket: str = field(
         default="",
         metadata={CONFIG_PATH_METADATA_KEY: "site.cloudflare-r2-bucket"},
     )
-    """R2 bucket that serves the site's files over the Cloudflare Pages limit.
+    """R2 bucket that serves the site's files over the assets size limit.
 
-    Direct Upload rejects any file over 25 MiB. With a bucket declared, the
-    deploy moves each such file there and redirects its path to the copy,
+    Workers static assets reject any file over 25 MiB. With a bucket declared,
+    the deploy moves each such file there and redirects its path to the copy,
     through `repomatic cloudflare-r2 --offload`. Empty (the default) drops the
     file instead: everything else still publishes, then the deploy job fails
     with an error pointing here. Goes with `site.cloudflare-r2-domain`.
@@ -1427,22 +1395,22 @@ class Config:
     as a Pages artifact and deploy it with the repository's own OIDC identity:
     no stored credential, and nothing to configure beyond enabling Pages.
 
-    `cloudflare-pages` uploads it to a Cloudflare Pages project instead, named
-    per `site.cloudflare-project`, through `wrangler pages deploy`. That path
-    needs one repository secret, `CLOUDFLARE_API_TOKEN`, and it trades the
-    OIDC deploy for a long-lived token: the Docs workflow's monthly run is
-    what surfaces its expiry, since Cloudflare warns about neither an
-    approaching lapse nor a passed one.
+    `cloudflare-workers` deploys it to a Cloudflare Worker that serves the
+    tree as static assets, named per `site.cloudflare-worker`, through
+    `wrangler deploy`. That path needs one repository secret,
+    `CLOUDFLARE_API_TOKEN`, and it trades the OIDC deploy for a long-lived
+    token: the Docs workflow's monthly run is what surfaces its expiry, since
+    Cloudflare warns about neither an approaching lapse nor a passed one.
 
     A property of the site rather than of Sphinx. A repository whose site is
     built by its own workflow (a Pelican blog, a hand-rolled static tree)
-    declares the target here too: that is what turns on the credential checks,
-    the setup-guide step and the Cloudflare drift job for it, even though the
-    Docs workflow's own Sphinx build never runs.
+    declares the target here too: that is what turns on the credential checks
+    and the setup-guide step for it, even though the Docs workflow's own
+    Sphinx build never runs.
 
     Choose Cloudflare for what the edge can do rather than for speed. A custom
-    domain on Cloudflare Pages carries its own certificate, so the zone's apex
-    can be proxied, which is what a `_redirects` file, a real `404.html` and
+    domain on a Worker carries its own certificate, so the zone's apex can
+    stay proxied, which is what a `_redirects` file, a real `404.html` and
     any edge rule on the apex all depend on.
     """
 
@@ -1452,18 +1420,18 @@ class Config:
     )
     """Path of the site on its host, like `app` for `https://example.com/app/`.
 
-    For a site that shares its host with another one. A Worker or another
-    proxy on that host sends each request under the prefix to the Cloudflare
-    Pages project, with its path unchanged, so the project must serve the
-    prefix itself. Before the upload, `repomatic cloudflare-pages --nest` moves
-    the built tree into a folder of that name. It moves `_redirects` and
-    `_headers` back to the root, where Cloudflare reads them, with each of
+    For a site that shares its host with another one. The site's own Worker
+    carries the route `{host}/{prefix}/*`, which forwards each request under
+    the prefix at the same path, so the Worker must serve the prefix itself.
+    Before the upload, `repomatic cloudflare-workers --nest` moves the built
+    tree into a folder of that name. It moves `_redirects` and `_headers`
+    back to the root, where the static-assets engine reads them, with each of
     their paths under the prefix.
 
     Write one folder name or more, joined by `/`, with no slash at either end:
     `app` or `docs/v2`. Empty (the default) serves the site from the root of
     its host. Only the Cloudflare deploy job nests the tree, so a prefix needs
-    `site.deploy` set to `cloudflare-pages`.
+    `site.deploy` set to `cloudflare-workers`.
     """
 
     skills_location: str = field(
@@ -1622,13 +1590,12 @@ class Config:
         """Reject the site settings no deploy can honor.
 
         A `site.deploy` target nothing implements would otherwise read as a
-        workflow that runs and publishes nowhere, and a
-        `site.cloudflare-placement` value the Pages API would bounce far from
-        the line that caused it. An R2 bucket and its domain must come as a
-        pair, and the domain must be a bare hostname: the offload builds
-        ``https://{domain}/{key}`` URLs from it. A path prefix needs the
-        Cloudflare target, whose deploy job alone nests the tree, and the shape
-        of {data}`SITE_PATH_PREFIX_RE`.
+        workflow that runs and publishes nowhere, and a `site.cloudflare-worker`
+        name the Workers API would bounce far from the line that caused it. An
+        R2 bucket and its domain must come as a pair, and the domain must be a
+        bare hostname: the offload builds ``https://{domain}/{key}`` URLs from
+        it. A path prefix needs the Cloudflare target, whose deploy job alone
+        nests the tree, and the shape of {data}`SITE_PATH_PREFIX_RE`.
         """
         if self.site_deploy not in SITE_DEPLOY_TARGETS:
             targets = ", ".join(sorted(SITE_DEPLOY_TARGETS))
@@ -1636,13 +1603,14 @@ class Config:
                 f"Unsupported site.deploy {self.site_deploy!r}. Pick one of: {targets}."
             )
             raise ValueError(msg)
-        if self.site_cloudflare_placement not in CLOUDFLARE_PLACEMENT_MODES:
-            modes = ", ".join(
-                sorted(mode for mode in CLOUDFLARE_PLACEMENT_MODES if mode)
-            )
+        if self.site_cloudflare_worker and not CLOUDFLARE_WORKER_NAME_RE.fullmatch(
+            self.site_cloudflare_worker
+        ):
             msg = (
-                f"Unsupported site.cloudflare-placement"
-                f" {self.site_cloudflare_placement!r}. Pick one of: {modes}."
+                f"Unsupported site.cloudflare-worker"
+                f" {self.site_cloudflare_worker!r}: a Worker name takes"
+                " lowercase letters, digits and dashes, starts and ends with a"
+                " letter or a digit, and holds at most 63 characters."
             )
             raise ValueError(msg)
         if bool(self.site_cloudflare_r2_bucket) != bool(self.site_cloudflare_r2_domain):
@@ -1659,10 +1627,10 @@ class Config:
             )
             raise ValueError(msg)
         prefix = self.site_path_prefix
-        if prefix and self.site_deploy != "cloudflare-pages":
+        if prefix and self.site_deploy != "cloudflare-workers":
             msg = (
                 f"site.path-prefix {prefix!r} needs site.deploy set to"
-                " cloudflare-pages: no other deploy job nests the site."
+                " cloudflare-workers: no other deploy job nests the site."
             )
             raise ValueError(msg)
         if prefix and not SITE_PATH_PREFIX_RE.fullmatch(prefix):
@@ -1672,14 +1640,14 @@ class Config:
             )
             raise ValueError(msg)
 
-    def cloudflare_project(self, repo_name: str) -> str:
-        """The Cloudflare Pages project the site of *repo_name* deploys into.
+    def cloudflare_worker(self, repo_name: str) -> str:
+        """The Cloudflare Worker the site of *repo_name* deploys into.
 
-        :param repo_name: The repository name, which names the project when
-            `site.cloudflare-project` does not.
-        :return: The project name, empty when neither names one.
+        :param repo_name: The repository name, which names the Worker when
+            `site.cloudflare-worker` does not.
+        :return: The Worker name, empty when neither names one.
         """
-        return self.site_cloudflare_project or repo_name
+        return self.site_cloudflare_worker or repo_name
 
     def is_enabled(self, key: str) -> bool:
         """Whether the `[tool.repomatic]` setting at the dotted *key* is on.

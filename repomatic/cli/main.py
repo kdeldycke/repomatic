@@ -240,11 +240,11 @@ COMMANDS: dict[str, LazySubcommand] = {
         "repomatic.cli.ci.prune_caches_cmd", section=_section_ci
     ),
     # Site & docs.
-    "cloudflare-pages": LazySubcommand(
-        "repomatic.cli.site.cloudflare_pages", section=_section_site
-    ),
     "cloudflare-r2": LazySubcommand(
         "repomatic.cli.site.cloudflare_r2", section=_section_site
+    ),
+    "cloudflare-workers": LazySubcommand(
+        "repomatic.cli.site.cloudflare_workers", section=_section_site
     ),
     "update-docs": LazySubcommand(
         "repomatic.cli.site.update_docs_cmd", section=_section_site

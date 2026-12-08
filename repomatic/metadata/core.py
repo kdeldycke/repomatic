@@ -196,8 +196,8 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
     "latest_stable_python": "Newest released Python version of the full test matrix.",
     "npm_min_release_age_days": "npm min-release-age cooldown, in whole days.",
     "tool_versions": "Pinned version of each `repomatic run` tool, by name.",
-    "cloudflare_project": (
-        "Cloudflare Pages project of the site: `site.cloudflare-project`, else"
+    "cloudflare_worker": (
+        "Cloudflare Worker of the site: `site.cloudflare-worker`, else"
         " the repository name."
     ),
 }
@@ -479,17 +479,17 @@ class Metadata(
         return BLAME_IGNORE_REVS_PATH.is_file()
 
     @cached_property
-    def cloudflare_project(self) -> str:
-        """The Cloudflare Pages project the site deploys into.
+    def cloudflare_worker(self) -> str:
+        """The Cloudflare Worker the site deploys into.
 
-        `[tool.repomatic] site.cloudflare-project` when it names one, else the
-        repository name. The deploy job reads this key, and the
-        `cloudflare-pages` and `cloudflare-r2` commands fall back to it when
-        `--project` is absent, so all of them address the same project.
+        `[tool.repomatic] site.cloudflare-worker` when it names one, else the
+        repository name. The `cloudflare-workers` and `cloudflare-r2` commands
+        resolve this key from the checkout's own config when `--worker` is
+        absent, so the deploy job needs no other source for the name.
 
-        :return: The project name, empty when neither source names one.
+        :return: The Worker name, empty when neither source names one.
         """
-        return self.config.cloudflare_project(self.repo_name or "")
+        return self.config.cloudflare_worker(self.repo_name or "")
 
     @cached_property
     def files(self) -> FileInventory:

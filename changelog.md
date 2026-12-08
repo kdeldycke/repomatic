@@ -5,13 +5,18 @@
 > [!WARNING]
 > This version is **not released yet** and is under active development.
 
+- **Breaking:** Replace the `cloudflare-pages` site target with `cloudflare-workers`, which deploys the built site to a Cloudflare Worker with static assets. Move each site with the migration steps of the Cloudflare page.
+- **Breaking:** Rename `repomatic cloudflare-pages` to `repomatic cloudflare-workers`, which adds `--deploy` and drops `--apply`, `--check` and `--dump`.
+- **Breaking:** Rename `site.cloudflare-project` to `site.cloudflare-worker`, the `cloudflare_project` metadata key to `cloudflare_worker`, and `cloudflare-r2 --project` to `--worker`.
+- **Breaking:** Remove `site.cloudflare-compatibility-date`, `site.cloudflare-placement`, the `cloudflare-config-drift` job and the `wrangler-toml` check of `lint-repo`.
+- **Breaking:** The deploy token now needs the Workers Editor role on the site's Worker, in place of *Cloudflare Pages → Edit*.
 - **Breaking:** Replace actionlint with [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.jactionlint]`, and set `profile = "correctness"` there to keep the checks of actionlint.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
 - Add two `lint-repo` checks on workflow `paths:` filters: `path-filter-matches` fails when no tracked file but the workflow itself matches, and `path-filter-case` warns on case mismatches.
 - Add the `sync-blame-ignore-revs` job and command, which append the commit of each merged `format-*` pull request to an existing `.git-blame-ignore-revs`.
 - Add the `blame-ignore-revs` check to `lint-repo`, which fails when an entry of `.git-blame-ignore-revs` is not the full SHA of a commit of the history.
 - Add the `repomatic-blame-ignore` skill, which writes the first `.git-blame-ignore-revs` of a repository.
-- Add `[tool.repomatic] site.path-prefix` and `cloudflare-pages --nest`, which deploy a Cloudflare Pages site under a folder of its host, its `_redirects` and `_headers` rules included.
+- Add `[tool.repomatic] site.path-prefix` and `cloudflare-workers --nest`, which serve a Cloudflare Workers site under a folder of its host through a route on its own Worker, its `_redirects` and `_headers` rules included.
 - Raise the `wcmatch` floor to `10.1`, the first release with the `fnmatch.compile()` that the `path-filter-*` checks of `lint-repo` call.
 - `repomatic init --delete-unmodified`, which the `sync-repomatic` job passes, now deletes a `dependabot.yml` that asks only for updates repomatic jobs run.
 - The Dependabot step of `setup-guide` now stays open while `dependabot.yml` asks for an update that a repomatic job runs.

@@ -16,7 +16,7 @@
 
 """Reach the Cloudflare v4 API: the credential, the account and the transport.
 
-{mod}`repomatic.cloudflare.pages` and {mod}`repomatic.cloudflare.r2` share
+{mod}`repomatic.cloudflare.workers` and {mod}`repomatic.cloudflare.r2` share
 this module. It also holds the errors they raise and the status labels of
 their reports.
 
@@ -26,19 +26,21 @@ a laptop without a token ever landing on a command line:
 1. `CLOUDFLARE_API_TOKEN` from the environment (what CI uses).
 2. The OAuth token `wrangler login` stores locally.
 
-The account is never declared: the credential settles it. `GET /accounts`
-answers what the token sees, and one scoped to nothing but `Cloudflare Pages:
-Edit` still enumerates the account it belongs to, so CI carries the token
-alone. When a credential sees several accounts, {func}`account` asks which one
-owns the project, and fails rather than guesses when that question has no
-single answer. No identifier is ever hardcoded either: repositories using this
-are public, and account IDs do not belong in them.
+The account is settled in the same order. A token holding nothing but the
+Workers Editor role on one Worker still enumerates the account it belongs to
+through `GET /accounts`; when that call needs a scope the token lacks,
+the `CLOUDFLARE_ACCOUNT_ID` repository variable names the account instead,
+which is not a credential and fits a variable. When a credential sees several
+accounts, {func}`account` asks which one owns the Worker, and fails rather
+than guesses when that question has no single answer. No identifier is ever
+hardcoded either: repositories using this are public, and account IDs do not
+belong in them.
 
 ```{caution}
 Never gate anything on `GET /user/tokens/verify`: that endpoint is
 user-scoped, so an account-owned token (the recommended kind, `cfat_` prefix)
-answers `401` there while every project call succeeds. Proving the credential
-against the project it is meant to touch is the only verification that means
+answers `401` there while every Worker call succeeds. Proving the credential
+against the Worker it is meant to touch is the only verification that means
 anything, which is what every mode of both commands does implicitly.
 ```
 """
@@ -72,10 +74,10 @@ API_TIMEOUT: Final = 30
 that stalls mid-write is worth waiting out rather than retrying blind."""
 
 EXPIRY_WARNING_DAYS: Final = 30
-"""How close a token's expiry gets before `--check` starts warning.
+"""How close a token's expiry gets before a deploy starts warning.
 
 Cloudflare notifies about neither an approaching expiry nor a passed one, so
-the monthly Docs run carrying this check is the only calendar the token has.
+the monthly Docs run carrying a deploy is the only calendar the token has.
 A month of warnings is enough to rotate without ever reaching the red run.
 """
 
@@ -238,10 +240,10 @@ def call(
         detail = error.body if error.status else str(error)
         if error.status == 403 and path == "/accounts":
             detail += (
-                "\n\nScope is an unlikely cause: a token holding nothing but "
-                "Cloudflare Pages: Edit enumerates its own account fine. An "
-                "expired credential answers 403 here too, and is worth ruling "
-                "out first."
+                "\n\nA per-Worker token can lack the scope this read needs, so "
+                "set the CLOUDFLARE_ACCOUNT_ID variable with the account ID, "
+                "and every command reads that instead. An expired credential "
+                "answers 403 here too, and is worth ruling out first."
             )
         raise refusal(label, error.status, detail) from error
     try:
@@ -255,29 +257,33 @@ def call(
     return payload["result"]
 
 
-def account(token: str, project: str) -> str:
-    """Find the account to act on, from the credential alone.
+def account(token: str, worker: str) -> str:
+    """Find the account to act on: the variable, the credential, or the Worker.
 
-    The token settles the usual case on its own: it enumerates its own
-    account through `GET /accounts` even when scoped to nothing but
-    `Cloudflare Pages: Edit`. A credential seeing several accounts falls
-    back to asking where *project* lives, probing each account's copy of
-    it: exactly one owner is an answer, anything else fails rather than
-    guesses, since deploying into a guessed account is worse than not
-    deploying.
+    The `CLOUDFLARE_ACCOUNT_ID` variable settles it first, since a token
+    holding a per-Worker role can lack the scope `GET /accounts` needs. The
+    token settles the usual case on its own: it enumerates its own account
+    even when scoped to nothing but a Workers role. A credential seeing
+    several accounts falls back to asking where *worker* lives, probing each
+    account's copy of it: exactly one owner is an answer, anything else fails
+    rather than guesses, since deploying into a guessed account is worse than
+    not deploying.
 
     :param token: The credential, from {func}`api_token`.
-    :param project: The Pages project, which settles a credential that sees
-        several accounts.
+    :param worker: The Worker, which settles a credential that sees several
+        accounts.
     :return: The account ID.
     :raises CloudflareError: When no account, or more than one, answers.
     """
+    declared = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+    if declared:
+        return declared
     accounts = call("/accounts", token)
     if not accounts:
         msg = (
             "This credential sees no account at all, so there is nothing to "
             "deploy into. Check the token was created under the account "
-            "owning the Pages project."
+            "owning the Worker, or set the CLOUDFLARE_ACCOUNT_ID variable."
         )
         raise CloudflareError(msg)
     if len(accounts) == 1:
@@ -285,7 +291,7 @@ def account(token: str, project: str) -> str:
     owners = []
     for entry in accounts:
         try:
-            call(f"/accounts/{entry['id']}/pages/projects/{project}", token)
+            call(f"/accounts/{entry['id']}/workers/services/{worker}", token)
         except CloudflareError:
             continue
         owners.append(entry)
@@ -295,16 +301,17 @@ def account(token: str, project: str) -> str:
     if not owners:
         msg = (
             f"This credential sees {len(accounts)} accounts ({visible}) and "
-            f"none of them holds a Pages project named {project!r}. Create "
-            "the token under the account you want to deploy into: that is "
-            "the only thing left that says where the project belongs."
+            f"none of them holds a Worker named {worker!r}. Create the token "
+            "under the account you want to deploy into, or set the "
+            "CLOUDFLARE_ACCOUNT_ID variable."
         )
         raise CloudflareError(msg)
     holding = ", ".join(entry["name"] for entry in owners)
     msg = (
-        f"This credential sees several accounts holding a Pages project "
-        f"named {project!r} ({holding}), so which one to act on has no "
-        "single answer. Create a token under the account you mean."
+        f"This credential sees several accounts holding a Worker named "
+        f"{worker!r} ({holding}), so which one to act on has no single "
+        "answer. Create a token under the account you mean, or set the "
+        "CLOUDFLARE_ACCOUNT_ID variable."
     )
     raise CloudflareError(msg)
 
@@ -355,8 +362,8 @@ def zone_for(domain: str, token: str) -> dict[str, Any] | None:
     `example.com`. Labels are stripped from the left until a zone answers,
     stopping at two, which is as far as a registrable name goes for the
     ordinary suffixes. Reading zones needs `Zone → Read`, which a deploy token
-    scoped to Pages alone does not carry, so this answers `None` rather than
-    raising: the DNS half of attaching a domain is optional work that a
+    holding a per-Worker role does not carry, so this answers `None` rather
+    than raising: the routing half of attaching a domain is work that a
     narrower credential cannot do.
 
     :param domain: The hostname to place.
@@ -375,12 +382,12 @@ def zone_for(domain: str, token: str) -> dict[str, Any] | None:
     return None
 
 
-def resolve_project(project: str | None = None) -> str:
-    """Name the Pages project a command acts on.
+def resolve_worker(worker: str | None = None) -> str:
+    """Name the Worker a command acts on.
 
-    :param project: The project the caller named, if any.
-    :return: *project*, else the
-        {attr}`~repomatic.metadata.core.Metadata.cloudflare_project` the deploy
-        job reads too. Empty when neither names a project.
+    :param worker: The Worker the caller named, if any.
+    :return: *worker*, else the
+        {attr}`~repomatic.metadata.core.Metadata.cloudflare_worker` the deploy
+        job reads too. Empty when neither names a Worker.
     """
-    return project or Metadata().cloudflare_project
+    return worker or Metadata().cloudflare_worker

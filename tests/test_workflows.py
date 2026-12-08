@@ -1432,7 +1432,7 @@ def test_cloudflare_deploy_fails_after_publishing_a_dropped_file() -> None:
         if step.get("if") == "steps.offload.outcome == 'failure'"
     ]
     assert failing, "No step fails the job when the offload dropped a file."
-    assert failing[0] > names.index("Deploy to Cloudflare Pages"), (
+    assert failing[0] > names.index("Deploy to Cloudflare Workers"), (
         "The failing step must run after the deploy, so the rest still publishes."
     )
 
@@ -1442,19 +1442,19 @@ def test_cloudflare_deploy_nests_the_tree_it_uploads() -> None:
 
     The command leaves the tree as built when no prefix is declared, so the
     step runs on every deploy. A nest of another directory, or one after the
-    deploy, would publish the site at the root of its project while the proxy
+    deploy, would publish the site at the root of its Worker while the route
     asks for it under the prefix.
     """
     steps = load_workflow("docs.yaml")["jobs"]["deploy-docs-cloudflare"]["steps"]
     runs = [step.get("run", "") for step in steps]
     nest = next(
-        (index for index, run in enumerate(runs) if "cloudflare-pages --nest" in run),
+        (index for index, run in enumerate(runs) if "cloudflare-workers --nest" in run),
         None,
     )
     assert nest is not None, "No step nests the site under its path prefix."
-    deploy = [step.get("name") for step in steps].index("Deploy to Cloudflare Pages")
+    deploy = [step.get("name") for step in steps].index("Deploy to Cloudflare Workers")
     assert nest < deploy
-    uploaded = re.search(r"pages deploy (\S+)", runs[deploy])
+    uploaded = re.search(r"cloudflare-workers\s+--deploy (\S+)", runs[deploy])
     assert uploaded
     assert f"--nest {uploaded[1]}" in runs[nest]
 

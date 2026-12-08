@@ -483,16 +483,17 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         applies=lambda ctx: ctx.deploys_to("github-pages"),
     ),
     SetupStep(
-        placeholder="step_cloudflare_pages",
-        title="Configure the Cloudflare Pages credentials",
-        template="setup-guide-cloudflare-pages",
+        placeholder="step_cloudflare_workers",
+        title="Configure the Cloudflare Workers credentials",
+        template="setup-guide-cloudflare-workers",
         # Unlike the VirusTotal key below, this is a prerequisite rather than
         # an enhancement: `wrangler` cannot authenticate without the token, so
         # the deploy job fails outright instead of skipping. The step holds the
         # issue open until it is set. The token alone settles it: the account
-        # it belongs to is derived from it at run time.
+        # resolves from it at run time, or from the CLOUDFLARE_ACCOUNT_ID
+        # variable.
         probe=lambda ctx: ctx.has_cloudflare_api_token,
-        applies=lambda ctx: ctx.deploys_to("cloudflare-pages"),
+        applies=lambda ctx: ctx.deploys_to("cloudflare-workers"),
         args=lambda ctx: {
             "repo_name": ctx.md.repo_name,
             "repo_slug": ctx.md.repo_slug,
@@ -507,11 +508,12 @@ SETUP_STEPS: tuple[SetupStep, ...] = (
         # drops bucket-scoped ones, so it cannot express a one-bucket token.
         template="setup-guide-cloudflare-r2",
         # The deploy still publishes without the keys, but it drops every file
-        # over the Pages limit, the very files the declared bucket exists to
-        # serve. So the step holds the issue open until both keys are set.
+        # over the assets size limit, the very files the declared bucket exists
+        # to serve. So the step holds the issue open until both keys are set.
         probe=lambda ctx: ctx.has_cloudflare_r2_keys,
         applies=lambda ctx: bool(
-            ctx.deploys_to("cloudflare-pages") and ctx.config.site_cloudflare_r2_bucket
+            ctx.deploys_to("cloudflare-workers")
+            and ctx.config.site_cloudflare_r2_bucket
         ),
         args=lambda ctx: {
             "bucket": ctx.config.site_cloudflare_r2_bucket,

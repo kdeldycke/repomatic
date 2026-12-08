@@ -229,7 +229,7 @@ FULLY_CONFIGURED = {
 """Secrets a fully-configured repository holds, beyond what `_invoke` sets.
 
 These tests run against this repository's own `pyproject.toml`, which declares
-`site.deploy = "cloudflare-pages"` while it dogfoods that lane, and compiles
+`site.deploy = "cloudflare-workers"` while it dogfoods that lane, and compiles
 binaries. So the Cloudflare and VirusTotal steps apply to them. A test of what
 closes the issue, or holds it open, passes this mapping and
 `--has-virustotal-key`. Without them the issue stays open whatever the test
@@ -918,8 +918,8 @@ def test_setup_guide_vt_step_shown_when_nuitka_active():
 PAGES_STEP = "Set GitHub Pages deployment source to GitHub Actions"
 """Title of the step only a GitHub Pages project is asked to perform."""
 
-CLOUDFLARE_STEP = "Configure the Cloudflare Pages credentials"
-"""Title of the step only a Cloudflare Pages project is asked to perform."""
+CLOUDFLARE_STEP = "Configure the Cloudflare Workers credentials"
+"""Title of the step only a Cloudflare Workers project is asked to perform."""
 
 R2_STEP = "Configure the R2 upload keys"
 """Title of the step only a site declaring an R2 bucket is asked to perform."""
@@ -960,7 +960,7 @@ def _site_project(
     (
         pytest.param("github-pages", PAGES_STEP, CLOUDFLARE_STEP, id="github-pages"),
         pytest.param(
-            "cloudflare-pages", CLOUDFLARE_STEP, PAGES_STEP, id="cloudflare-pages"
+            "cloudflare-workers", CLOUDFLARE_STEP, PAGES_STEP, id="cloudflare-workers"
         ),
     ),
 )
@@ -988,7 +988,7 @@ def test_setup_guide_prefills_a_dated_token_name(tmp_path, monkeypatch):
     is, so the month has to be carried in the name or a one-year expiry has
     nothing to be read against.
     """
-    _site_project(tmp_path, monkeypatch, "cloudflare-pages")
+    _site_project(tmp_path, monkeypatch, "cloudflare-workers")
     with _offline_setup_guide() as (_lifecycle, bodies):
         result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
     assert result.exit_code == 0
@@ -1016,7 +1016,7 @@ def test_setup_guide_holds_open_until_the_cloudflare_token_lands(
     derived from the token at run time, so there is no second identifier to
     demand.
     """
-    _site_project(tmp_path, monkeypatch, "cloudflare-pages")
+    _site_project(tmp_path, monkeypatch, "cloudflare-workers")
     with _offline_setup_guide() as (lifecycle, _bodies):
         result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG], env=env)
     assert result.exit_code == 0
@@ -1026,7 +1026,7 @@ def test_setup_guide_holds_open_until_the_cloudflare_token_lands(
 @pytest.mark.parametrize("r2", (False, True))
 def test_setup_guide_asks_for_r2_keys_only_with_a_bucket(tmp_path, monkeypatch, r2):
     """Without a declared bucket, the deploy drops oversized files by design."""
-    _site_project(tmp_path, monkeypatch, "cloudflare-pages", r2=r2)
+    _site_project(tmp_path, monkeypatch, "cloudflare-workers", r2=r2)
     with _offline_setup_guide() as (_lifecycle, bodies):
         result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
     assert result.exit_code == 0
@@ -1048,7 +1048,7 @@ def test_setup_guide_holds_open_until_the_r2_keys_land(
     tmp_path, monkeypatch, env, expected_has_issues
 ):
     """A declared bucket without its keys drops the files it exists to serve."""
-    _site_project(tmp_path, monkeypatch, "cloudflare-pages", r2=True)
+    _site_project(tmp_path, monkeypatch, "cloudflare-workers", r2=True)
     with _offline_setup_guide() as (lifecycle, bodies):
         result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG], env=env)
     assert result.exit_code == 0
@@ -1068,7 +1068,7 @@ def test_setup_guide_asks_a_non_sphinx_site_for_its_cloudflare_credentials(
     token, so the guide walks it through them. The GitHub Pages step stays
     away: repomatic runs no publisher for that combination.
     """
-    _site_project(tmp_path, monkeypatch, "cloudflare-pages", sphinx=False)
+    _site_project(tmp_path, monkeypatch, "cloudflare-workers", sphinx=False)
     with _offline_setup_guide() as (lifecycle, bodies):
         result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
     assert result.exit_code == 0
@@ -1079,7 +1079,7 @@ def test_setup_guide_asks_a_non_sphinx_site_for_its_cloudflare_credentials(
 
 
 def test_setup_guide_closes_with_github_pages_never_configured(tmp_path, monkeypatch):
-    """A Cloudflare project closes its issue with no GitHub Pages source set.
+    """A Cloudflare Workers project closes its issue with no GitHub Pages source set.
 
     `check_pages_deployment_source` answers `404` for a repository that never
     enabled Pages, which the step reads as `None` and collapses to incomplete
@@ -1087,7 +1087,7 @@ def test_setup_guide_closes_with_github_pages_never_configured(tmp_path, monkeyp
     the guide open forever on a Cloudflare-hosted project, demanding a
     deployment source for a host nothing publishes to.
     """
-    _site_project(tmp_path, monkeypatch, "cloudflare-pages")
+    _site_project(tmp_path, monkeypatch, "cloudflare-workers")
     unconfigured = CheckResult(None, "Pages deployment source check: skipped.")
     with _offline_setup_guide(pages_ok=unconfigured) as (lifecycle, _bodies):
         result = _invoke(

@@ -280,7 +280,7 @@ autosectionlabel_prefix_document = True
 # mirrored elsewhere would otherwise compete with its own original.
 #
 # No trailing `.html` anywhere in the emitted URLs is not something to fix
-# here: Cloudflare Pages strips the extension itself and redirects `page.html`
+# here: Cloudflare strips the extension itself and redirects `page.html`
 # to `page`, so `html_baseurl` names the origin and the host settles the shape.
 html_baseurl = docs_site_url
 
@@ -394,8 +394,8 @@ html_static_path = [
 ]
 html_css_files = ["custom.css"]
 
-# Copied verbatim to the root of the build, which is the directory
-# `wrangler pages deploy` uploads and the only place each of these means
+# Copied verbatim to the root of the build, which is the assets directory
+# `wrangler deploy` uploads and the only place each of these means
 # anything: `html_static_path` would bury them under `_static/`, where a crawler
 # never looks for `robots.txt`, neither host looks for `404.html`, and Cloudflare
 # never reads `_redirects`. An entry here also keeps its leading underscore,
@@ -429,7 +429,7 @@ def prune_build_artifacts(app: Sphinx, exception: Exception | None) -> None:
     fails. Neither is content, and no setting suppresses them: the HTML builder
     writes `.buildinfo` from a finish task unconditionally, so the only way to
     keep them out of a published tree is to remove them once it has. The
-    Cloudflare deploy of this site would carry them: `wrangler pages deploy`
+    Cloudflare deploy of this site would carry them: `wrangler deploy`
     uploads dot files, and skips only `.DS_Store`, `.git` and `.wrangler`.
 
     `_sources/` is created unconditionally too, before `html_copy_source` is

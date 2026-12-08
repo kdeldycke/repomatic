@@ -78,9 +78,6 @@ enable this feature.` The plan it names first depends on the owner, so the
 match is on the end of the message.
 """
 
-WRANGLER_TOML = Path("wrangler.toml")
-"""The root-level Wrangler configuration a Cloudflare Pages project may commit."""
-
 
 def documentation_url(project_urls: Mapping[str, str] | None) -> str | None:
     """The documentation site a project declares in `[project.urls]`.
@@ -351,7 +348,7 @@ class LintContext:
 
     @cached_property
     def redirects_files(self) -> list[Path]:
-        """Committed Cloudflare Pages `_redirects` files, `.gitignore` honoured.
+        """Committed Cloudflare `_redirects` files, `.gitignore` honoured.
 
         The gitignore filter is what keeps a generated site tree (an `output/`
         or `docs/_build/` copy of the same file) out of the audit: the engine
@@ -361,7 +358,7 @@ class LintContext:
 
     @cached_property
     def oversized_files(self) -> list[Path]:
-        """Tracked files over the Cloudflare Pages limit, `.gitignore` honoured.
+        """Tracked files over the Workers static-assets limit, `.gitignore` honoured.
 
         Built trees stay out, like the `_redirects` inventory above: the deploy
         step reads those, and it names each file it moves or drops. The size
@@ -369,11 +366,6 @@ class LintContext:
         {func}`~repomatic.cloudflare.r2.oversized_files`.
         """
         return oversized_files(self.files.glob_files("**/*"))
-
-    @property
-    def has_wrangler_toml(self) -> bool:
-        """Whether the repository commits a root-level `wrangler.toml`."""
-        return WRANGLER_TOML.is_file()
 
     @cached_property
     def dependabot_configs(self) -> list[DependabotConfig]:

@@ -2,9 +2,9 @@
 <!--
   Served for any path the site does not publish. Copied verbatim into the build
   by `html_extra_path` in `conf.py`, and picked up by both hosts this site has
-  run on: GitHub Pages and Cloudflare Pages each answer an unmatched route with
-  `/404.html`. Without it, Cloudflare falls back to the home page and answers
-  `200`, which tells a crawler that every misspelled URL is a real one.
+  run on: GitHub Pages and Cloudflare each answer an unmatched route with
+  `/404.html`. Without it, an unmatched route answers a bare `404` with no
+  page, which leaves a lost visitor nowhere to go next.
 
   Deliberately self-contained: no theme, no stylesheet, no script. A 404 is
   reached from arbitrary depth, so a relative asset path would break on half of
@@ -48,7 +48,7 @@
 <main>
   <h1>This page does not exist</h1>
   <p>
-    Cloudflare Pages serves these pages without their <code>.html</code>
+    Cloudflare serves these pages without their <code>.html</code>
     extension, so <code>/install.html</code> answers at <code>/install</code>.
     Old links redirect on their own, which means this one was probably mistyped
     or has been retired.

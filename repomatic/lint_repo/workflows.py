@@ -332,7 +332,7 @@ def check_path_filter_matches(ctx: LintContext) -> list[CheckResult]:
     starts with `!` only removes files, so a filter with no other entry is
     left out.
 
-    Fatal, like {func}`~repomatic.lint_repo.site.check_pages_redirects`: the
+    Fatal, like {func}`~repomatic.lint_repo.site.check_cloudflare_redirects`: the
     trigger is already dead for every change but one, and GitHub reports
     nothing, since no run starts to fail.
     """

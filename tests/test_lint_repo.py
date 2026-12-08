@@ -38,7 +38,7 @@ from repomatic.bundle import get_data_content
 from repomatic.checks import CheckResult
 from repomatic.cli.main import repomatic
 from repomatic.cli.repo import show_metadata
-from repomatic.cloudflare.r2 import PAGES_MAX_FILE_SIZE
+from repomatic.cloudflare.r2 import ASSETS_MAX_FILE_SIZE
 from repomatic.components import COMPONENTS, SyncMode, ToolConfigComponent
 from repomatic.config import (
     Config,
@@ -121,13 +121,12 @@ from repomatic.lint_repo.site import (
     SIDEBAR_OCTICONS,
     OcticonRegistry,
     check_cloudflare_r2_secrets,
+    check_cloudflare_redirects,
     check_oversized_site_files,
     check_pages_redirect_preserved,
-    check_pages_redirects,
     check_sphinx_fragment_links,
     check_stale_gh_pages_branch,
     check_title_octicons,
-    check_wrangler_config,
 )
 from repomatic.lint_repo.tool_config import (
     DEPENDABOT_DECLINED_PATH,
@@ -657,14 +656,14 @@ def test_virustotal_secret_check(nuitka_active, has_virustotal_key, expected):
     (
         pytest.param("github-pages", True, False, None, id="other-target-silent"),
         pytest.param(
-            "cloudflare-pages",
+            "cloudflare-workers",
             True,
             False,
             "CLOUDFLARE_API_TOKEN not configured",
             id="no-token",
         ),
         pytest.param(
-            "cloudflare-pages",
+            "cloudflare-workers",
             # No Sphinx at all: a site built by the repository's own workflow
             # (a Pelican blog, a hand-rolled tree) needs the same credential,
             # so declaring the target is the whole opt-in.
@@ -674,7 +673,7 @@ def test_virustotal_secret_check(nuitka_active, has_virustotal_key, expected):
             id="non-sphinx-site-still-checked",
         ),
         pytest.param(
-            "cloudflare-pages",
+            "cloudflare-workers",
             True,
             True,
             "CLOUDFLARE_API_TOKEN is configured, and the account resolves",
@@ -695,7 +694,7 @@ def test_cloudflare_secrets_check(site_deploy, is_sphinx, has_token, expected):
         has_cloudflare_api_token=has_token,
     )
     assert not _fails(ctx)
-    found = _findings(ctx).get("cloudflare-pages-secrets", [])
+    found = _findings(ctx).get("cloudflare-secrets", [])
     if expected is None:
         assert found == []
     else:
@@ -704,9 +703,9 @@ def test_cloudflare_secrets_check(site_deploy, is_sphinx, has_token, expected):
 
 
 def _r2_config(bucket: str) -> Config:
-    """A Cloudflare Pages configuration declaring *bucket*, or no bucket at all."""
+    """A Cloudflare Workers configuration declaring *bucket*, or no bucket at all."""
     return Config(
-        site_deploy="cloudflare-pages",
+        site_deploy="cloudflare-workers",
         site_cloudflare_r2_bucket=bucket,
         site_cloudflare_r2_domain="files.example.com" if bucket else "",
     )
@@ -752,12 +751,12 @@ def test_cloudflare_r2_secrets(has_keys, passed, fragment):
     ),
 )
 def test_oversized_site_files(tmp_path, big, bucket, passed, fragment):
-    """Warn about a tracked file the Pages deploy would drop, unless R2 takes it."""
+    """Warn about a tracked file the deploy would drop, unless R2 takes it."""
     files = []
     if big:
         atlas = tmp_path / "atlas.zip"
         with atlas.open("wb") as stream:
-            stream.truncate(PAGES_MAX_FILE_SIZE + 1)
+            stream.truncate(ASSETS_MAX_FILE_SIZE + 1)
         files.append(atlas)
     ctx = LintContext(config=_r2_config(bucket))
     # Seed the cached inventory: the check must not walk this repository.
@@ -771,7 +770,7 @@ def test_oversized_site_files(tmp_path, big, bucket, passed, fragment):
     ("site_deploy", "probed"),
     (
         pytest.param("github-pages", True, id="github-pages-probes"),
-        pytest.param("cloudflare-pages", False, id="cloudflare-pages-skips"),
+        pytest.param("cloudflare-workers", False, id="cloudflare-workers-skips"),
     ),
 )
 def test_pages_deployment_source_follows_the_deploy_target(site_deploy, probed):
@@ -878,7 +877,7 @@ def test_pages_redirect_preserved(pages, history, docs_url, passed, fragment):
 def test_pages_redirect_check_follows_the_deploy_target():
     """Only a repository that moved away is asked to keep redirecting."""
     check = _roster_check("pages-redirect-preserved")
-    cloudflare = Config(site_deploy="cloudflare-pages")
+    cloudflare = Config(site_deploy="cloudflare-workers")
     assert check.applies(LintContext(repo="kdeldycke/repomatic", config=cloudflare))
     assert not check.applies(
         LintContext(
@@ -898,7 +897,7 @@ def test_pages_redirect_check_skips_a_site_under_a_path_prefix():
     ctx = LintContext(
         repo="kdeldycke/repomatic",
         docs_url="https://example.com/app/",
-        config=Config(site_deploy="cloudflare-pages", site_path_prefix="app"),
+        config=Config(site_deploy="cloudflare-workers", site_path_prefix="app"),
     )
     with patch("repomatic.lint_repo.site.gh_json") as api:
         result = check_pages_redirect_preserved(ctx)
@@ -2235,22 +2234,22 @@ def _lint_context_in(tmp_path, monkeypatch, **fields) -> LintContext:
     return LintContext(**fields)
 
 
-def test_pages_redirects_clean_file_passes(tmp_path, monkeypatch):
+def test_cloudflare_redirects_clean_file_passes(tmp_path, monkeypatch):
     """A file the engine keeps whole reports one green line."""
     (tmp_path / "_redirects").write_text(
         "/old /new 301\n/blog/* /articles/:splat 301\n",
         encoding="UTF-8",
     )
     ctx = _lint_context_in(tmp_path, monkeypatch)
-    results = list(check_pages_redirects(ctx))
+    results = list(check_cloudflare_redirects(ctx))
     assert [result.passed for result in results] == [True]
     assert "2 rules survive" in results[0].message
 
 
-def test_pages_redirects_reports_dropped_rules(tmp_path, monkeypatch):
+def test_cloudflare_redirects_reports_dropped_rules(tmp_path, monkeypatch):
     """Every line the engine drops surfaces with its file position.
 
-    These are the failures `wrangler pages deploy` swallows: a duplicate
+    These are the failures `wrangler deploy` swallows: a duplicate
     source, a bad status, an infinite loop. Each dropped line is a redirect
     that looks committed and is dead in production.
     """
@@ -2264,7 +2263,7 @@ def test_pages_redirects_reports_dropped_rules(tmp_path, monkeypatch):
     ctx = _lint_context_in(tmp_path, monkeypatch)
     messages = [
         result.message
-        for result in check_pages_redirects(ctx)
+        for result in check_cloudflare_redirects(ctx)
         if result.passed is False
     ]
     assert len(messages) == 3
@@ -2273,7 +2272,9 @@ def test_pages_redirects_reports_dropped_rules(tmp_path, monkeypatch):
     assert "Infinite loop" in messages[2]
 
 
-def test_pages_redirects_reports_budget_abort_and_misordering(tmp_path, monkeypatch):
+def test_cloudflare_redirects_reports_budget_abort_and_misordering(
+    tmp_path, monkeypatch
+):
     """The silent kill switch: statics after a dynamic burn the 100 budget.
 
     The file below opens with a dynamic rule, so every following static is
@@ -2288,7 +2289,7 @@ def test_pages_redirects_reports_budget_abort_and_misordering(tmp_path, monkeypa
     ctx = _lint_context_in(tmp_path, monkeypatch)
     failures = [
         result.message
-        for result in check_pages_redirects(ctx)
+        for result in check_cloudflare_redirects(ctx)
         if result.passed is False
     ]
     assert any("stops reading at line 101" in message for message in failures)
@@ -2301,7 +2302,7 @@ def test_pages_redirects_reports_budget_abort_and_misordering(tmp_path, monkeypa
     assert any("/casualty no longer redirects" in message for message in failures)
 
 
-def test_pages_redirects_names_a_url_a_surviving_pattern_captured(
+def test_cloudflare_redirects_names_a_url_a_surviving_pattern_captured(
     tmp_path, monkeypatch
 ):
     """An abandoned exact rule whose URL a broader pattern now answers.
@@ -2318,7 +2319,7 @@ def test_pages_redirects_names_a_url_a_surviving_pattern_captured(
     ctx = _lint_context_in(tmp_path, monkeypatch)
     failures = [
         result.message
-        for result in check_pages_redirects(ctx)
+        for result in check_cloudflare_redirects(ctx)
         if result.passed is False
     ]
     assert any(
@@ -2327,7 +2328,7 @@ def test_pages_redirects_names_a_url_a_surviving_pattern_captured(
     )
 
 
-def test_pages_redirects_caps_the_urls_it_names(tmp_path, monkeypatch):
+def test_cloudflare_redirects_caps_the_urls_it_names(tmp_path, monkeypatch):
     """A tail of hundreds is summarized, not dumped into one lint message."""
     lines = [f"/p{index}/:x /new{index} 301" for index in range(101)]
     lines += [f"/lost-{index} /found-{index} 301" for index in range(20)]
@@ -2335,7 +2336,7 @@ def test_pages_redirects_caps_the_urls_it_names(tmp_path, monkeypatch):
     ctx = _lint_context_in(tmp_path, monkeypatch)
     abort = next(
         result.message
-        for result in check_pages_redirects(ctx)
+        for result in check_cloudflare_redirects(ctx)
         if result.passed is False and "stops reading" in result.message
     )
     assert abort.count("no longer redirects") == MAX_REPORTED_DEAD_URLS
@@ -2343,7 +2344,9 @@ def test_pages_redirects_caps_the_urls_it_names(tmp_path, monkeypatch):
     assert "and 16 more rule(s) below them" in abort
 
 
-def test_pages_redirects_names_the_exact_rules_a_pattern_shadows(tmp_path, monkeypatch):
+def test_cloudflare_redirects_names_the_exact_rules_a_pattern_shadows(
+    tmp_path, monkeypatch
+):
     """An exact rule below a pattern that matches it is dead, and the lint says so.
 
     Moving it above the patterns is the fix, and it is also a change: the rule
@@ -2357,7 +2360,7 @@ def test_pages_redirects_names_the_exact_rules_a_pattern_shadows(tmp_path, monke
     ctx = _lint_context_in(tmp_path, monkeypatch)
     failures = [
         result.message
-        for result in check_pages_redirects(ctx)
+        for result in check_cloudflare_redirects(ctx)
         if result.passed is False
     ]
     assert len(failures) == 1
@@ -2383,7 +2386,7 @@ def test_pages_redirects_names_the_exact_rules_a_pattern_shadows(tmp_path, monke
         pytest.param("/tree/* /orchard/* 301", "holds *", id="literal-star"),
     ),
 )
-def test_pages_redirects_reports_rules_that_cannot_work(
+def test_cloudflare_redirects_reports_rules_that_cannot_work(
     tmp_path, monkeypatch, line, fragment
 ):
     """Rules the parser keeps and production still breaks, each with its line.
@@ -2398,7 +2401,7 @@ def test_pages_redirects_reports_rules_that_cannot_work(
     ctx = _lint_context_in(tmp_path, monkeypatch)
     failures = [
         result.message
-        for result in check_pages_redirects(ctx)
+        for result in check_cloudflare_redirects(ctx)
         if result.passed is False
     ]
     assert len(failures) == 1
@@ -2406,7 +2409,7 @@ def test_pages_redirects_reports_rules_that_cannot_work(
     assert fragment in failures[0]
 
 
-def test_pages_redirects_accepts_a_literal_colon_in_an_exact_rule(
+def test_cloudflare_redirects_accepts_a_literal_colon_in_an_exact_rule(
     tmp_path, monkeypatch
 ):
     """An exact source captures nothing, so a colon in its destination is text."""
@@ -2414,13 +2417,13 @@ def test_pages_redirects_accepts_a_literal_colon_in_an_exact_rule(
         "/guide https://example.org/wiki/Help:Contents 301\n", encoding="UTF-8"
     )
     ctx = _lint_context_in(tmp_path, monkeypatch)
-    results = list(check_pages_redirects(ctx))
+    results = list(check_cloudflare_redirects(ctx))
     assert [result.passed for result in results] == [True]
 
 
-def test_pages_redirects_check_is_fatal_and_gated_on_the_file():
+def test_cloudflare_redirects_check_is_fatal_and_gated_on_the_file():
     """The roster entry must fail the run: dropped rules are already broken."""
-    check = _roster_check("pages-redirects")
+    check = _roster_check("cloudflare-redirects")
     assert check.fatal
     context_with = LintContext()
     context_with.__dict__["redirects_files"] = [Path("_redirects")]
@@ -2430,7 +2433,7 @@ def test_pages_redirects_check_is_fatal_and_gated_on_the_file():
     assert not check.applies(context_without)
 
 
-def test_pages_redirects_honours_gitignore(tmp_path, monkeypatch):
+def test_cloudflare_redirects_honours_gitignore(tmp_path, monkeypatch):
     """A generated copy of the file must not be audited, only the source.
 
     A static site build copies `_redirects` verbatim into its output tree, so
@@ -2443,65 +2446,6 @@ def test_pages_redirects_honours_gitignore(tmp_path, monkeypatch):
     (tmp_path / ".gitignore").write_text("output/\n", encoding="UTF-8")
     ctx = _lint_context_in(tmp_path, monkeypatch)
     assert ctx.redirects_files == [Path("_redirects")]
-
-
-@pytest.mark.parametrize(
-    ("wrangler_toml", "config_fields", "repo_name", "expected_failures"),
-    (
-        pytest.param(
-            'name = "papaya-site"\ncompatibility_date = "2026-06-16"\n',
-            {
-                "site_cloudflare_project": "papaya-site",
-                "site_cloudflare_compatibility_date": "2026-06-16",
-            },
-            None,
-            [],
-            id="everything-agrees",
-        ),
-        pytest.param(
-            'name = "renamed-by-hand"\n',
-            {"site_cloudflare_project": "papaya-site"},
-            None,
-            ["names project 'renamed-by-hand' while the deploy targets"],
-            id="project-name-diverges",
-        ),
-        pytest.param(
-            'name = "papaya"\ncompatibility_date = "2023-03-01"\n',
-            {"site_cloudflare_compatibility_date": "2026-06-16"},
-            "papaya",
-            ["says compatibility_date 2023-03-01"],
-            id="stale-compatibility-date",
-        ),
-        pytest.param(
-            "compatibility_date = [broken\n",
-            {},
-            None,
-            ["does not parse"],
-            id="unparsable-file",
-        ),
-    ),
-)
-def test_wrangler_config_check(
-    tmp_path, monkeypatch, wrangler_toml, config_fields, repo_name, expected_failures
-):
-    """`wrangler.toml` must agree with the declared project name and date.
-
-    The file only feeds local wrangler commands on a Direct Upload project,
-    which is exactly why nothing else ever catches it lying: one project's
-    compatibility date sat three years behind the live value this way.
-    """
-    (tmp_path / "wrangler.toml").write_text(wrangler_toml, encoding="UTF-8")
-    ctx = _lint_context_in(
-        tmp_path, monkeypatch, config=Config(**config_fields), repo_name=repo_name
-    )
-    failures = [
-        result.message
-        for result in check_wrangler_config(ctx)
-        if result.passed is False
-    ]
-    assert len(failures) == len(expected_failures)
-    for message, expected in zip(failures, expected_failures, strict=True):
-        assert expected in message
 
 
 def test_minimal_run():

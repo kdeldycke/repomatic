@@ -14,7 +14,7 @@
    :maxdepth: 4
 
    repomatic.cloudflare.api
-   repomatic.cloudflare.pages
    repomatic.cloudflare.r2
    repomatic.cloudflare.redirects
+   repomatic.cloudflare.workers
 ```

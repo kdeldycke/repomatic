@@ -14,7 +14,7 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Tests for the Cloudflare Pages ``_redirects`` engine replica.
+"""Tests for the Cloudflare static-assets ``_redirects`` engine replica.
 
 Every behaviour asserted here was transcribed from the reference
 implementation in `cloudflare/workers-sdk`, not from the documentation: the

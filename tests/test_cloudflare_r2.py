@@ -40,11 +40,11 @@ from repomatic.cloudflare import api, r2
 from repomatic.cloudflare.api import CloudflareError, CloudflareHTTPError
 from repomatic.cloudflare.r2 import (
     ACCESS_KEY_ID_ENV,
+    ASSETS_LIMIT_LABEL,
+    ASSETS_MAX_FILE_SIZE,
     CACHE_CONTROL,
     OFFLOAD_DOCS_LINK,
     OFFLOAD_DOCS_URL,
-    PAGES_LIMIT_LABEL,
-    PAGES_MAX_FILE_SIZE,
     REDIRECTS_HEADER,
     SECRET_ACCESS_KEY_ENV,
     SUMMARY_HEADING,
@@ -65,8 +65,8 @@ from tests.conftest import CutShortBody
 
 DOMAIN = "files.example.com"
 
-OVERSIZED = PAGES_MAX_FILE_SIZE + 1
-"""One byte past what Direct Upload accepts."""
+OVERSIZED = ASSETS_MAX_FILE_SIZE + 1
+"""One byte past what the assets upload accepts."""
 
 
 def _sparse(path, size=OVERSIZED):
@@ -300,9 +300,9 @@ def _offload(root, files, bucket):
     return offload(root, files, bucket=cast("R2Bucket", bucket), domain=DOMAIN)
 
 
-def test_oversized_files_skips_what_pages_accepts(tmp_path):
+def test_oversized_files_skips_what_the_assets_upload_accepts(tmp_path):
     big = _sparse(tmp_path / "downloads" / "atlas.zip")
-    _sparse(tmp_path / "downloads" / "lemon.zip", PAGES_MAX_FILE_SIZE)
+    _sparse(tmp_path / "downloads" / "lemon.zip", ASSETS_MAX_FILE_SIZE)
     (tmp_path / "index.html").write_text("<p>kiwi</p>", encoding="UTF-8")
     assert oversized_files(tmp_path.rglob("*")) == [big]
 
@@ -448,9 +448,7 @@ def test_bucket_from_environment_resolves_the_account(monkeypatch):
 def test_run_offload_touches_no_credential_when_nothing_is_oversized(tmp_path):
     (tmp_path / "index.html").write_text("<p>kiwi</p>", encoding="UTF-8")
     with patch.object(r2, "_bucket_from_environment", side_effect=AssertionError):
-        report = run_offload(
-            tmp_path, bucket="papaya-files", domain=DOMAIN, project="p"
-        )
+        report = run_offload(tmp_path, bucket="papaya-files", domain=DOMAIN, worker="p")
     assert report.exit_code == 0
     assert report.markdown() == ""
 
@@ -465,7 +463,7 @@ def test_run_offload_fails_loudly_on_a_dropped_file(tmp_path, monkeypatch, capsy
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
 
-    report = run_offload(site, bucket="", domain="", project="papaya-site")
+    report = run_offload(site, bucket="", domain="", worker="papaya-site")
 
     assert report.exit_code == 1
     assert report.dropped == 1
@@ -508,7 +506,7 @@ def test_run_offload_succeeds_when_every_file_reaches_the_bucket(tmp_path, capsy
         "_bucket_from_environment",
         return_value=(cast("R2Bucket", FakeBucket()), ""),
     ):
-        report = run_offload(site, bucket="papaya-files", domain=DOMAIN, project="p")
+        report = run_offload(site, bucket="papaya-files", domain=DOMAIN, worker="p")
     assert report.exit_code == 0
     assert "::error::" not in capsys.readouterr().out
 
@@ -663,7 +661,7 @@ def test_cli_offload_drops_without_a_bucket(project_dir):
     site = project_dir / "site"
     _sparse(site / "atlas.zip")
     result = CliRunner().invoke(
-        repomatic, ["cloudflare-r2", "--offload", str(site), "--project", "papaya"]
+        repomatic, ["cloudflare-r2", "--offload", str(site), "--worker", "papaya"]
     )
     assert result.exit_code == 1
     assert "this deploy dropped it" in result.output
@@ -681,7 +679,7 @@ def test_cli_offload_writes_its_table_to_the_output(project_dir):
             "cloudflare-r2",
             "--offload",
             str(site),
-            "--project",
+            "--worker",
             "papaya",
             "--output",
             str(summary),
@@ -703,7 +701,7 @@ def test_cli_offload_writes_no_table_when_nothing_is_oversized(project_dir):
             "cloudflare-r2",
             "--offload",
             str(site),
-            "--project",
+            "--worker",
             "papaya",
             "--output",
             str(summary),
@@ -717,14 +715,14 @@ def test_cli_offload_writes_no_table_when_nothing_is_oversized(project_dir):
 
 
 SPELLED_OUT_LIMIT = re.compile(r"\bover (?:the )?(\d+ MiB)\b")
-"""How text that cannot interpolate the label spells the Pages limit."""
+"""How text that cannot interpolate the label spells the assets limit."""
 
 
-def test_every_spelled_out_pages_limit_matches_the_label():
+def test_every_spelled_out_assets_limit_matches_the_label():
     """Package text that spells the limit out agrees with the label.
 
     A docstring, a help text, a template or a bundled skill cannot interpolate
-    {data}`~repomatic.cloudflare.r2.PAGES_LIMIT_LABEL`, so a new limit would
+    {data}`~repomatic.cloudflare.r2.ASSETS_LIMIT_LABEL`, so a new limit would
     leave each one stale. The failure names each file.
     """
     root = Path(r2.__file__).parents[1]
@@ -739,6 +737,6 @@ def test_every_spelled_out_pages_limit_matches_the_label():
     stale = {
         name: labels
         for name, labels in spelled.items()
-        if labels != {PAGES_LIMIT_LABEL}
+        if labels != {ASSETS_LIMIT_LABEL}
     }
-    assert not stale, f"These spell another limit than {PAGES_LIMIT_LABEL}: {stale}"
+    assert not stale, f"These spell another limit than {ASSETS_LIMIT_LABEL}: {stale}"

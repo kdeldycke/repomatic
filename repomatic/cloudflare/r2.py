@@ -14,10 +14,10 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Serve the files a static site cannot upload to Cloudflare Pages from R2.
+"""Serve the files a static site cannot upload to Cloudflare Workers from R2.
 
-Cloudflare Pages Direct Upload rejects any file over 25 MiB, and `wrangler`
-fails the whole deploy on the first one it meets. The `--offload` mode of
+Workers static assets reject any file over 25 MiB, and `wrangler` fails the
+whole deploy on the first one it meets. The `--offload` mode of
 `repomatic cloudflare-r2` runs between the build and the upload. It moves each
 file over the limit to an R2 bucket, and the built `_redirects` sends the old
 path to the copy. The site's sources do not change, so the same step serves a
@@ -28,12 +28,12 @@ Each design choice below prevents a specific failure:
 
 - **A redirect, not a rewritten link.** A redirect acts on the URL, so it needs
   no knowledge of the markup that produced the link. `_redirects` cannot proxy
-  to another host (status `200` only rewrites a relative path). A Pages Function
-  could, but it puts a Worker in front of every request of a static site.
+  to another host (status `200` only rewrites a relative path). Worker code
+  could, but it would run on every request of an otherwise static site.
 - **Keys named by content.** An object lives at ``{sha256}/{name}``. A key that
-  exists already holds the same bytes, so a re-run uploads nothing. A preview
-  deploy cannot overwrite the object that production serves, and a browser can
-  cache the object forever.
+  exists already holds the same bytes, so a re-run uploads nothing. A deploy
+  cannot overwrite the object another version serves, and a browser can cache
+  the object forever.
 - **Status `302`.** The target changes each time the file changes. A browser
   that cached a `301` would keep fetching the old bytes.
 - **Generated rules first.** An exact rule is free of the 100-rule dynamic
@@ -41,8 +41,8 @@ Each design choice below prevents a specific failure:
   {mod}`repomatic.cloudflare.redirects` before it is written.
 - **HTML stays in the tree.** A page served from the bucket's host would
   resolve its relative links against that host.
-- **The bucket is never pruned.** Old Pages deployments stay online, and they
-  still redirect to the objects they knew.
+- **The bucket is never pruned.** `wrangler rollback` can bring an old
+  version of the site back, and it still redirects to the objects it knew.
 ```
 
 Uploads use the S3 API with a key pair limited to the one bucket
@@ -106,11 +106,11 @@ if TYPE_CHECKING:
     from pathlib import Path
     from typing import IO, Final
 
-PAGES_MAX_FILE_SIZE: Final = 25 * 1024 * 1024
-"""Largest file Cloudflare Pages Direct Upload accepts, in bytes."""
+ASSETS_MAX_FILE_SIZE: Final = 25 * 1024 * 1024
+"""Largest file a Worker's static assets accept, in bytes."""
 
-PAGES_LIMIT_LABEL: Final = f"{PAGES_MAX_FILE_SIZE // 2**20} MiB"
-"""{data}`PAGES_MAX_FILE_SIZE`, the way the messages spell it.
+ASSETS_LIMIT_LABEL: Final = f"{ASSETS_MAX_FILE_SIZE // 2**20} MiB"
+"""{data}`ASSETS_MAX_FILE_SIZE`, the way the messages spell it.
 
 Every message builds on this label. A docstring or a template cannot, so
 `tests/test_cloudflare_r2.py` holds each limit they spell out to it.
@@ -150,8 +150,8 @@ REDIRECT_STATUS: Final = 302
 """Status of the generated redirects. See the module docstring."""
 
 REDIRECTS_HEADER: Final = (
-    f"# Files over the {PAGES_LIMIT_LABEL} Cloudflare Pages limit, served from R2."
-    " Written by `repomatic cloudflare-r2 --offload`."
+    f"# Files over the {ASSETS_LIMIT_LABEL} Workers static-assets limit, served"
+    " from R2. Written by `repomatic cloudflare-r2 --offload`."
 )
 """Comment line above the generated rules in the built `_redirects`."""
 
@@ -168,7 +168,7 @@ while."""
 SECRET_ACCESS_KEY_ENV: Final = "CLOUDFLARE_R2_SECRET_ACCESS_KEY"
 """Environment variable holding the bucket-scoped S3 secret access key."""
 
-SUMMARY_HEADING: Final = "### Files over the Cloudflare Pages size limit"
+SUMMARY_HEADING: Final = "### Files over the Workers static-assets size limit"
 """Heading of the table {meth}`OffloadReport.markdown` renders."""
 
 _MARKDOWN_LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
@@ -185,7 +185,7 @@ class R2Mode(StrEnum):
     """Create the bucket when missing, and bring it to the declared state."""
 
     OFFLOAD = "offload"
-    """Move the files over the Pages limit out of a built site, to the bucket."""
+    """Move the files over the limit out of a built site, to the bucket."""
 
 
 @cache
@@ -379,7 +379,7 @@ class R2Bucket:
 
 @dataclass(frozen=True)
 class Offload:
-    """What happened to one file over the Pages limit."""
+    """What happened to one file over the static-assets limit."""
 
     path: str
     """Path the site served the file at, like `/downloads/atlas.zip`."""
@@ -405,7 +405,7 @@ class OffloadReport:
     """The built site the files left."""
 
     results: tuple[Offload, ...] = ()
-    """One entry per file over the Pages limit, in path order."""
+    """One entry per file over the static-assets limit, in path order."""
 
     @property
     def dropped(self) -> int:
@@ -426,8 +426,8 @@ class OffloadReport:
         if not self.results:
             print_status(
                 Status.OK,
-                f"no file in {self.root} is over the {PAGES_LIMIT_LABEL} Cloudflare"
-                " Pages limit.",
+                f"no file in {self.root} is over the {ASSETS_LIMIT_LABEL} Workers"
+                " static-assets limit.",
             )
             return
         for entry in self.results:
@@ -435,9 +435,9 @@ class OffloadReport:
             if entry.action is ReportAction.DROPPED:
                 emit_annotation(
                     AnnotationLevel.ERROR,
-                    f"{entry.path} ({size}) is over the {PAGES_LIMIT_LABEL}"
-                    " Cloudflare Pages limit, so this deploy dropped it and its"
-                    " links are dead:"
+                    f"{entry.path} ({size}) is over the {ASSETS_LIMIT_LABEL}"
+                    " Workers static-assets limit, so this deploy dropped it and"
+                    " its links are dead:"
                     f" {_spell_out_links(entry.reason)}",
                 )
             else:
@@ -474,16 +474,16 @@ class OffloadReport:
 
 
 def oversized_files(paths: Iterable[Path]) -> list[Path]:
-    """Keep the files Cloudflare Pages Direct Upload rejects.
+    """Keep the files a Worker's static assets reject.
 
     :param paths: Candidate paths, like the `rglob("*")` of a built site.
         Directories are skipped.
-    :return: The files over {data}`PAGES_MAX_FILE_SIZE`, sorted.
+    :return: The files over {data}`ASSETS_MAX_FILE_SIZE`, sorted.
     """
     return sorted(
         path
         for path in paths
-        if path.is_file() and path.stat().st_size > PAGES_MAX_FILE_SIZE
+        if path.is_file() and path.stat().st_size > ASSETS_MAX_FILE_SIZE
     )
 
 
@@ -540,11 +540,11 @@ def offload(
 ) -> list[Offload]:
     """Move *files* out of the built tree *root*, to *bucket* where possible.
 
-    Every file leaves the tree: Pages cannot take it either way. The ones the
-    bucket holds get a rule in `root/_redirects`.
+    Every file leaves the tree: the assets upload cannot take it either way.
+    The ones the bucket holds get a rule in `root/_redirects`.
 
-    :param root: Built site, as `wrangler pages deploy` would upload it.
-    :param files: Files under *root* over the Pages limit.
+    :param root: Built site, as `wrangler deploy` uploads it.
+    :param files: Files under *root* over the static-assets limit.
     :param bucket: Where the files go. `None` drops them all.
     :param domain: Host that serves *bucket*.
     :param unavailable: Why *bucket* is `None`, repeated as each file's reason.
@@ -608,7 +608,7 @@ def _spell_out_links(markdown: str) -> str:
     return _MARKDOWN_LINK.sub(r"\1 (\2)", markdown)
 
 
-def _bucket_from_environment(bucket: str, project: str) -> tuple[R2Bucket | None, str]:
+def _bucket_from_environment(bucket: str, worker: str) -> tuple[R2Bucket | None, str]:
     """The bucket to upload to, or `None` and the reason it is out of reach."""
     if not bucket:
         return None, (
@@ -623,7 +623,7 @@ def _bucket_from_environment(bucket: str, project: str) -> tuple[R2Bucket | None
     if missing:
         return None, f"{' and '.join(missing)} missing for {OFFLOAD_DOCS_LINK}"
     try:
-        account = api.account(api.api_token(), project)
+        account = api.account(api.api_token(), worker)
     except (CloudflareError, OSError) as error:
         return None, f"the account did not resolve ({str(error).splitlines()[0]})"
     return (
@@ -637,25 +637,25 @@ def _bucket_from_environment(bucket: str, project: str) -> tuple[R2Bucket | None
     )
 
 
-def run_offload(root: Path, *, bucket: str, domain: str, project: str) -> OffloadReport:
-    """Move every file over the Pages limit out of *root*.
+def run_offload(root: Path, *, bucket: str, domain: str, worker: str) -> OffloadReport:
+    """Move every file over the static-assets limit out of *root*.
 
     Credentials and the account resolve only when a file needs them, so a site
     with nothing oversized makes no network call. Prints where each file went,
     and leaves the summary table to the caller: see
     {meth}`OffloadReport.markdown`.
 
-    :param root: Built site, before `wrangler pages deploy` uploads it.
+    :param root: Built site, before `wrangler deploy` uploads it.
     :param bucket: `site.cloudflare-r2-bucket`, empty to drop every file.
     :param domain: `site.cloudflare-r2-domain`.
-    :param project: Pages project, which resolves the account.
+    :param worker: Worker of the site, which resolves the account.
     :return: What happened to each file.
     """
     files = oversized_files(root.rglob("*"))
     if not files:
         report = OffloadReport(root)
     else:
-        target, unavailable = _bucket_from_environment(bucket, project)
+        target, unavailable = _bucket_from_environment(bucket, worker)
         results = offload(
             root, files, bucket=target, domain=domain, unavailable=unavailable
         )
@@ -752,14 +752,14 @@ def _managed_domain(base: str, token: str, fix: bool) -> int:
     return 0
 
 
-def run_cloudflare_r2(project: str, bucket: str, domain: str, mode: R2Mode) -> int:
+def run_cloudflare_r2(worker: str, bucket: str, domain: str, mode: R2Mode) -> int:
     """Create or check the bucket that serves the site's oversized files.
 
     `--create` makes the bucket when missing, attaches the domain with the TLS
     floor, and turns the `r2.dev` URL off. An existing bucket is reused and
     brought to the same state, so a re-run is safe.
 
-    :param project: Pages project of the site, which resolves the account.
+    :param worker: Worker of the site, which resolves the account.
     :param bucket: `site.cloudflare-r2-bucket`.
     :param domain: `site.cloudflare-r2-domain`.
     :param mode: {attr}`R2Mode.CHECK` to report drift from the declared state,
@@ -770,7 +770,7 @@ def run_cloudflare_r2(project: str, bucket: str, domain: str, mode: R2Mode) -> i
     """
     create = mode is R2Mode.CREATE
     token = api.api_token()
-    account = api.account(token, project)
+    account = api.account(token, worker)
     base = f"/accounts/{account}/r2/buckets/{bucket}"
 
     try:

@@ -62,7 +62,7 @@ PROGRAMMATIC_TEMPLATES = frozenset({
     "release-sync-report",
     "setup-guide",
     "setup-guide-branch-ruleset",
-    "setup-guide-cloudflare-pages",
+    "setup-guide-cloudflare-workers",
     "setup-guide-cloudflare-r2",
     "setup-guide-commit-and-issue-settings",
     "setup-guide-dependabot",

@@ -834,15 +834,15 @@ expected: dict[str, Any] = {
     "tool_versions": {
         name: spec.version for name, spec in sorted(TOOL_REGISTRY.items())
     },
-    # This repository dogfoods its own Cloudflare Pages lane on repomatic.net,
+    # This repository dogfoods its own Cloudflare Workers lane on repomatic.net,
     # so it declares that target rather than the `github-pages` default, into a
-    # project named after the repository: `site.cloudflare-project` is empty.
-    "cloudflare_project": "repomatic",
+    # Worker named after the repository: `site.cloudflare-worker` is empty.
+    "cloudflare_worker": "repomatic",
     # This repository publishes `.html` pages, the `sphinx.builder` default.
     "sphinx_builder": "html",
     # This repository sets `sphinx.fail-on-warning`, off by default.
     "sphinx_fail_on_warning": True,
-    "site_deploy": "cloudflare-pages",
+    "site_deploy": "cloudflare-workers",
 }
 
 
@@ -2974,13 +2974,13 @@ def test_latest_stable_python_reads_the_configured_axis(
         pytest.param("", "papaya", id="repository-name"),
     ),
 )
-def test_cloudflare_project_falls_back_to_the_repository_name(
+def test_cloudflare_worker_falls_back_to_the_repository_name(
     monkeypatch, declared, expected
 ):
-    """`site.cloudflare-project` names the project, else the repository does."""
+    """`site.cloudflare-worker` names the Worker, else the repository does."""
     monkeypatch.setenv("GITHUB_REPOSITORY", "orchard/papaya")
-    publish_config(Config(site_cloudflare_project=declared))
-    assert Metadata().cloudflare_project == expected
+    publish_config(Config(site_cloudflare_worker=declared))
+    assert Metadata().cloudflare_worker == expected
 
 
 def test_github_json_keeps_a_list_of_mappings_as_an_array():

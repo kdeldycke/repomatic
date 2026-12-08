@@ -14,11 +14,11 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""A faithful Python replica of the engine Cloudflare Pages runs ``_redirects`` on.
+"""A faithful Python replica of the engine Workers static assets runs ``_redirects`` on.
 
 Cloudflare's documentation describes the file format; it does not describe the
 accounting, and the accounting is where rules die. A site once lost the last 18
-rules of its file for years this way, silently: `wrangler pages deploy` prints
+rules of its file for years this way, silently: `wrangler deploy` prints
 nothing when the parser discards lines, and a dead redirect looks exactly like
 a URL nobody visits. This module replicates the reference implementation so
 `lint-repo` can audit a committed file the way production will read it, before
@@ -32,11 +32,11 @@ run on the same inputs:
 - Parsing: ``packages/workers-shared/utils/configuration/parseRedirects.ts`` in
   [cloudflare/workers-sdk](https://github.com/cloudflare/workers-sdk), as
   bundled in wrangler 4.118 (the same code path Miniflare uses, and the same
-  parser family the Pages asset server feeds on).
+  parser family the Workers asset server feeds on).
 - Sorting into the two rule sets: ``constructRedirects`` in
   ``packages/workers-shared/utils/configuration/constructConfiguration.ts``.
 - Matching: ``packages/workers-shared/asset-worker/src/utils/rules-engine.ts``,
-  called by ``packages/pages-shared/asset-server/handler.ts``.
+  called by ``packages/workers-shared/asset-worker/src/handler.ts``.
 
 The five rules of the engine that the documentation does not state:
 

@@ -241,37 +241,59 @@ def test_site_deploy_rejects_a_target_with_no_job_behind_it():
 
 
 def test_site_cloudflare_settings_load_from_their_table():
-    """The drift-check declarations ride the same `site.*` table."""
+    """The Worker declaration rides the same `site.*` table."""
     config = load_repomatic_config({
         "tool": {
             "repomatic": {
                 "site": {
-                    "deploy": "cloudflare-pages",
-                    "cloudflare-project": "papaya-site",
-                    "cloudflare-compatibility-date": "2026-06-16",
-                    "cloudflare-placement": "smart",
+                    "deploy": "cloudflare-workers",
+                    "cloudflare-worker": "papaya-site",
                 }
             }
         }
     })
-    assert config.site_deploy == "cloudflare-pages"
-    assert config.site_cloudflare_project == "papaya-site"
-    assert config.site_cloudflare_compatibility_date == "2026-06-16"
-    assert config.site_cloudflare_placement == "smart"
+    assert config.site_deploy == "cloudflare-workers"
+    assert config.site_cloudflare_worker == "papaya-site"
 
 
-def test_site_cloudflare_placement_rejects_unknown_modes():
-    """A bad placement mode must die here, not in a Cloudflare PATCH response.
-
-    The value is written verbatim to the live project by `cloudflare-pages
-    --apply`, so the API rejection would surface far from the
-    `pyproject.toml` line that caused it.
-    """
-    with pytest.raises(
-        ValueError, match=r"Unsupported site\.cloudflare-placement 'clever'"
-    ):
+@pytest.mark.parametrize(
+    "worker",
+    (
+        pytest.param("papaya", id="plain"),
+        pytest.param("papaya-site", id="dashed"),
+        pytest.param("p1", id="short"),
+        pytest.param("p" * 63, id="at-the-limit"),
+    ),
+)
+def test_site_cloudflare_worker_takes_the_names_wrangler_accepts(worker):
+    assert (
         load_repomatic_config({
-            "tool": {"repomatic": {"site": {"cloudflare-placement": "clever"}}}
+            "tool": {"repomatic": {"site": {"cloudflare-worker": worker}}}
+        }).site_cloudflare_worker
+        == worker
+    )
+
+
+@pytest.mark.parametrize(
+    "worker",
+    (
+        pytest.param("papaya_site", id="underscore"),
+        pytest.param("Papaya", id="uppercase"),
+        pytest.param("-papaya", id="leading-dash"),
+        pytest.param("papaya-", id="trailing-dash"),
+        pytest.param("p" * 64, id="over-the-limit"),
+    ),
+)
+def test_site_cloudflare_worker_rejects_the_names_wrangler_refuses(worker):
+    """A bad name must die here, not in a wrangler deploy response.
+
+    The value is written verbatim to the generated config by
+    `cloudflare-workers --deploy`, so the API rejection would surface far
+    from the `pyproject.toml` line that caused it.
+    """
+    with pytest.raises(ValueError, match=r"Unsupported site\.cloudflare-worker"):
+        load_repomatic_config({
+            "tool": {"repomatic": {"site": {"cloudflare-worker": worker}}}
         })
 
 
@@ -322,7 +344,7 @@ def test_site_cloudflare_r2_domain_must_be_a_bare_hostname():
         })
 
 
-def _site_with_prefix(prefix: str, deploy: str = "cloudflare-pages") -> Config:
+def _site_with_prefix(prefix: str, deploy: str = "cloudflare-workers") -> Config:
     """Load a `[tool.repomatic]` table declaring *prefix* for the *deploy* target."""
     return load_repomatic_config({
         "tool": {"repomatic": {"site": {"deploy": deploy, "path-prefix": prefix}}}
