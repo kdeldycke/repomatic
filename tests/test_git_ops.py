@@ -95,7 +95,7 @@ def git_workdir(tmp_path, monkeypatch, hermetic_git):
 def shallow_clone(monkeypatch, hermetic_git, git_repository):
     """The SHAs of a depth-1 clone's remote history, the clone being the cwd.
 
-    Runs once per object format, through {func}`~tests.conftest.git_repository`.
+    Runs once per object format, through {func}`~click_extra.pytest.git_repository`.
     """
     clone, shas = make_shallow_clone(git_repository)
     monkeypatch.chdir(clone)

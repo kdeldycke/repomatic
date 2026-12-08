@@ -229,9 +229,7 @@ def show(ctx: Context) -> None:
     echo(f"\nTotal: {len(rows)} file(s), {format_file_size(total_size)}")
 
 
-# cloup types `Group.command` without `**kwargs` unless `cls` is passed, so the
-# `examples` that click-extra's command class takes match no overload.
-@cache.command(  # ty: ignore[no-matching-overload]
+@cache.command(
     short_help="Remove cached entries",
     examples=(
         ("Drop every cached download", "repomatic cache clean"),

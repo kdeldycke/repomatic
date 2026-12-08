@@ -62,7 +62,7 @@ def _push_event(tmp_path, monkeypatch, before: str, after: str) -> None:
 def shallow_push(tmp_path, monkeypatch, hermetic_git, git_repository):
     """A push of the last three commits of a remote, received as a depth-1 clone.
 
-    Runs once per object format, through {func}`~tests.conftest.git_repository`.
+    Runs once per object format, through {func}`~click_extra.pytest.git_repository`.
 
     :return: The SHAs of the remote's commits, oldest first.
     """

@@ -124,10 +124,10 @@ scripts.repomatic = "repomatic.__main__:main"
 # Non-runtime development dependency groups.
 [dependency-groups]
 test = [
-  # The [sphinx] extra makes `click_extra.sphinx.myst_docstrings` importable:
-  # without it, tests/test_docstrings.py skips. The version floor stays on the
-  # `click-extra` runtime dependency.
-  "click-extra[sphinx]",
+  # click-extra 10.5 ships the `git_repository` and `git_object_format` fixtures
+  # of its pytest plugin, which the git tests request. The [sphinx] extra makes
+  # `click_extra.sphinx.myst_docstrings` importable for tests/test_docstrings.py.
+  "click-extra[sphinx]>=10.5",
   # coverage 7.16.2 fixes two branch misreports of the sys.monitoring core, the
   # default on Python 3.14 and later, which move the `report.fail_under`
   # ratchet on the 3.14 and 3.15 cells.
@@ -243,7 +243,9 @@ exclude-newer = "1 week"
 # `repomatic run` cannot resolve that pin, and every job that needs the tool
 # fails. `sync-uv-lock` prunes such an entry once the window has passed its
 # cutoff.
-exclude-newer-package = { repomatic = "0 day", ty = "2026-12-02T00:00:00Z" }
+# click-extra is published by this repository's own maintainer: the cooldown
+# guards against a compromised upstream, which does not apply here.
+exclude-newer-package = { click-extra = "0 day", repomatic = "0 day", ty = "2026-12-02T00:00:00Z" }
 # Package is at root level, not in "./src/".
 build-backend.module-root = ""
 build-backend.source-exclude = [

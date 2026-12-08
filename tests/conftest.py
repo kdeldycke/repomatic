@@ -284,7 +284,9 @@ def hermetic_git(monkeypatch):
 
     Commit signing, hooks, templates and identity from the global or system
     config would otherwise leak into repos a test builds under `tmp_path` and
-    break hermeticity in machine-specific ways.
+    break hermeticity in machine-specific ways. Request it before
+    {func}`~click_extra.pytest.git_repository`, whose `git init` reads that
+    configuration too.
     """
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     monkeypatch.setenv("GIT_CONFIG_SYSTEM", "/dev/null")
@@ -352,71 +354,6 @@ def seed_commit(workdir, filename: str, content: str, message: str) -> None:
     )
 
 
-GIT_OBJECT_FORMATS = ("sha1", "sha256")
-"""The object formats of a git repository, the current default first.
-
-A SHA-256 repository names each commit, tree and blob with 64 hex characters
-instead of 40. Git 3.0 will make it the default for a new repository.
-"""
-
-
-@pytest.fixture(params=GIT_OBJECT_FORMATS)
-def git_object_format(request: pytest.FixtureRequest) -> str:
-    """Each object format of {data}`GIT_OBJECT_FORMATS`, one test run per format."""
-    return str(request.param)
-
-
-@pytest.fixture
-def git_repository(git_object_format: str, tmp_path: Path) -> Path:
-    """An empty git repository in the object format of {func}`git_object_format`.
-
-    A test that requests it runs once per format, so the code under test meets
-    SHAs of both lengths. The repository sets a commit author and turns off
-    commit and tag signing, so a commit works whatever the user's git
-    configuration holds. A git release that cannot create the format skips
-    the test.
-
-    The developer's own git configuration still applies to `git init`. A test
-    that must not see it requests {func}`hermetic_git` before this fixture.
-
-    ```{todo}
-    Delete this fixture, {func}`git_object_format` and
-    {data}`GIT_OBJECT_FORMATS` once a click-extra release ships them in
-    `click_extra.pytest`, which
-    [kdeldycke/click-extra@62828ce](https://github.com/kdeldycke/click-extra/commit/62828ce75b6102c34385083cbd66a2bc95f54e48)
-    adds with the same contract.
-    ```
-    """
-    path = tmp_path / "repository"
-    result = run(
-        [
-            "git",
-            "init",
-            "--quiet",
-            "--initial-branch=main",
-            f"--object-format={git_object_format}",
-            str(path),
-        ],
-        capture_output=True,
-        text=True,
-        encoding="UTF-8",
-        check=False,
-    )
-    if result.returncode:
-        pytest.skip(
-            f"git cannot create a {git_object_format} repository:"
-            f" {result.stderr.strip()}"
-        )
-    for key, value in (
-        ("user.name", "Orchard Keeper"),
-        ("user.email", "orchard@example.com"),
-        ("commit.gpgsign", "false"),
-        ("tag.gpgsign", "false"),
-    ):
-        run_git("config", key, value, cwd=path)
-    return path
-
-
 SHALLOW_HISTORY = ("apple", "banana", "cherry", "date", "elderberry")
 """Content of the successive commits {func}`make_shallow_clone` makes."""
 
@@ -427,8 +364,9 @@ def make_shallow_clone(origin: Path) -> tuple[Path, list[str]]:
     The clone is one commit deep. *origin* serves any commit it can reach by
     SHA, as GitHub does, so a commit outside the clone can be fetched alone.
 
-    :param origin: An empty repository, like the one {func}`git_repository`
-        makes. Its object format sets the length of every SHA.
+    :param origin: An empty repository, like the one
+        {func}`~click_extra.pytest.git_repository` makes. Its object format
+        sets the length of every SHA.
     :return: The clone, and the SHAs of the commits of *origin*, oldest first.
     """
     run_git("config", "uploadpack.allowReachableSHA1InWant", "true", cwd=origin)

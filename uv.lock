@@ -13,6 +13,7 @@ exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for 
 exclude-newer-span = "P1W"
 
 [options.exclude-newer-package]
+click-extra = { timestamp = "0001-01-01T00:00:00Z", span = "PT0S" }
 repomatic = { timestamp = "0001-01-01T00:00:00Z", span = "PT0S" }
 ty = "2026-12-02T00:00:00Z"
 
@@ -235,7 +236,7 @@ wheels = [
 
 [[package]]
 name = "click-extra"
-version = "10.4.0"
+version = "10.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "click" },
@@ -245,9 +246,9 @@ dependencies = [
     { name = "wcmatch" },
     { name = "wcwidth" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f8/e3/59ccec0ba318598efc66827a9c90b83b313c3b51843c2e273a1f036eda52/click_extra-10.4.0.tar.gz", hash = "sha256:592c101ba95e964f026316ce686005e5839d091bba393f04e5613719e6b0fd0c", size = 2111791, upload-time = "2026-11-27T10:40:40.588Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b5/30/e701a017fe0a04b69570839871893274cef3108724e8669de3996bb70c09/click_extra-10.5.0.tar.gz", hash = "sha256:3e0350b871be65c103dad2bab7aa6b56a0cb7d252ff30861d714d8dcf6e7722e", size = 2122764, upload-time = "2026-12-03T14:12:02.664Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/54/87/a2b0486d1cce9cab7c371e43e4b7a8749863af356b1ec7ae273e4f220296/click_extra-10.4.0-py3-none-any.whl", hash = "sha256:2fdf42451c8303ac3ec4ab867aa5d2426f62d4a25691b04fd10f52d1f5ddf9b9", size = 802069, upload-time = "2026-11-27T10:40:38.959Z" },
+    { url = "https://files.pythonhosted.org/packages/ea/21/1a47b6708ddde899e52a253ddd803fd262eefcc21a68e537f551ca9e596c/click_extra-10.5.0-py3-none-any.whl", hash = "sha256:0a73daffe58ac86d9007ba4220f803661b60bc0d229335853f60f06959cc8654", size = 806533, upload-time = "2026-12-03T14:12:01.04Z" },
 ]
 
 [package.optional-dependencies]
@@ -980,8 +981,8 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 docs = [
-    { name = "click-extra", extras = ["sphinx"], marker = "python_full_version >= '3.14'" },
     { name = "click-extra", extras = ["sphinx"], marker = "python_full_version >= '3.14'", specifier = ">=10.3" },
+    { name = "click-extra", extras = ["sphinx"], marker = "python_full_version >= '3.14'", specifier = ">=10.5" },
     { name = "coverage", marker = "python_full_version >= '3.14'", specifier = ">=7.16.2" },
     { name = "furo", marker = "python_full_version >= '3.14'", specifier = ">=2025.12.19" },
     { name = "myst-parser", marker = "python_full_version >= '3.14'", specifier = ">=5.2" },
@@ -1001,7 +1002,7 @@ docs = [
     { name = "sphinxext-opengraph", marker = "python_full_version >= '3.14'", specifier = ">=0.13" },
 ]
 test = [
-    { name = "click-extra", extras = ["sphinx"] },
+    { name = "click-extra", extras = ["sphinx"], specifier = ">=10.5" },
     { name = "coverage", specifier = ">=7.16.2" },
     { name = "pytest", specifier = ">=9.0.3" },
     { name = "pytest-cov", specifier = ">=7.1" },
