@@ -6660,7 +6660,7 @@ def test_init_reports_a_superseded_dependabot_config(
             "",
             id="uncovered-ecosystem",
         ),
-        pytest.param("updates: [\n", "", id="unparseable"),
+        pytest.param("updates: [\n", "", id="unparsable"),
         pytest.param("version: 2\n", "", id="no-update"),
         pytest.param(
             SUPERSEDED_DEPENDABOT,

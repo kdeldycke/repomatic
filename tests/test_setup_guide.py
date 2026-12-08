@@ -1133,7 +1133,7 @@ CARGO_ONLY_DEPENDABOT = (
         pytest.param(None, {}, True, True, id="no-config"),
         pytest.param(ACTIONS_ONLY_DEPENDABOT, {}, True, False, id="covered-entry"),
         pytest.param(CARGO_ONLY_DEPENDABOT, {}, True, True, id="uncovered-only"),
-        pytest.param("updates: [\n", {}, True, False, id="unparseable"),
+        pytest.param("updates: [\n", {}, True, False, id="unparsable"),
         pytest.param(
             ACTIONS_ONLY_DEPENDABOT,
             {"dependabot": {"updates": {"github-actions": "Orchard closed."}}},

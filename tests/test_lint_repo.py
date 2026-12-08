@@ -1903,7 +1903,7 @@ def _dependabot(
             True,
             id="uncovered-only",
         ),
-        pytest.param("updates: [\n", "dependabot.yml", None, id="unparseable"),
+        pytest.param("updates: [\n", "dependabot.yml", None, id="unparsable"),
         pytest.param(
             _dependabot_text(ACTIONS_UPDATE),
             "dependabot.yaml",
@@ -1915,7 +1915,7 @@ def _dependabot(
 def test_superseded_dependabot_updates(text, name, passed, tmp_path, monkeypatch):
     """Only a file asking for an update a repomatic job runs fails.
 
-    An unparseable file is indeterminate: nothing tells which updates it asks
+    An unparsable file is indeterminate: nothing tells which updates it asks
     for, so it neither passes nor fails.
     """
     ctx = _dependabot(tmp_path, monkeypatch, text, name=name)
