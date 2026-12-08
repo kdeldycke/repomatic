@@ -275,7 +275,7 @@ Pull requests and issues still pending upstream.
 - [`mdformat#414` - Alt text wrapped in grave marks is deleted](https://github.com/hukkin/mdformat/issues/414): the `format-markdown` job deletes the code span from the alt text of every image it formats. `markdown-it-py` `4.3.0` keeps the span, but the renderer of mdformat still drops it. See [A known mdformat defect](tool-runner.md#a-known-mdformat-defect).
 
   ```{todo}
-  When `sync-tool-versions` moves the `mdformat` pin to a release that keeps a code span in image alt text, run the reproducer from [A known mdformat defect](tool-runner.md#a-known-mdformat-defect) through `repomatic run mdformat`. Then delete that section and move this entry to [](#upstreamed-from-repomatic).
+  When `sync-tool-versions` moves the `mdformat` pin to a release that keeps a code span in image alt text, run the reproducer from [A known mdformat defect](tool-runner.md#a-known-mdformat-defect) through `repomatic run mdformat`. Then delete that section and move this entry to [](upstream.md#upstreamed-from-repomatic).
   ```
 
 - [`mdformat-myst#25` - Block attributes formatting introduce extra empty line](https://github.com/executablebooks/mdformat-myst/issues/25)
