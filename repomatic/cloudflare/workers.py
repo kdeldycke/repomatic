@@ -127,6 +127,13 @@ def wrangler_config(
     - `preview_urls` and `send_metrics` stay off: neither serves the site.
     ```
 
+    ```{todo}
+    On the first move, check that the engine does not serve `_redirects` and
+    `_headers` as plain files. If it does, `--deploy` must write an
+    `.assetsignore` into the built tree that lists them, so the upload
+    excludes them.
+    ```
+
     :param directory: Built site, the assets the Worker will serve.
     :param worker: Worker name.
     :param account_id: The account, from
@@ -445,6 +452,14 @@ def run_cloudflare_workers(
         `wrangler login` session or `CLOUDFLARE_API_TOKEN`.
     :return: Exit code: `0` clean, `1` on a step left to do by hand, else
         wrangler's.
+
+    ```{todo}
+    When the first `dirhtml` site moves, check that a legacy `/page.html`
+    link lands on `/page/`. If it answers `404`, `--deploy` must add the
+    rules `/index.html / 301`, `/*/index.html /:splat/ 301` and
+    `/*.html /:splat/ 301`, in that order, to the built `_redirects` through
+    the `_merge_redirects` helper of {mod}`repomatic.cloudflare.r2`.
+    ```
     """
     if mode is WorkersMode.CREATE:
         return _create_if_missing(worker)

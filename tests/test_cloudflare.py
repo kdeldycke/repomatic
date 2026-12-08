@@ -140,8 +140,15 @@ def test_wrangler_config_declares_no_routes(tmp_path):
     assert "routes" not in wrangler_config(tmp_path, WORKER, ACCOUNT)
 
 
+@pytest.mark.repo_maintenance
 def test_deploy_message_names_the_checkout_commit():
-    """The message tells the dashboard which content a version holds."""
+    """The message tells the dashboard which content a version holds.
+
+    A checkout is the only place a commit resolves: the sdist cell runs from
+    an extracted archive, where the fallback of
+    `test_deploy_message_falls_back_when_no_commit_resolves` is the behavior
+    under test instead.
+    """
     sha = _deploy_message("fallback")
     assert sha
     assert sha != "fallback"
