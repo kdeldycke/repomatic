@@ -8,5 +8,7 @@ Create a [**branch ruleset**]($repo_url/settings/rules/new?target=branch&enforce
 1. **Ruleset name**: `main`
 2. **Enforcement status**: Active
 3. Under **Target branches**: **Add target** → **Include default branch**
-4. Keep **Restrict deletions** and **Block force pushes** checked
+4. Keep these two rules checked:
+   - **Restrict deletions**
+   - **Block force pushes**
 5. Click **Create**
