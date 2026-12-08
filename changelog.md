@@ -25,6 +25,7 @@
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
 - The bundled `repomatic-topics` skill now drops a topic whose GitHub page answers 404.
 - The bundled `repomatic-topics` skill now reads the `private` flag, since a private repository gets no visitors from its topics.
+- The bundled `repomatic-upgrade` skill now opens each item of its closing lists with a checkbox: ticked under *Done*, open under *Left to do*.
 - The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
 - The bundled `sphinx-docs` agent now lists `click_extra.config_docstring_heading`, which fails the build on a Markdown heading in a `{click:config}` option docstring.
