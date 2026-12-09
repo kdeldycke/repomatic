@@ -96,6 +96,10 @@ The suite is hermetic against the host's own `repomatic` configuration, and not 
 
 The docs build renders the docstrings of `tests/` and fails on a warning. A cross-reference to a name outside the test module needs its full path, like `` {func}`~repomatic.github.gh.gh_graphql` ``.
 
+### Local docs builds
+
+Build the docs into a fresh output directory, never into `docs/_build/`: the dead-link check reads every HTML file the output directory holds, so stale pages from an earlier build fail `--fail-on-warning` with dead links no source produces. CI is immune, starting from a clean checkout.
+
 ### Release-specific design rationale
 
 ```{note}
