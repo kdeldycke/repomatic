@@ -15,11 +15,11 @@ footer: false
 
 2. Create the account-owned API token from the account's **[token list](https://dash.cloudflare.com/?to=/:account/api-tokens)**, with these values:
 
-   | Field                | Value                                                     |
-   | :------------------- | :-------------------------------------------------------- |
-   | **Token name**       | `$token_name`                                             |
-   | **Permissions**      | Worker → `$repo_name` → Editor (Individual Workers scope) |
-   | **Token expiration** | 1 year                                                    |
+   | Field                | Value                                                                      |
+   | :------------------- | :------------------------------------------------------------------------- |
+   | **Token name**       | `$token_name`                                                              |
+   | **Permissions**      | **Specified Workers** → `$repo_name`, then **Individual Workers** → Editor |
+   | **Token expiration** | 1 year                                                                     |
 
    No link can pre-fill this token: a Cloudflare template URL requires a permission, and a per-Worker role is picked in the form only. The token reaches one Worker alone. If a deploy fails on it, retry once, then fall back to the **[pre-filled account-wide form](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&name=$token_name)**, which selects Workers Scripts → Edit for the whole account.
 

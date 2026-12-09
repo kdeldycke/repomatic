@@ -208,17 +208,21 @@ def _run_wrangler(
         return run_tool("wrangler", extra_args=args)
 
 
-def _blocking_records(domain: str, zone: dict[str, Any], token: str) -> str:
+def _blocking_records(domain: str, zone: dict[str, Any], token: str) -> str | None:
     """The address records of *domain* in *zone*, comma-joined.
 
     A custom domain needs its hostname free of address records: Cloudflare
     writes its own. A leftover `CNAME` to `{project}.pages.dev` is the one
     this lane meets, left by the Pages setup the move retires.
+
+    :return: The records, empty when the hostname holds none, or `None` when
+        the credential cannot read them, as a `wrangler login` session holds
+        no DNS scope.
     """
     try:
         records = api.call(f"/zones/{zone['id']}/dns_records?name={domain}", token)
     except CloudflareError:
-        return ""
+        return None
     return ", ".join(
         f"{record['type']} {record['name']} -> {record['content']}"
         for record in records
@@ -233,8 +237,9 @@ def _attach_custom_domain(
 
     Cloudflare writes the DNS record and the certificate itself, which the raw
     Pages API left undone. It refuses a hostname that holds an address record
-    already, so the call asks for the blocking record to be replaced, and a
-    refusal names the record to delete by hand.
+    created in the zone, with code `100117`, whatever the override flags ask.
+    A refusal names the record to delete by hand, or the hostname when the
+    credential cannot read DNS records.
 
     :return: `0` when the domain is (or is now) attached, `1` otherwise.
     """
@@ -274,8 +279,8 @@ def _attach_custom_domain(
         return 1
 
     body = {
-        # What wrangler itself sends outside a terminal: take over the
-        # record the hostname holds, whatever it points at.
+        # What wrangler itself sends outside a terminal. It does not clear a
+        # DNS record created in the zone: Cloudflare still refuses that one.
         "override_scope": True,
         "override_existing_origin": True,
         "override_existing_dns_record": True,
@@ -297,11 +302,16 @@ def _attach_custom_domain(
         )
     except CloudflareError as error:
         blocking = _blocking_records(domain, zone, token)
-        hand = (
-            f" Delete the record ({blocking}) and run this command again."
-            if blocking
-            else ""
-        )
+        if blocking is None:
+            hand = (
+                f" This credential cannot read DNS records: if {domain} holds an"
+                " A, AAAA or CNAME record, delete it in the DNS settings of the"
+                " zone, and run this command again."
+            )
+        elif blocking:
+            hand = f" Delete the record ({blocking}) and run this command again."
+        else:
+            hand = ""
         print_status(
             Status.NOTE,
             f"the API refused to attach {domain} to {worker!r}"

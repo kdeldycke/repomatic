@@ -300,6 +300,7 @@ def _domain_api(state, calls=None):
     routes: list = list(state.get("routes", []))
     records: list = list(state.get("records", []))
     attach_refuses = bool(state.get("attach_refuses", False))
+    dns_refuses = bool(state.get("dns_refuses", False))
 
     def call(path, token, method="GET", body=None):
         if calls is not None:
@@ -330,6 +331,8 @@ def _domain_api(state, calls=None):
                 return {"pattern": body["pattern"], "script": WORKER}
             return list(routes)
         if path == f"/zones/{ZONE['id']}/dns_records?name=example.com":
+            if dns_refuses:
+                raise CloudflareError("GET dns_records failed: HTTP 403")
             return list(records)
         raise AssertionError(f"unexpected call: {path}")
 
@@ -363,20 +366,7 @@ def test_attach_domain_makes_the_hostname_a_custom_domain(credentials, capsys):
         ],
     }
     assert "attached example.com" in capsys.readouterr().out
-
-
-def test_attach_domain_replaces_a_blocking_record(credentials, capsys):
-    """The leftover CNAME of the Pages setup is what the override is for."""
-    calls: list = []
-    state = {
-        "records": [{"type": "CNAME", "name": "example.com", "content": "x.pages.dev"}]
-    }
-    with patch.object(api, "call", side_effect=_domain_api(state, calls)):
-        exit_code = run_cloudflare_workers(
-            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
-        )
-    assert exit_code == 0
-    # The override settles the record, so the deploy never reads it.
+    # Only a refusal sends the command looking for a record to name.
     assert not [entry for entry in calls if "dns_records" in entry[1]]
 
 
@@ -396,6 +386,20 @@ def test_attach_domain_names_the_record_to_delete_when_the_api_refuses(
     output = capsys.readouterr().out
     assert "refused to attach" in output
     assert "CNAME example.com -> x.pages.dev" in output
+    assert "run this command again" in output
+
+
+def test_attach_domain_names_the_hostname_when_dns_is_unreadable(credentials, capsys):
+    """Without a DNS read, the hint names the hostname whose records block it."""
+    state = {"attach_refuses": True, "dns_refuses": True}
+    with patch.object(api, "call", side_effect=_domain_api(state)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.ATTACH_DOMAIN, domain="example.com"
+        )
+    assert exit_code == 1
+    output = capsys.readouterr().out
+    assert "cannot read DNS records" in output
+    assert "if example.com holds an A, AAAA or CNAME record" in output
     assert "run this command again" in output
 
 

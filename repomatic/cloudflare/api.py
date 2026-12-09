@@ -27,7 +27,7 @@ a laptop without a token ever landing on a command line:
 2. The OAuth token `wrangler login` stores locally.
 
 The account is settled in the same order. A token holding nothing but the
-Workers Editor role on one Worker still enumerates the account it belongs to
+Individual Workers Editor role on one Worker still enumerates the account it belongs to
 through `GET /accounts`; when that call needs a scope the token lacks,
 the `CLOUDFLARE_ACCOUNT_ID` repository variable names the account instead,
 which is not a credential and fits a variable. When a credential sees several

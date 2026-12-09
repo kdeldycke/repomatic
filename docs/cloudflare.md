@@ -31,13 +31,13 @@ The whole path, given nothing but a domain in a Cloudflare account and a reposit
 
    That job builds the tree, then runs `repomatic cloudflare-workers --deploy ./docs/_build`. The command generates the whole Wrangler config on each run: the assets directory, the pinned compatibility date, and the settings that make an assets-only Worker behave like the Pages project it replaces. Nothing of the deploy lives in the repository, and nothing lives server-side either, so there is no state to drift and no `wrangler.toml` to lie in a checkout for years. Two platform limits bound the upload: 25 MiB per file (see [files over 25 MiB](#files-over-25-mib)), and 20,000 files per version (100,000 on a paid plan).
 
-4. **Attach the domain**, once that deploy is green. Without `site.path-prefix`, this makes the domain a custom domain of the Worker; Cloudflare writes its DNS record and issues its certificate itself, replacing a record that blocks it where the API allows. A change to a route or a custom domain needs zone rights, so run it from the same `wrangler login` session:
+4. **Attach the domain**, once that deploy is green. Without `site.path-prefix`, this makes the domain a custom domain of the Worker; Cloudflare writes its DNS record and issues its certificate itself. It refuses a hostname that still holds an `A`, `AAAA` or `CNAME` record created in the zone (code `100117`), so delete that record first. A change to a route or a custom domain needs zone rights, so run it from the same `wrangler login` session:
 
    ```shell
    repomatic cloudflare-workers --attach-domain {domain}
    ```
 
-   It is idempotent, and a re-run reports what it finds.
+   It is idempotent, and a re-run reports what it finds. Then turn on **Always Use HTTPS** in the *SSL/TLS → Edge Certificates* settings of the zone, if it is off: a custom domain of a Worker answers plain HTTP with the page itself, not with a redirect.
 
 5. **Tell Sphinx where it now lives**, so every page carries a canonical URL naming the new host:
 
@@ -61,13 +61,13 @@ Every absolute self-link written against the old host has an extra hop in it now
 
 ## The token
 
-One secret, `CLOUDFLARE_API_TOKEN`, holding exactly one role: **Editor on the site's Worker**, at the *Individual Workers* scope. Nothing else.
+One secret, `CLOUDFLARE_API_TOKEN`, holding exactly one role: **Individual Workers → Editor**, in a policy scoped to **Specified Workers** → the site's Worker. Nothing else.
 
 That is the narrowest credential the product sells. Unlike Pages, whose only deploy permission was account-wide, a Workers role can sit on one Worker, so a leaked deploy token for one site can no longer edit every other site on the account. Two limits stay, both checked against Cloudflare's documentation on 2026-12-07: a per-Worker role applies only to a Worker that already exists (creating one needs the product-level Admin role, which is why `--create` runs from `wrangler login`), and it reaches no custom domain and no route, which the attach step sets once with a credential that can.
 
 The account resolves from the token at run time. A token holding nothing but a per-Worker role usually still enumerates its own account through `GET /accounts`; when it cannot, the `CLOUDFLARE_ACCOUNT_ID` repository variable names the account, which is not a credential and fits a variable. A credential seeing several accounts resolves by which one owns the Worker, and fails rather than guessing when that question has no single answer. Not storing the identifier anywhere is deliberate: it is a stable value visible in every dashboard URL, and deriving it at run time keeps it out of the secrets list and out of a public tree without costing anything.
 
-Create it account-owned, from the account's [token list](https://dash.cloudflare.com/?to=/:account/api-tokens). No link can pre-fill this token: a Cloudflare [template URL](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/) requires a permission, and a per-Worker role is picked in the form, never in the URL, so a link that carries only a name fills in nothing. Set all three values by hand: a name carrying the month (like `my-project-deploy-2026-12`), the role (Worker → the site's Worker → Editor, at the Individual Workers scope) and the one-year TTL. Avoid the tokens under **My Profile → API Tokens**: those are user-owned, die with the user, and their manual creation form defaults its permission dropdown to *User*, where the Workers roles do not even appear.
+Create it account-owned, from the account's [token list](https://dash.cloudflare.com/?to=/:account/api-tokens). No link can pre-fill this token: a Cloudflare [template URL](https://developers.cloudflare.com/fundamentals/api/how-to/account-owned-token-template/) requires a permission, and a per-Worker role is picked in the form, never in the URL, so a link that carries only a name fills in nothing. Set all three values by hand: a name carrying the month (like `my-project-deploy-2026-12`), the role (scope **Specified Workers** → the site's Worker, then **Individual Workers** → Editor) and the one-year TTL. A permission ticked under the default **Entire Account** scope stays in the policy when the scope changes, listed under *Other selected permissions*: untick it there, and check that the review lists *Individual Workers Editor* alone. Avoid the tokens under **My Profile → API Tokens**: those are user-owned, die with the user, and their manual creation form defaults its permission dropdown to *User*, where the Workers roles do not even appear.
 
 If a per-Worker token ever fails a deploy with error `10000` on a metadata read, retry once before changing anything: Cloudflare staff confirmed that failure was theirs and fixed it (2026-09). If it keeps failing, fall back to account-wide **Workers Scripts → Edit**, which reaches no more than the Pages permission it replaces: the [pre-filled form](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&name=my-project-deploy-2026-12) arrives with that permission already selected.
 
@@ -93,26 +93,36 @@ The runbook, run from the site's checkout once the `repomatic` upgrade pull requ
 
 1. Edit the config: set `site.deploy = "cloudflare-workers"`, rename `site.cloudflare-project` to `site.cloudflare-worker`, and delete `site.cloudflare-compatibility-date` and `site.cloudflare-placement`, which the generated config replaces.
 
-2. From a `wrangler login` session, create the Worker and mint the per-Worker token:
+2. From a `wrangler login` session, create the Worker:
 
    ```shell
    repomatic cloudflare-workers --create
-   gh secret set CLOUDFLARE_API_TOKEN --repo {owner}/{repo}
    ```
 
    If Cloudflare refuses the Worker name while the Pages project holds it, delete the Pages project first: the name is per-product, not account-global.
 
+   Then give the deploy token its new role. The short route edits the old *Cloudflare Pages → Edit* token in place, in the account's token list: delete its Pages policy, and add the role of [the token](#the-token). The secret keeps its value, so nothing is stored again, and step 9 has nothing to revoke. A new token takes `gh secret set CLOUDFLARE_API_TOKEN --repo {owner}/{repo}` instead.
+
 3. Merge the upgrade pull request and let the Docs run deploy the Worker. The Worker now serves the site at no public hostname yet.
 
-4. Delete the Pages project: `wrangler pages project delete {project}`. From this step on, the site is down.
+4. Delete the Pages project, through the API. Cloudflare refuses to delete a project that holds more than 100 deployments (code `8000076`) or a custom domain (code `8000028`), so empty it first. Any credential holding *Cloudflare Pages → Edit* works, like the OAuth token of `wrangler login` ({func}`~repomatic.cloudflare.api.wrangler_config_paths` says where it lives), which expires an hour after the wrangler command that last refreshed it. Every path below starts with `/accounts/{account_id}/pages/projects/{project}`:
 
-5. Attach the domain: `repomatic cloudflare-workers --attach-domain {domain}`. The Pages setup left a proxied `CNAME` to `{project}.pages.dev` on the hostname, which a custom domain refuses to sit on; the attach asks the API to replace that record, and names the record to delete by hand where the API will not. After this step the site is back.
+   1. `GET` the project, and keep its `canonical_deployment.id`: the production deployment.
+   2. `GET …/deployments?per_page=25`, then `DELETE …/deployments/{id}?force=true` for each one but production. Repeat until production is the last one. The site serves meanwhile. The [known issues](https://developers.cloudflare.com/pages/platform/known-issues/) page of Cloudflare holds scripts for this loop.
+   3. `DELETE …/domains/{domain}` for each custom domain that `GET …/domains` lists. From this call on, the site is down.
+   4. `DELETE` the project.
 
-6. Check the URLs that must survive: the home page, a deep page, a legacy `.html` link, a legacy `github.io` link, a missing page (it must serve `404.html` with status `404`), and one `_redirects` rule each. Then run `lint-repo`.
+5. Delete the record that the Pages setup left on the hostname, a proxied `CNAME` to `{project}.pages.dev`, in the DNS settings of the zone. The attach cannot replace it: Cloudflare refuses with code `100117` whatever the override flags ask, and a `wrangler login` session cannot read DNS records to name it.
 
-7. Revoke the old *Cloudflare Pages → Edit* token.
+6. Attach the domain: `repomatic cloudflare-workers --attach-domain {domain}`. The site comes back within minutes.
 
-A site under `site.path-prefix` takes one deviation: before step 5, delete the Worker that holds the routes of the prefix, because `--attach-domain` stops with a message naming it otherwise. The attach then adds the routes `{domain}/{prefix}/*` and `{domain}/{prefix}` to the site's own Worker, which serves the prefix the nest step moved the tree into.
+7. Turn on **Always Use HTTPS** for the zone, if it is off. Without it, the custom domain of a Worker answers plain HTTP with the page itself.
+
+8. Check the URLs that must survive: the home page over `http://` (it must redirect to HTTPS), a deep page, a legacy `.html` link, a legacy `github.io` link, a missing page (it must serve `404.html` with status `404`), and one `_redirects` rule each. Then run `lint-repo`.
+
+9. Revoke the old *Cloudflare Pages → Edit* token, unless step 2 edited it in place.
+
+A site under `site.path-prefix` deviates twice. It skips step 5, since the record of its host belongs to the site at the root. And before step 6, it deletes the Worker that holds the routes of the prefix, because `--attach-domain` stops with a message naming it otherwise. The attach then adds the routes `{domain}/{prefix}/*` and `{domain}/{prefix}` to the site's own Worker, which serves the prefix the nest step moved the tree into.
 
 A site deployed by its own workflow, not by the Docs workflow, takes another: its deploy command in that workflow changes from `wrangler pages deploy` to `repomatic cloudflare-workers --deploy`, any committed `wrangler.toml` is deleted, and the `repomatic` the workflow calls is repinned to the release that carries the Workers lane. Once every site of the account has moved, `wrangler pages project list` answers empty: that is the end state, and the last old *Cloudflare Pages → Edit* token is revoked with it.
 
@@ -214,7 +224,7 @@ It does, for free, and the whole mechanism is one field. Set the repository's Gi
 
 GitHub issues that redirect even though the domain resolves to Cloudflare rather than to GitHub, because the response comes from the `*.github.io` hostname and its certificate; the custom domain is only ever named in the `Location` header. The Pages settings screen may still complain that the domain does not resolve to GitHub, or fail to provision a certificate for it. Both are cosmetic here: neither is on the path of the redirect.
 
-That failed certificate has one visible consequence. GitHub cannot offer *Enforce HTTPS* for a domain it does not serve, so its `Location` names `http://`, and the browser is upgraded to HTTPS by Cloudflare on the next hop instead. A legacy link therefore lands in three redirects rather than one: `https://{owner}.github.io/{repo}/page.html` to `http://{domain}/page.html`, upgraded to HTTPS, then `307` to `/page` for the stripped extension. Every hop is permanent and cacheable, and it costs nothing on links written the current way, which is the argument for [rewriting them extensionless](#the-url-shape-changes-underneath-you) rather than leaving the redirect to absorb it.
+That failed certificate has one visible consequence. GitHub cannot offer *Enforce HTTPS* for a domain it does not serve, so its `Location` names `http://`, and Cloudflare upgrades the request to HTTPS on the next hop instead. That hop needs **Always Use HTTPS** on for the zone: without it, a custom domain of a Worker serves the page over plain HTTP. A legacy link therefore lands in three redirects rather than one: `https://{owner}.github.io/{repo}/page.html` to `http://{domain}/page.html`, upgraded to HTTPS, then `307` to `/page` for the stripped extension. Every hop is permanent and cacheable, and it costs nothing on links written the current way, which is the argument for [rewriting them extensionless](#the-url-shape-changes-underneath-you) rather than leaving the redirect to absorb it.
 
 Three things keep it working:
 
@@ -230,7 +240,7 @@ What is left is the repository advertising the old host itself: the GitHub homep
 
 The assets server guesses content types far better than its documentation suggests: mainstream and niche extensions alike arrive correctly typed without any rule. A `_headers` file should therefore carry only the measured exceptions, each rule existing because a live response was observed wrong, not because it might be. The same principle catches the opposite mistake: a format with no registered media type is honestly `application/octet-stream`, and "fixing" it would be the regression.
 
-A `/*` rule pinning `X-Content-Type-Options: nosniff` costs one line and makes the guarantee the site's own, so a host migration or a changed platform default cannot silently drop it.
+A `/*` rule pinning `X-Content-Type-Options: nosniff` costs one line and makes the guarantee the site's own, so a host migration or a changed platform default cannot silently drop it. Workers static assets send the header on no response of their own (checked 2026-12-09), so this site ships the rule in its `_headers`.
 
 Like `_redirects`, the file matches on path only, and it only means anything once Cloudflare serves it: nothing in a build proves an edge header works, so a suite that fetches the live site is the only real check.
 

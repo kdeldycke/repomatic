@@ -398,10 +398,10 @@ html_css_files = ["custom.css"]
 # `wrangler deploy` uploads and the only place each of these means
 # anything: `html_static_path` would bury them under `_static/`, where a crawler
 # never looks for `robots.txt`, neither host looks for `404.html`, and Cloudflare
-# never reads `_redirects`. An entry here also keeps its leading underscore,
-# unlike html_static_path, whose contents Sphinx re-roots. `_redirects` is inert
-# on GitHub Pages.
-html_extra_path = ["404.html", "_redirects", "robots.txt"]
+# never reads `_headers` or `_redirects`. An entry here also keeps its leading
+# underscore, unlike html_static_path, whose contents Sphinx re-roots. Both
+# underscore files are inert on GitHub Pages.
+html_extra_path = ["404.html", "_headers", "_redirects", "robots.txt"]
 # sphinx-sitemap defaults to a `{lang}{version}{link}` layout meant for sites
 # publishing several translations or versions side by side. This one publishes a
 # single tree, so anything but the bare link yields sitemap entries that 404.
