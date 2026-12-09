@@ -407,6 +407,24 @@ def test_command_error_defaults_its_stderr_to_the_message():
             True,
             id="network-down",
         ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/commits?sha=main&per_page=10":'
+            " dial tcp 192.0.2.80:443: connect: network is unreachable",
+            True,
+            id="network-unreachable",
+        ),
+        pytest.param(
+            'failed to get run: Get "https://api.github.com/repos/kiwi/orchard'
+            '/actions/runs/1": dial tcp 192.0.2.80:443: connect: no route to host',
+            True,
+            id="no-route",
+        ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/commits?sha=main&per_page=10":'
+            " dial tcp 192.0.2.80:443: i/o timeout",
+            True,
+            id="dial-timeout",
+        ),
         pytest.param(_SERVER_ERROR_STDERR, True, id="graphql-server-error"),
         pytest.param(
             "non-200 OK status code: 504 Gateway Timeout", True, id="graphql-504"

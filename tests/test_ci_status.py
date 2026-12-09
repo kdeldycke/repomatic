@@ -1666,6 +1666,21 @@ GATEWAY_TIMEOUT = (
             '/actions/runs/1": dial tcp 192.0.2.80:443: connect: network is down',
             id="network-down",
         ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/commits?sha=main&per_page=10":'
+            " dial tcp 192.0.2.80:443: connect: network is unreachable",
+            id="network-unreachable",
+        ),
+        pytest.param(
+            'failed to get run: Get "https://api.github.com/repos/kiwi/orchard'
+            '/actions/runs/1": dial tcp 192.0.2.80:443: connect: no route to host',
+            id="no-route",
+        ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/commits?sha=main&per_page=10":'
+            " dial tcp 192.0.2.80:443: i/o timeout",
+            id="dial-timeout",
+        ),
     ),
 )
 def test_watch_skips_a_poll_that_fails_transiently(stderr, caplog):

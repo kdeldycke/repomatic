@@ -124,17 +124,22 @@ _TRANSIENT_CONNECTION_MARKERS = (
     "connection reset by peer",
     "net/http: TLS handshake timeout",
     "network is down",
+    "connect: network is unreachable",
+    "connect: no route to host",
+    "i/o timeout",
 )
-"""A connection to a resolved host that failed, as `gh` reports it.
+"""A connection that failed on its way to the host, as `gh` reports it.
 
 `gh` prints `net/http: TLS handshake timeout` when the server, or a proxy on the
 way to it, accepts the connection but does not finish the handshake in time. It
 prints `read: connection reset by peer` when one of them drops an open
 connection, and `connect: network is down` when the network of the machine drops,
-like a phone hotspot that loses its signal. These errors name no HTTP status, but
-the host name resolved, which a `gh` that cannot start never does, and the next
-call opens a new connection. The other network errors stay final, like a host
-name that does not resolve."""
+like a phone hotspot that loses its signal. A network that loses its route prints
+`connect: network is unreachable` or `connect: no route to host`, and one that
+stops answering prints `i/o timeout`. These errors name no HTTP status, but a
+`gh` that cannot start never prints them, and the next call opens a new
+connection. The other network errors stay final, like a host name that does not
+resolve."""
 
 _TRANSIENT_SERVER_MARKERS = ("Something went wrong while executing your query",)
 """GitHub's GraphQL answer to a query that failed on the server side.
