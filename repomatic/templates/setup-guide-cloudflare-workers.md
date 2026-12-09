@@ -21,7 +21,7 @@ footer: false
    | **Permissions**      | Worker → `$repo_name` → Editor (Individual Workers scope) |
    | **Token expiration** | 1 year *(set by hand)*                                    |
 
-   The token reaches one Worker alone. If a deploy fails on it, retry once, then fall back to account-wide Workers Scripts → Edit.
+   The URL prefills the name only: a per-Worker scope is picked in the form, never the URL. The token reaches one Worker alone. If a deploy fails on it, retry once, then fall back to the **[pre-filled account-wide form](https://dash.cloudflare.com/?to=/:account/api-tokens&permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%5D&name=$token_name)**, which selects Workers Scripts → Edit for the whole account.
 
 3. Store the token as a repository secret:
 

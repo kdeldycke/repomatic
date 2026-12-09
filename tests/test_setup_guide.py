@@ -982,7 +982,7 @@ def test_setup_guide_asks_about_the_configured_host_only(
 
 
 def test_setup_guide_prefills_a_dated_token_name(tmp_path, monkeypatch):
-    """The token form arrives named and dated, with nothing left to type.
+    """Both token forms arrive named and dated, with nothing left to type.
 
     Cloudflare's token list shows what each token can do and never how old it
     is, so the month has to be carried in the name or a one-year expiry has
@@ -993,8 +993,8 @@ def test_setup_guide_prefills_a_dated_token_name(tmp_path, monkeypatch):
         result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
     assert result.exit_code == 0
     stamped = f"papaya-deploy-{datetime.now(UTC):%Y-%m}"
-    # Once in the pre-filled form's `name=`, once naming it in the prose.
-    assert bodies[0].count(stamped) == 2
+    # Twice in the two pre-filled forms' `name=`, once naming it in the prose.
+    assert bodies[0].count(stamped) == 3
 
 
 @pytest.mark.parametrize(
