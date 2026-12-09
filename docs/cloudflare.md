@@ -73,7 +73,7 @@ If a per-Worker token ever fails a deploy with error `10000` on a metadata read,
 
 One trap is worth writing down because it looks exactly like a broken credential. `GET /user/tokens/verify` is user-scoped, so an account-owned token (the `cfat_` prefix) answers **HTTP 401 "Invalid API Token"** there while every Worker call succeeds. A verify step is therefore the wrong thing to gate a script on: prove the credential against the Worker it is meant to touch instead, which is what every deploy does implicitly.
 
-Cloudflare sends no expiry warning for API tokens, so the deploy does: each run reads the token's expiry and emits a warning annotation a month ahead, and the Docs workflow's monthly run turns a lapsed token into a red run and an email.
+Cloudflare sends no expiry warning for API tokens, so the deploy does: each run reads the token's expiry and emits a warning annotation a month ahead, and the Docs workflow's monthly run turns a lapsed token into a red run and an email. A run that cannot read the expiry warns too, naming what each verify endpoint answered.
 
 ### Rotating the token
 

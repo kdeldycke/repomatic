@@ -317,23 +317,34 @@ def account(token: str, worker: str) -> str:
 
 
 def token_expiry_warning(token: str, account_id: str) -> str | None:
-    """Warn when the credential expires soon.
+    """Warn when the credential expires soon, or when its expiry is unreadable.
 
     Best effort by design, and it must never fail a run: the account-scoped
     verify endpoint answers for account-owned tokens, the user-scoped one for
     user tokens, and each rejects the other kind. A credential that verifies
-    nowhere still deploys fine, so an unreadable expiry is silence, not an
-    error.
+    nowhere still deploys fine, so an unreadable expiry is a warning, not an
+    error. Silence would read as a token far from its expiry.
 
     :param token: The credential, from {func}`api_token`.
     :param account_id: The account, from {func}`account`.
-    :return: The warning, or `None` when the expiry is far, absent or
-        unreadable.
+    :return: The warning, or `None` when the expiry is far or absent.
     """
-    for path in (f"/accounts/{account_id}/tokens/verify", "/user/tokens/verify"):
+    refusals: list[str] = []
+    for scope, path in (
+        ("account", f"/accounts/{account_id}/tokens/verify"),
+        ("user", "/user/tokens/verify"),
+    ):
         try:
             result = call(path, token)
-        except CloudflareError:
+        except CloudflareError as error:
+            # The status alone: the message also carries the body of the
+            # answer, over several lines.
+            answer = (
+                f"HTTP {error.status}"
+                if isinstance(error, CloudflareHTTPError)
+                else "no usable answer"
+            )
+            refusals.append(f"{scope} endpoint: {answer}")
             continue
         # A verified token with no expiry recorded never expires, so there is
         # nothing to count down to.
@@ -352,7 +363,10 @@ def token_expiry_warning(token: str, account_id: str) -> str | None:
             " replacement, update the CLOUDFLARE_API_TOKEN secret, verify with"
             " a real deploy, then revoke the old token."
         )
-    return None
+    return (
+        f"cannot read the API token's expiry ({', '.join(refusals)}), so no"
+        " deploy warns before it lapses. Track its expiry date by hand."
+    )
 
 
 def zone_for(domain: str, token: str) -> dict[str, Any] | None:

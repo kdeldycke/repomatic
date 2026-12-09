@@ -97,7 +97,7 @@ def _api(worker_exists, calls=None, verify_token=True):
             return SOLO_ACCOUNT
         if path.endswith("/tokens/verify"):
             if not verify_token:
-                raise CloudflareError("GET failed: HTTP 401")
+                raise CloudflareHTTPError(f"GET {path} failed: HTTP 401", 401)
             return {"id": "token-id", "status": "active"}
         if path.endswith(f"/workers/services/{WORKER}"):
             if not worker_exists:
@@ -242,6 +242,22 @@ def test_deploy_warns_a_month_before_the_token_expires(
         )
     assert exit_code == 0
     assert "::warning::the API token expires in 5 days." in capsys.readouterr().out
+
+
+def test_deploy_warns_when_the_token_expiry_is_unreadable(
+    credentials, deployed, tmp_path, capsys
+):
+    """The deploy goes on: an unreadable expiry costs the countdown, not the run."""
+    with patch.object(api, "call", side_effect=_api(True, verify_token=False)):
+        exit_code = run_cloudflare_workers(
+            WORKER, WorkersMode.DEPLOY, directory=tmp_path
+        )
+    assert exit_code == 0
+    assert deployed
+    assert (
+        "::warning::cannot read the API token's expiry (account endpoint: HTTP 401,"
+        " user endpoint: HTTP 401)"
+    ) in capsys.readouterr().out
 
 
 # ----- The create mode
@@ -687,14 +703,21 @@ def test_token_expiry_warning_counts_the_hours_of_a_last_day():
     assert "in 5 hours" in warning
 
 
-def test_token_expiry_warning_never_fails_the_run():
-    """A credential that verifies nowhere still deploys fine: silence, not error."""
+def test_token_expiry_warning_names_an_unreadable_expiry():
+    """A credential that verifies nowhere gets a warning, never an error."""
 
     def call(path, token, method="GET", body=None):
-        raise CloudflareError("HTTP 401")
+        if path == "/accounts/orchard/tokens/verify":
+            raise CloudflareHTTPError(f"GET {path} failed: HTTP 403", 403)
+        raise CloudflareError(f"GET {path} failed: timed out")
 
     with patch.object(api, "call", side_effect=call):
-        assert token_expiry_warning("token", "orchard") is None
+        warning = token_expiry_warning("token", "orchard")
+    assert warning is not None
+    assert warning.startswith(
+        "cannot read the API token's expiry (account endpoint: HTTP 403,"
+        " user endpoint: no usable answer)"
+    )
 
 
 # ----- The transport
