@@ -80,9 +80,9 @@ Cloudflare sends no expiry warning for API tokens, so the deploy does: each run 
 Create the replacement before revoking the incumbent, so no window exists where a push cannot deploy.
 
 1. Create the new token as above, with a fresh one-year TTL and a name carrying the new date.
-2. Update the secret without the value entering a shell history or a terminal transcript, straight from the clipboard:
+2. Update the secret, and paste the token at the hidden prompt that the command opens, so the value enters no shell history and no terminal transcript:
    ```shell
-   pbpaste | gh secret set CLOUDFLARE_API_TOKEN --repo owner/repo
+   gh secret set CLOUDFLARE_API_TOKEN --repo {owner}/{repo}
    ```
 3. Verify with a real run before revoking anything: dispatch the Docs workflow and watch the deploy step complete. A too-narrow scope fails there, and the previous version keeps serving.
 4. Only then delete the old token.
