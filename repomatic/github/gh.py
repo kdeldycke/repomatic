@@ -127,6 +127,10 @@ _TRANSIENT_CONNECTION_MARKERS = (
     "connect: network is unreachable",
     "connect: no route to host",
     "i/o timeout",
+    "operation timed out",
+    "connection timed out",
+    "unexpected EOF",
+    "Bad Gateway",
 )
 """A connection that failed on its way to the host, as `gh` reports it.
 
@@ -136,10 +140,14 @@ prints `read: connection reset by peer` when one of them drops an open
 connection, and `connect: network is down` when the network of the machine drops,
 like a phone hotspot that loses its signal. A network that loses its route prints
 `connect: network is unreachable` or `connect: no route to host`, and one that
-stops answering prints `i/o timeout`. These errors name no HTTP status, but a
-`gh` that cannot start never prints them, and the next call opens a new
-connection. The other network errors stay final, like a host name that does not
-resolve."""
+stops answering prints `i/o timeout`. A read that gets no answer prints
+`read: operation timed out` on macOS and `read: connection timed out` on Linux,
+and a connection closed in the middle of an answer prints `unexpected EOF`. A
+proxy that cannot reach the host answers its `CONNECT` with a `502`, which `gh`
+prints as a bare `Bad Gateway`, with no `HTTP` before it. These errors name no
+HTTP status, but a `gh` that cannot start never prints them, and the next call
+opens a new connection. The other network errors stay final, like a host name
+that does not resolve."""
 
 _TRANSIENT_SERVER_MARKERS = ("Something went wrong while executing your query",)
 """GitHub's GraphQL answer to a query that failed on the server side.

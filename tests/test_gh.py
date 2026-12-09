@@ -425,6 +425,32 @@ def test_command_error_defaults_its_stderr_to_the_message():
             True,
             id="dial-timeout",
         ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/actions/runs/1/jobs'
+            '?per_page=100": read tcp 192.0.2.7:51830->192.0.2.80:443: read:'
+            " operation timed out",
+            True,
+            id="read-timeout-macos",
+        ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/actions/runs/1/jobs'
+            '?per_page=100": read tcp 192.0.2.7:51830->192.0.2.80:443: read:'
+            " connection timed out",
+            True,
+            id="read-timeout-linux",
+        ),
+        pytest.param(
+            'failed to get run: Get "https://api.github.com/repos/kiwi/orchard'
+            '/actions/workflows/7": unexpected EOF',
+            True,
+            id="answer-cut-short",
+        ),
+        pytest.param(
+            'Get "https://api.github.com/repos/kiwi/orchard/commits?sha=main&per_page=10":'
+            " Bad Gateway",
+            True,
+            id="proxy-bad-gateway",
+        ),
         pytest.param(_SERVER_ERROR_STDERR, True, id="graphql-server-error"),
         pytest.param(
             "non-200 OK status code: 504 Gateway Timeout", True, id="graphql-504"

@@ -795,6 +795,29 @@ def test_read_ci_status_reads_on_past_a_run_it_cannot_read():
     assert status.unreadable == {"tests.yaml": BAD_GATEWAY}
 
 
+def test_read_ci_status_skips_a_workflow_github_does_not_know():
+    """A workflow file the checkout holds but GitHub does not has no run.
+
+    Its run listing answers `404`, which must not end the read of the others.
+    """
+    serve = _gh(
+        [TIP_SHA],
+        {TIP_SHA: [_run_entry(42, "tests.yaml")]},
+        details={42: _detail(TIP_SHA, GREEN_JOB)},
+    )
+
+    def dispatch(args, **_kwargs):
+        if args[0] == "api" and "/actions/workflows/harvest.yaml/runs" in args[1]:
+            raise GhCommandError("gh: Not Found (HTTP 404)")
+        return serve(args)
+
+    with patch("repomatic.github.gh.run_gh_command", side_effect=dispatch) as mock:
+        status = read_ci_status(["tests.yaml", "harvest.yaml"], "main")
+    assert _called(mock, "actions/workflows/harvest.yaml/runs")
+    assert [run.run_id for run in status.runs] == [42]
+    assert status.unreadable == {}
+
+
 def test_read_ci_status_ends_on_a_run_error_that_lasts():
     """An error that no new poll clears still ends the read."""
     runs_by_sha = {TIP_SHA: [_run_entry(42, "tests.yaml")]}

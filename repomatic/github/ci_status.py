@@ -664,10 +664,18 @@ def latest_run(workflow: str, branch: str) -> RunStatus | None:
     :return: The run, or `None` when the workflow has none in the listing
         window. An empty listing is not proof the workflow was filtered out:
         GitHub can sit on a push event for hours before materializing a run.
+        `None` too when GitHub knows no workflow of that name, like a file of
+        the checkout that was never pushed: its run listing answers `404`.
     """
     # `strict`: an unreachable `gh` must fail the read rather than report the
     # workflow as run-less, which `/babysit-ci` would read as a green hole.
-    runs = workflow_runs(workflow, branch, strict=True)
+    try:
+        runs = workflow_runs(workflow, branch, strict=True)
+    except GhCommandError as error:
+        if error.status != 404:
+            raise
+        logging.info(f"GitHub knows no {workflow} workflow, so it has no run.")
+        return None
     if not runs:
         return None
     return _run_status(int(runs[0]["id"]), workflow)
