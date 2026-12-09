@@ -982,19 +982,23 @@ def test_setup_guide_asks_about_the_configured_host_only(
 
 
 def test_setup_guide_prefills_a_dated_token_name(tmp_path, monkeypatch):
-    """Both token forms arrive named and dated, with nothing left to type.
+    """The token name carries its month, in the table and in the fallback form.
 
     Cloudflare's token list shows what each token can do and never how old it
     is, so the month has to be carried in the name or a one-year expiry has
     nothing to be read against.
+
+    A template URL that names no permission fills in nothing, not even the
+    name, so no link may carry a name alone.
     """
     _site_project(tmp_path, monkeypatch, "cloudflare-workers")
     with _offline_setup_guide() as (_lifecycle, bodies):
         result = _invoke(["setup-guide", "--has-pat", "--repo", REPO_SLUG])
     assert result.exit_code == 0
     stamped = f"papaya-deploy-{datetime.now(UTC):%Y-%m}"
-    # Twice in the two pre-filled forms' `name=`, once naming it in the prose.
-    assert bodies[0].count(stamped) == 3
+    # Once in the table, once in the account-wide form's `name=`.
+    assert bodies[0].count(stamped) == 2
+    assert "api-tokens&name=" not in bodies[0]
 
 
 @pytest.mark.parametrize(
