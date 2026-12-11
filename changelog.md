@@ -40,6 +40,7 @@
 - The bundled `sphinx-docs` agent now lists `click_extra.config_docstring_heading`, which fails the build on a Markdown heading in a `{click:config}` option docstring.
 - The bundled `sphinx-docs` agent now pins `COLUMNS` in a `{python:run}` block that renders a help screen, which otherwise takes the width of the build host.
 - The bundled `typos` config now accepts `unparseable`, a valid spelling of `unparsable`.
+- The bundled `typos` config no longer rewrites `Contents/MacOS`, the folder that holds the executable of a macOS app bundle.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
 - Fix `repomatic init` warning about local edits in a skill or agent copy that differs from the bundled one only by its CRLF line endings.

@@ -20,7 +20,15 @@ default.extend-identifiers = { Github = "GitHub", IOS = "iOS", Javascript = "Jav
 # in any case, and a pattern without the flag matches only the case it spells.
 default.extend-words = { astroid = "astroid", certifi = "certifi", oject = "oject", sur = "sur", unparseable = "unparseable" }
 # Skip content between <!-- typos:off --> and <!-- typos:on --> markers.
-default.extend-ignore-re = [ "(?s)<!-- typos:off -->.*?<!-- typos:on -->" ]
+default.extend-ignore-re = [
+  "(?s)<!-- typos:off -->.*?<!-- typos:on -->",
+  # `Contents/MacOS` is the folder of a macOS app bundle that holds its
+  # executable. The `MacOS` correction of `extend-identifiers` rewrites it to
+  # `macOS`, a folder no bundle has, so a case-sensitive volume misses the
+  # executable. Anchored on the `Contents` parent, in a path or a `pathlib`
+  # join, which keeps a standalone `MacOS` checked.
+  "\\bContents\\W{1,5}MacOS\\b",
+]
 # Check hidden files and directories too, which typos skips by default: the
 # `.github/` workflows and the `.claude/` agents and skills live there.
 files.ignore-hidden = false

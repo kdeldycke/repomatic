@@ -404,7 +404,17 @@ default.extend-identifiers = { Github = "GitHub", IOS = "iOS", Javascript = "Jav
 # in any case, and a pattern without the flag matches only the case it spells.
 default.extend-words = { astroid = "astroid", certifi = "certifi", oject = "oject", sur = "sur", unparseable = "unparseable", Contribuer = "Contribuer", quater = "quater" }
 # Skip content between <!-- typos:off --> and <!-- typos:on --> markers.
-default.extend-ignore-re = [ "(?s)<!-- typos:off -->.*?<!-- typos:on -->", "\\{qeury\\}", 'base32 "[0-9a-z]{52}"' ]
+default.extend-ignore-re = [
+  "(?s)<!-- typos:off -->.*?<!-- typos:on -->",
+  # `Contents/MacOS` is the folder of a macOS app bundle that holds its
+  # executable. The `MacOS` correction of `extend-identifiers` rewrites it to
+  # `macOS`, a folder no bundle has, so a case-sensitive volume misses the
+  # executable. Anchored on the `Contents` parent, in a path or a `pathlib`
+  # join, which keeps a standalone `MacOS` checked.
+  "\\bContents\\W{1,5}MacOS\\b",
+  "\\{qeury\\}",
+  'base32 "[0-9a-z]{52}"',
+]
 default.extend-ignore-identifiers-re = [
   # error: `WARNIN` should be `WARNING`
   #     ╭▸ ./tests/test_lint_changelog.py:533:46
