@@ -1349,27 +1349,27 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "df2dc6a7c8c0d094512e96e03318154d7412d7b405bc34dcf09a4508357cfdee",
+        ): "3ffda97c1aaaf5bb7a5feb769a5ecd33abacc6bba2fd0ee78eefc97f73fdb823",
         (
             LINUX,
             X86_64,
-        ): "5409e32eb17b47e0d1d9bbf213b749eba1f9c35d8b18fbd2ee55971157918a57",
+        ): "9a81ccc455f1705939cd3220f8b5bc77cd726e2ab81cb7e9e60ecf1b1421bfc6",
         (
             MACOS,
             AARCH64,
-        ): "7c046458c6505ebb043f2e3402f17fbe185bf311e288ed51ed80cc38b102c6f5",
+        ): "2021b7210f3c6325b815ad53b2dbc6a51cad3938780968b938e992039abe24a4",
         (
             MACOS,
             X86_64,
-        ): "3613b6c703fdbbdb6353a350f245de8910dd81cf5af292b7df39054ea003a739",
+        ): "9c30ff311ce77153e89357f8149fcdaf8241290269f727250a08a334e94d4fdc",
         (
             WINDOWS,
             AARCH64,
-        ): "eb4dd23f78c449218ba0d014ec0220c2abb7992b40ef112306785c806a1c537e",
+        ): "af20f6408bd42ed3562188fbe47f836fd318f82e371c2ec585ed3f0553dd8fb2",
         (
             WINDOWS,
             X86_64,
-        ): "12ecf4622bd324046a4e2f0f469fb7c79254d77280277082a187183fa591b48a",
+        ): "446814a3b7984c30b6dd97691ce5be77656f1971ca682d3d8c367d0ea09a95ff",
     },
     "gh": {
         (
@@ -1519,71 +1519,71 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "12b331c1d2db6b9eb13cfca64306b1b157a86eb69db83023e261eaa7e7c14588",
+        ): "ce1d8583a588c1065afc6808ee2d80746d463228323281e625300b3c5df35491",
         (
             LINUX,
             X86_64,
-        ): "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
+        ): "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
         (
             MACOS,
             AARCH64,
-        ): "56affdd8de5527894dca6dc3d7e0a99a873b0f004d7aabc30ae407d3f48b0a79",
+        ): "4ea9ce683eb2a3350fb87940161b0c2c15e5d98dff3f410860401c9c9664c11a",
         (
             MACOS,
             X86_64,
-        ): "3c89db4edcab7cf1c27bff178882e0f6f27f7afdf54e859fa041fca10febe4c6",
+        ): "31b90f7479ff233e612e5a30b8120bd16194bc7453e9dfdbec40328ad791850a",
         (
             WINDOWS,
             X86_64,
-        ): "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e",
+        ): "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
     },
     "shfmt": {
         (
             LINUX,
             AARCH64,
-        ): "5f2db09dae91fca848f7adbdd014632e921a383863a2ad7e0450ad3aba0c6489",
+        ): "80d76b688845a088c186a33842ab92678de473535e8c4a52a8777d0c69bd435a",
         (
             LINUX,
             X86_64,
-        ): "76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf",
+        ): "f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41",
         (
             MACOS,
             AARCH64,
-        ): "b7c872db63553ccffc7253aba3ed7d4885a27d83f1ba567b1138c6315a5847e5",
+        ): "f47c095e05b61181986ae2043ff5025b6b7232ac194a75f519ab3f8e364653a9",
         (
             MACOS,
             X86_64,
-        ): "d33eee0da0f92835b3562e9767a05cee7e4eaeef47daa03bfd09da17b4b590a6",
+        ): "443074cbeda9421d3733e33f2600f918f92a0e3386dfd012379a7c933f06e89d",
         (
             WINDOWS,
             X86_64,
-        ): "13629ce28442ca80b6b5a819f7574ab39e1c28c6e26734ca816c9714e04851df",
+        ): "78a8d36b2e43fb791f47e34a8185f0252da0111dba89f86bc66482d0815859a5",
     },
     "typos": {
         (
             LINUX,
             AARCH64,
-        ): "f2f54b567f5f4688f000f1bf85c585ee22cce3b55befc9418bcdd4c5adc16595",
+        ): "836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6",
         (
             LINUX,
             X86_64,
-        ): "3b13d1291281d39d01822e54035636487a7a0f228e70097899b1e33aeb0e7e93",
+        ): "e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681",
         (
             MACOS,
             AARCH64,
-        ): "b8e7b8b81f28cc808fd763b6d935536e15ba1ef72613bbb6d628b58a891da7ef",
+        ): "a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717",
         (
             MACOS,
             X86_64,
-        ): "2c1e5cd3be644005d27543d7d83a32dbba36eb285bc12678818709938a63a988",
+        ): "5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2",
         (
             WINDOWS,
             AARCH64,
-        ): "02e5999a19d090eeb48b6b4b74cba939e38de1e56507c48d4ce9b61ab976bc9f",
+        ): "0f9b02f7f239fd09bcf0dca56fea07a23aec82d1cbd0f2d2b2eb1320de38eb48",
         (
             WINDOWS,
             X86_64,
-        ): "ab79036832cea0f2a21aa947731d39512250cc0f7a6a2f6add26262738a8cc11",
+        ): "275d91f4f695cd26a1f296154e4073ff1efbbe7ebbdd6d041ed5cd5dd96ebf1b",
     },
 }
 """Tool name to platform-keyed SHA-256 hex digest mapping.
@@ -1595,16 +1595,16 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 """
 
 VERSIONS: dict[str, str] = {
-    "biome": "2.6.9",
+    "biome": "2.6.10",
     "gh": "2.106.0",
     "gitleaks": "8.30.1",
     "jactionlint": "2.7.0",
     "labelmaker": "0.6.5",
     "lychee": "0.24.2",
     "oxipng": "10.2.1",
-    "shellcheck": "0.11.0",
-    "shfmt": "3.14.1",
-    "typos": "1.52.2",
+    "shellcheck": "0.12.0",
+    "shfmt": "3.15.0",
+    "typos": "1.53.0",
 }
 """Tool name to the version each checksum set was computed for.
 
@@ -1698,7 +1698,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         ),
         default_paths="json_files",
         display_name="Biome",
-        version="2.6.9",
+        version="2.6.10",
         source_url="https://github.com/biomejs/biome",
         tag_pattern=r"^@biomejs/biome@(?P<version>.+)$",
         config_docs_url="https://biomejs.dev/reference/configuration/",
@@ -1771,7 +1771,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "bump-my-version": ToolSpec(
         name="bump-my-version",
-        version="1.8.4",
+        version="1.8.7",
         reads_pyproject=True,
         pyproject_table="bumpversion",
         source_url="https://github.com/callowayproject/bump-my-version",
@@ -2169,11 +2169,11 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         # would pin a second, independently-drifting ruff version in this
         # environment, letting the two jobs fight over the same code blocks.
         with_packages=(
-            "mdformat_admon==2.1.1",
+            "mdformat_admon==2.1.2",
             "mdformat-config==0.2.1",
             "mdformat_deflist==0.1.4",
             "mdformat_footnote==0.1.3",
-            "mdformat-front-matters==2.0.0",
+            "mdformat-front-matters==2.2.0",
             "mdformat-gfm==1.0.0",
             "mdformat_gfm_alerts==2.1.0",
             "mdformat_myst==0.3.0",
@@ -2233,7 +2233,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "nuitka": ToolSpec(
         name="nuitka",
         display_name="Nuitka",
-        version="4.4",
+        version="4.4.1",
         package="nuitka[onefile]",
         source_url="https://github.com/Nuitka/Nuitka",
         config_docs_url="https://nuitka.net/doc/user-manual.html",
@@ -2343,7 +2343,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "pyproject-fmt": ToolSpec(
         name="pyproject-fmt",
         default_paths="pyproject_files",
-        version="2.31.2",
+        version="2.31.4",
         source_url="https://github.com/tox-dev/pyproject-fmt",
         config_docs_url="https://pyproject-fmt.readthedocs.io/en/latest/",
         cli_docs_url="https://pyproject-fmt.readthedocs.io/en/latest/",
@@ -2419,7 +2419,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         name="shellcheck",
         display_name="ShellCheck",
         default_paths="shfmt_files",
-        version="0.11.0",
+        version="0.12.0",
         source_url="https://github.com/koalaman/shellcheck",
         config_docs_url="https://github.com/koalaman/shellcheck/wiki/Directive",
         cli_docs_url="https://github.com/koalaman/shellcheck/blob/master/shellcheck.1.md",
@@ -2473,7 +2473,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "shfmt": ToolSpec(
         name="shfmt",
         default_paths="shfmt_files",
-        version="3.14.1",
+        version="3.15.0",
         source_url="https://github.com/mvdan/sh",
         config_docs_url="https://github.com/mvdan/sh/blob/master/cmd/shfmt/shfmt.1.scd",
         cli_docs_url="https://github.com/mvdan/sh#shfmt",
@@ -2521,7 +2521,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "ty": ToolSpec(
         name="ty",
-        version="1.0.0",
+        version="1.1.0",
         source_url="https://github.com/astral-sh/ty",
         config_docs_url="https://docs.astral.sh/ty/reference/configuration/",
         cli_docs_url="https://docs.astral.sh/ty/reference/cli/",
@@ -2575,7 +2575,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "typos": ToolSpec(
         name="typos",
-        version="1.52.2",
+        version="1.53.0",
         source_url="https://github.com/crate-ci/typos",
         config_docs_url="https://github.com/crate-ci/typos/blob/master/docs/reference.md",
         cli_docs_url="https://github.com/crate-ci/typos/blob/master/docs/reference.md",
@@ -2683,7 +2683,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "wrangler": ToolSpec(
         name="wrangler",
         display_name="Wrangler",
-        version="4.169.1",
+        version="4.171.0",
         npm=NpmSpec(),
         source_url="https://github.com/cloudflare/workers-sdk",
         # The monorepo tags each package of it, like `wrangler@4.150.0`: the
