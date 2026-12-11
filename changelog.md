@@ -1,9 +1,6 @@
 # Changelog
 
-## [`9.0.0.dev0` (unreleased)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...main)
-
-> [!WARNING]
-> This version is **not released yet** and is under active development.
+## [`9.0.0` (2026-12-11)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v9.0.0)
 
 - **Breaking:** Replace the `cloudflare-pages` site target with `cloudflare-workers`, which deploys the built site to a Cloudflare Worker with static assets. Move each site with the migration steps of the Cloudflare page.
 - **Breaking:** Rename `repomatic cloudflare-pages` to `repomatic cloudflare-workers`, which adds `--deploy` and drops `--apply`, `--check` and `--dump`.
