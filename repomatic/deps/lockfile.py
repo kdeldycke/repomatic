@@ -102,12 +102,12 @@ class LockSpecifiers:
 def _read_lock(lock_path: Path) -> Mapping[str, Any]:
     """Parse *lock_path* through the shared TOML cache.
 
-    The parse is memoized per file identity (see
+    The parse is memoized per file content (see
     {func}`~repomatic.pyproject.cached_toml`), so however many passes a command
-    makes over the same lock, the document is decoded once. Every rewrite of the
-    file (`uv lock` itself, a byte-level restore) moves that identity, which
-    keeps the cache honest across the upgrade-then-diff flows. Treat the result
-    as read-only.
+    makes over the same lock, the document is parsed once. The upgrade-then-diff
+    flows rely on every rewrite of the file (`uv lock` itself, a byte-level
+    restore) to re-parse, including one that keeps the size and the modification
+    time. Treat the result as read-only.
 
     :param lock_path: Path to the `uv.lock` file.
     :return: The parsed document, or an empty mapping when the file is absent.

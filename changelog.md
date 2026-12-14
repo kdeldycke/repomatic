@@ -54,6 +54,7 @@
 - Fix `ci-status` failing with `HTTP 404` on a workflow file that the checkout holds but GitHub does not: it now skips that workflow.
 - Fix `fix-vulnerable-deps` bumping a package past its cooldown without fixing any of its advisories, like when uv keeps the vulnerable release for older Pythons.
 - Fix `repomatic audit` naming the wrong version for a Dependabot alert on a package locked at several versions, and listing an alert whose fix the lock already holds.
+- Fix commands reading an outdated `pyproject.toml` or `uv.lock` after a rewrite that kept its size and modification time.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)
 

@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import os
 from textwrap import dedent
 
 import pytest
@@ -226,6 +227,23 @@ def test_cached_toml_parses_once_per_version_of_the_file(tmp_path):
     second = cached_toml(path)
     assert second is not first
     assert second["project"]["name"] == "figs"
+
+
+def test_cached_toml_sees_a_rewrite_that_keeps_the_size_and_the_time(tmp_path):
+    """A rewrite re-parses even when the size and the modification time stay.
+
+    A filesystem with a coarse clock can stamp two quick writes with the same
+    time, and a one-word swap keeps the size.
+    """
+    path = tmp_path / "orchard.toml"
+    path.write_text('basket = "plums"\n', encoding="UTF-8")
+    before = path.stat()
+    assert cached_toml(path)["basket"] == "plums"
+    path.write_text('basket = "pears"\n', encoding="UTF-8")
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    after = path.stat()
+    assert (after.st_mtime_ns, after.st_size) == (before.st_mtime_ns, before.st_size)
+    assert cached_toml(path)["basket"] == "pears"
 
 
 def test_cached_toml_raises_on_a_missing_or_broken_file(tmp_path):

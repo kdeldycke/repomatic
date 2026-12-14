@@ -49,13 +49,20 @@ Each entry pairs a file name with the path of the table holding
 `[tool.bumpversion]` table of `pyproject.toml`.
 """
 
-_TOML_CACHE: dict[Path, tuple[int, int, Any]] = {}
+_TOML_CACHE: dict[Path, tuple[str, Any]] = {}
 """Parsed TOML documents, keyed by absolute path.
 
-Each value pairs the parse with the `(st_mtime_ns, st_size)` identity of the
-bytes it came from, so an edited file (a test rewriting its fixture, a sync
-job upserting a key, `uv lock` rewriting the lock) re-parses, while the dozens
-of reads a single invocation makes hit the cache.
+Each value pairs the parse with the text it came from. Every read compares the
+text of the file with that copy, so an edited file (a test rewriting its
+fixture, a sync job upserting a key, `uv lock` rewriting the lock) re-parses,
+while the dozens of reads a single invocation makes skip the parse.
+
+```{note}
+A `(st_mtime_ns, st_size)` stat identity misses some rewrites. A filesystem
+stamps file times with a coarse clock, like the clock tick on Windows, so two
+writes a few milliseconds apart can get the same `st_mtime_ns`. A version bump
+in `uv.lock` often keeps the file size too.
+```
 """
 
 _EMPTY_PYPROJECT: dict[str, Any] = {}
@@ -91,19 +98,19 @@ def cached_toml(path: Path) -> Any:
         `tomlrt.TOMLParseError`.
     """
     path = path.absolute()
-    stat = path.stat()
+    text = path.read_text(encoding="UTF-8")
     cached = _TOML_CACHE.get(path)
-    if cached is not None and cached[:2] == (stat.st_mtime_ns, stat.st_size):
-        return cached[2]
-    document = tomlrt.loads(path.read_text(encoding="UTF-8"))
-    _TOML_CACHE[path] = (stat.st_mtime_ns, stat.st_size, document)
+    if cached is not None and cached[0] == text:
+        return cached[1]
+    document = tomlrt.loads(text)
+    _TOML_CACHE[path] = (text, document)
     return document
 
 
 def read_pyproject_toml(project_root: Path | None = None) -> dict[str, Any]:
     """Parse `pyproject.toml` from *project_root*.
 
-    Parses are cached per file identity (see {func}`cached_toml`), since a
+    Parses are cached per file content (see {func}`cached_toml`), since a
     single CLI invocation reads the same document many times over: treat the
     result as read-only.
 
