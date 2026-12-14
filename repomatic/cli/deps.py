@@ -414,7 +414,8 @@ def audit(
     \b
     With --fix, upgrades each fixable package with uv lock --upgrade-package
     and:
-      - bypasses the exclude-newer cooldown for security fixes
+      - bypasses the exclude-newer cooldown only for a package whose fix
+        the cooldown holds back
       - keeps the upgrade of a package only when the upgraded lock matches
         fewer of its advisories
       - persists exclude-newer-package entries in pyproject.toml

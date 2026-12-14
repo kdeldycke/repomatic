@@ -610,14 +610,15 @@ def test_fix_freezes_a_fix_still_inside_the_window(tmp_path):
     )
 
     def upgrade(cmd, **kwargs):
-        """Stand in for `uv lock`: adopt the patched release."""
-        lock.write_text(
-            lock
-            .read_text(encoding="UTF-8")
-            .replace('"3.1.46"', '"3.1.470"')
-            .replace("2026-01-01T00:00:00Z", fresh.strftime("%Y-%m-%dT%H:%M:%SZ")),
-            encoding="UTF-8",
-        )
+        """Stand in for `uv lock`: only a lifted cooldown reaches the fix."""
+        if "raspberry=0 day" in cmd:
+            lock.write_text(
+                lock
+                .read_text(encoding="UTF-8")
+                .replace('"3.1.46"', '"3.1.470"')
+                .replace("2026-01-01T00:00:00Z", fresh.strftime("%Y-%m-%dT%H:%M:%SZ")),
+                encoding="UTF-8",
+            )
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     notes = {
@@ -642,6 +643,144 @@ def test_fix_freezes_a_fix_still_inside_the_window(tmp_path):
     assert f'raspberry = "{expected}"' in pyproject.read_text(encoding="UTF-8")
     report = result.render(fresh.date())
     assert "https://github.com/orchard/raspberry/compare/v3.1.46...v3.1.470" in report
+
+
+def test_fix_keeps_the_cooldown_when_a_patched_release_clears_it(tmp_path):
+    """A patched release older than the window needs no bypass.
+
+    Lifting the cooldown would reach a release one day old, and freeze it in an
+    exemption. The upgrade within the window fixes the advisory first.
+    """
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        "[options]\n"
+        'exclude-newer-span = "P1W"\n'
+        "\n"
+        "[[package]]\n"
+        'name = "raspberry"\n'
+        'version = "3.1.46"\n'
+        'sdist = { upload-time = "2026-01-01T00:00:00Z" }\n',
+        encoding="UTF-8",
+    )
+    pyproject = tmp_path / "pyproject.toml"
+    settings = '[tool.uv]\nexclude-newer = "1 week"\n'
+    pyproject.write_text(settings, encoding="UTF-8")
+    fresh = _fresh_upload_time()
+
+    def upgrade(cmd, **kwargs):
+        """Stand in for `uv lock`: the cooldown holds back the newest release."""
+        if "raspberry=0 day" in cmd:
+            version, uploaded = "3.1.48", fresh
+        else:
+            version, uploaded = "3.1.47", "2026-01-02T00:00:00Z"
+        lock.write_text(
+            lock
+            .read_text(encoding="UTF-8")
+            .replace('"3.1.46"', f'"{version}"')
+            .replace("2026-01-01T00:00:00Z", uploaded),
+            encoding="UTF-8",
+        )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def audit(lock_path):
+        """Stand in for `uv audit`: flag the vulnerable version if still locked."""
+        if '"3.1.46"' not in lock_path.read_text(encoding="UTF-8"):
+            return []
+        return [
+            VulnerablePackage(
+                name="raspberry",
+                current_version="3.1.46",
+                advisory_id="GHSA-fruit-1111-aaaa",
+                advisory_title="Raspberry juice leak under concurrent picking",
+                fixed_version="3.1.47",
+                advisory_url="https://github.com/advisories/GHSA-fruit-1111-aaaa",
+                sources={AdvisorySource.UV_AUDIT},
+            )
+        ]
+
+    with (
+        patch("repomatic.deps.audit._run_uv_audit", side_effect=audit),
+        patch("repomatic.deps.uv.subprocess.run", side_effect=upgrade) as run,
+        patch("repomatic.deps.audit.fetch_release_notes", return_value={}),
+    ):
+        result = fix_vulnerable_deps(lock)
+
+    assert result.changes == [("raspberry", "3.1.46", "3.1.47")]
+    assert run.call_count == 1
+    assert "--exclude-newer-package" not in run.call_args.args[0]
+    assert pyproject.read_text(encoding="UTF-8") == settings
+
+
+def test_fix_lifts_the_cooldown_for_an_advisory_the_cooled_fix_leaves(tmp_path):
+    """A release inside the window still fixes what the older patched one left.
+
+    `3.1.47` clears the window and fixes the first advisory. Only `3.1.48`, one
+    day old, also fixes the second, so the lifted pass takes the package there.
+    """
+    template = (
+        "[options]\n"
+        'exclude-newer-span = "P1W"\n'
+        "\n"
+        "[[package]]\n"
+        'name = "raspberry"\n'
+        'version = "{version}"\n'
+        'sdist = {{ upload-time = "{uploaded}" }}\n'
+    )
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        template.format(version="3.1.46", uploaded="2026-01-01T00:00:00Z"),
+        encoding="UTF-8",
+    )
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[tool.uv]\nexclude-newer = "1 week"\n', encoding="UTF-8")
+    fresh = _fresh_upload_time()
+
+    def upgrade(cmd, **kwargs):
+        """Stand in for `uv lock`: the cooldown holds back the newest release."""
+        if "raspberry=0 day" in cmd:
+            version, uploaded = "3.1.48", fresh
+        else:
+            version, uploaded = "3.1.47", "2026-01-02T00:00:00Z"
+        lock.write_text(
+            template.format(version=version, uploaded=uploaded), encoding="UTF-8"
+        )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def advisory(advisory_id: str, version: str, fixed: str) -> VulnerablePackage:
+        return VulnerablePackage(
+            name="raspberry",
+            current_version=version,
+            advisory_id=advisory_id,
+            advisory_title="Raspberry juice leak under concurrent picking",
+            fixed_version=fixed,
+            advisory_url=f"https://github.com/advisories/{advisory_id}",
+            sources={AdvisorySource.UV_AUDIT},
+        )
+
+    def audit(lock_path):
+        """Stand in for `uv audit`: each release fixes one more advisory."""
+        text = lock_path.read_text(encoding="UTF-8")
+        if '"3.1.46"' in text:
+            return [
+                advisory("GHSA-fruit-1111-aaaa", "3.1.46", "3.1.47"),
+                advisory("GHSA-fruit-2222-bbbb", "3.1.46", "3.1.48"),
+            ]
+        if '"3.1.47"' in text:
+            return [advisory("GHSA-fruit-2222-bbbb", "3.1.47", "3.1.48")]
+        return []
+
+    with (
+        patch("repomatic.deps.audit._run_uv_audit", side_effect=audit),
+        patch("repomatic.deps.uv.subprocess.run", side_effect=upgrade) as run,
+        patch("repomatic.deps.audit.fetch_release_notes", return_value={}),
+    ):
+        result = fix_vulnerable_deps(lock)
+
+    assert result.changes == [("raspberry", "3.1.46", "3.1.48")]
+    assert run.call_count == 2
+    assert "raspberry=0 day" in run.call_args.args[0]
+    assert result.remaining == []
+    assert "raspberry = " in pyproject.read_text(encoding="UTF-8")
 
 
 FORKED_LOCK = (
@@ -697,13 +836,14 @@ def test_fix_restores_the_lock_when_the_upgrade_fixes_no_advisory(tmp_path):
     fresh = _fresh_upload_time()
 
     def upgrade(cmd, **kwargs):
-        """Stand in for `uv lock`: move the other fork to a fresh release."""
-        lock.write_text(
-            FORKED_LOCK.replace('"4.1.4"', '"4.1.5"').replace(
-                "2026-12-01T00:00:00Z", fresh
-            ),
-            encoding="UTF-8",
-        )
+        """Stand in for `uv lock`: a lifted cooldown moves the other fork."""
+        if "papaya=0 day" in cmd:
+            lock.write_text(
+                FORKED_LOCK.replace('"4.1.4"', '"4.1.5"').replace(
+                    "2026-12-01T00:00:00Z", fresh
+                ),
+                encoding="UTF-8",
+            )
         return SimpleNamespace(returncode=0, stdout="", stderr="")
 
     with (
@@ -724,9 +864,10 @@ def test_fix_restores_the_lock_when_the_upgrade_fixes_no_advisory(tmp_path):
 def test_fix_upgrades_only_the_packages_it_fixes(tmp_path):
     """A package the upgrade cannot fix gets no bump and no exemption.
 
-    The first pass moves both packages in one resolution, and only `raspberry`
-    leaves its vulnerable version behind. The second pass upgrades it alone,
-    and the report lists the `papaya` advisory as unfixed.
+    Both fixes are fresh, so the cooldown holds them back. The lifted pass
+    moves both packages in one resolution, and only `raspberry` leaves its
+    vulnerable version behind. The pass tries again with it alone, and the
+    report lists the `papaya` advisory as unfixed.
     """
     original = FORKED_LOCK + (
         "\n"
@@ -753,11 +894,11 @@ def test_fix_upgrades_only_the_packages_it_fixes(tmp_path):
         )
 
     def upgrade(cmd, **kwargs):
-        """Stand in for `uv lock`: move each package the command names."""
+        """Stand in for `uv lock`: move each package whose cooldown it lifts."""
         text = lock.read_text(encoding="UTF-8")
-        if "papaya" in cmd:
+        if "papaya=0 day" in cmd:
             text = text.replace('"4.1.4"', '"4.1.5"')
-        if "raspberry" in cmd:
+        if "raspberry=0 day" in cmd:
             text = text.replace('"3.1.46"', '"3.1.47"').replace(
                 "2026-01-01T00:00:00Z", fresh
             )
@@ -782,7 +923,8 @@ def test_fix_upgrades_only_the_packages_it_fixes(tmp_path):
         result = fix_vulnerable_deps(lock)
 
     assert result.changes == [("raspberry", "3.1.46", "3.1.47")]
-    assert run.call_count == 2
+    # One pass within the cooldown, then two lifted tries.
+    assert run.call_count == 3
     cmd = run.call_args.args[0]
     assert "raspberry" in cmd
     assert "papaya" not in cmd

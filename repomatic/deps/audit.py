@@ -44,6 +44,7 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
+from functools import partial
 
 from click_extra import ColumnSpec
 from packaging.utils import canonicalize_name
@@ -66,7 +67,7 @@ from .uv import run_uv, uv_cmd
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable
+    from collections.abc import Callable, Iterable, Sequence
     from datetime import date
     from pathlib import Path
 
@@ -616,6 +617,75 @@ def _fixed_packages(
     return {name for name, count in old.items() if new[name] < count}
 
 
+def _upgrade_pass(
+    lock_path: Path,
+    settings: UvSettings,
+    candidates: Sequence[str],
+    scan: list[VulnerablePackage],
+    rescan: Callable[[], list[VulnerablePackage]],
+    lift: bool,
+) -> tuple[set[str], list[VulnerablePackage]]:
+    """Upgrade *candidates*, and keep the upgrade of the packages it fixes.
+
+    Each try upgrades every candidate in one resolution: sequential ones would
+    undo each other. A try that leaves the advisories of a candidate in place
+    restores the lock, then tries again with the candidates it fixed. The set
+    shrinks until a try fixes all of it, or none.
+
+    :param lock_path: Path to the `uv.lock` file.
+    :param settings: The uv settings of the project, whose window every try
+        keeps for the packages it does not lift.
+    :param candidates: Canonical names of the packages to upgrade.
+    :param scan: The advisories the lock matches before the pass.
+    :param rescan: Scans the upgraded lock.
+    :param lift: Whether to lift the cooldown for the candidates.
+    :return: The packages the pass fixed, and the scan of the lock it leaves.
+        The lock is byte-identical to how the pass found it when it fixes
+        nothing.
+    """
+    # The raw bytes ride along with the version map, so a try that fixes
+    # nothing can be rolled back verbatim.
+    baseline = lock_path.read_bytes()
+    held = LockFile.load(lock_path).locked_versions
+    window = "past" if lift else "within"
+    while candidates:
+        upgrades: list[str] = []
+        for name in candidates:
+            upgrades += ["--upgrade-package", name]
+        logging.info(f"Upgrading {', '.join(candidates)} {window} the cooldown...")
+        # The project's own window rides along explicitly (see
+        # UvSettings.window), so only the lifted packages bypass the cooldown.
+        run_uv(
+            settings.lock_command(
+                *upgrades,
+                exclude_newer_packages=(
+                    dict.fromkeys(candidates, LIFT_SPAN) if lift else None
+                ),
+            ),
+            cwd=lock_path.parent,
+        )
+        upgraded = scan
+        if LockFile.load(lock_path).locked_versions != held:
+            upgraded = rescan()
+        fixed = _fixed_packages(scan, upgraded) & set(candidates)
+        if fixed == set(candidates):
+            return fixed, upgraded
+
+        # uv records the `--exclude-newer-package` overrides it was handed in
+        # the lock's own `[options]` table, whether or not they moved the
+        # resolution. A fix that cannot land (another dependency capping the
+        # vulnerable package below its patched release) therefore still leaves
+        # that one metadata line behind: enough for `fix-vulnerable-deps` to
+        # open a pull request carrying no fix and an empty report, and which
+        # the next `sync-uv-lock` re-lock strips again. Roll the file back so a
+        # failed fix leaves no trace. Discarding any other rewrite uv made in
+        # passing is intentional: normalizing the lock belongs to
+        # `sync-uv-lock`, which runs in the same workflow.
+        lock_path.write_bytes(baseline)
+        candidates = sorted(fixed)
+    return set(), scan
+
+
 def fix_vulnerable_deps(
     lock_path: Path,
     repo: str | None = None,
@@ -624,23 +694,24 @@ def fix_vulnerable_deps(
     """Detect vulnerable packages and upgrade them in the lock file.
 
     Queries every advisory source enabled by *sources* (defaults to all),
-    then upgrades each fixable package with `uv lock --upgrade-package`
-    using `--exclude-newer-package` to bypass the `exclude-newer` cooldown
-    for security fixes. Also persists the exemptions in `pyproject.toml`
-    so that subsequent `uv lock --upgrade` runs (from the `sync-uv-lock` job,
-    say) do not downgrade the fixed packages back within the cooldown window.
+    then upgrades each fixable package with `uv lock --upgrade-package`.
+
+    The upgrade keeps the `exclude-newer` cooldown first: a patched release
+    older than the window needs no bypass. Only the packages that this first
+    pass leaves vulnerable get a second pass, which lifts the cooldown for them
+    alone with `--exclude-newer-package`. The first pass resolves inside the
+    window, so the second cannot undo it. The exemptions a lifted fix needs are
+    persisted in `pyproject.toml`, so that later `uv lock --upgrade` runs (from
+    the `sync-uv-lock` job, say) do not downgrade the fixed packages back
+    within the cooldown window.
 
     A package keeps its upgrade only when the upgraded lock matches fewer of
     its advisories: a new version is not a fix. When the patched releases need
     a newer Python than the project's floor, uv forks the resolution. It keeps
     the vulnerable release for the older Pythons, and can still move the other
-    fork to a newer release that fixes nothing. The upgrade then runs again
-    with the fixed packages alone, so the others get neither a bump nor an
+    fork to a newer release that fixes nothing. Each pass then tries again with
+    the packages it fixed alone, so the others get neither a bump nor an
     exemption.
-
-    An upgrade that fixes nothing leaves the file byte-identical to how it was
-    found, because uv writes the overrides it was handed into the lock's
-    `[options]` table even when they change nothing. See the restore below.
 
     :param lock_path: Path to the `uv.lock` file.
     :param repo: Repository in `owner/repo` format. Required when
@@ -676,62 +747,32 @@ def fix_vulnerable_deps(
         f" packages: {', '.join(fixable)}."
     )
 
-    # The raw bytes ride along with the version map, so an upgrade that fixes
-    # nothing can be rolled back verbatim.
     before = LockFile.load(lock_path)
-    lock_before = lock_path.read_bytes()
     settings = UvSettings.load(lock_path.parent / "pyproject.toml")
 
-    # Each pass keeps only the packages it fixed, so the set shrinks until a
-    # pass fixes all of it, or none.
-    candidates = fixable
-    while True:
-        # One resolution for every package: sequential ones would undo each
-        # other. The project's own window rides along explicitly (see
-        # UvSettings.window), so only the named packages bypass the cooldown.
-        upgrades: list[str] = []
-        for name in candidates:
-            upgrades += ["--upgrade-package", name]
-        logging.info(f"Upgrading: {', '.join(candidates)}...")
-        run_uv(
-            settings.lock_command(
-                *upgrades, exclude_newer_packages=dict.fromkeys(candidates, LIFT_SPAN)
-            ),
-            cwd=lock_path.parent,
-        )
-
-        after = LockFile.load(lock_path)
-        remaining = vulns
-        if after.locked_versions != before.locked_versions:
-            remaining = collect_vulnerable_packages(
-                lock_path, sources=sources, alerts=alerts
-            )
-        fixed = _fixed_packages(vulns, remaining) & set(candidates)
-        if fixed == set(candidates):
-            break
-
-        # uv records the `--exclude-newer-package` overrides it was handed in
-        # the lock's own `[options]` table, whether or not they moved the
-        # resolution. A fix that cannot land (another dependency capping the
-        # vulnerable package below its patched release) therefore still leaves
-        # that one metadata line behind: enough for `fix-vulnerable-deps` to
-        # open a pull request carrying no fix and an empty report, and which
-        # the next `sync-uv-lock` re-lock strips again. Roll the file back so a
-        # failed fix leaves no trace. Discarding any other rewrite uv made in
-        # passing is intentional: normalizing the lock belongs to
-        # `sync-uv-lock`, which runs in the same workflow.
-        lock_path.write_bytes(lock_before)
-        unfixed = sorted(set(candidates) - fixed)
+    rescan = partial(
+        collect_vulnerable_packages, lock_path, sources=sources, alerts=alerts
+    )
+    cooled, remaining = _upgrade_pass(
+        lock_path, settings, fixable, vulns, rescan, lift=False
+    )
+    # A package the first pass fixed in part still has a fixable advisory left.
+    rest = sorted({canonicalize_name(v.name) for v in remaining if v.fixed_version})
+    lifted, remaining = _upgrade_pass(
+        lock_path, settings, rest, remaining, rescan, lift=True
+    )
+    unfixed = [name for name in rest if name not in lifted]
+    if unfixed:
         logging.warning(
-            f"Upgrading {', '.join(unfixed)} fixes none of their advisories:"
-            " no reachable release removes the vulnerable versions."
+            f"No reachable release fixes the remaining advisories of"
+            f" {', '.join(unfixed)}."
         )
-        if not fixed:
-            return AuditFix(vulnerabilities=vulns, remaining=vulns)
-        candidates = sorted(fixed)
+    if not cooled | lifted:
+        return AuditFix(vulnerabilities=vulns, remaining=vulns)
 
     # Persist an exemption only for a fixed release still inside the window: a
     # package a normal `uv lock --upgrade` reaches needs no override.
+    after = LockFile.load(lock_path)
     changes = diff_lock_versions(before.versions, after.versions)
     upgraded = (name for name, _old, _new in changes)
     if settings.exempt(upgraded, after, datetime.now(UTC)):
