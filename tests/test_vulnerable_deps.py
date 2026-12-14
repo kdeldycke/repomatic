@@ -285,6 +285,59 @@ def test_collect_backfills_current_version_across_case_difference(tmp_path):
     assert result[0].current_version == "3.1.46"
 
 
+def test_collect_matches_an_alert_to_each_locked_version_its_range_covers(tmp_path):
+    """An alert on a forked package names the version its range covers.
+
+    The lock lists the covered version first, so reading the last one would
+    report the release that holds the fix.
+    """
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        '[[package]]\nname = "raspberry"\nversion = "3.1.46"\n\n'
+        '[[package]]\nname = "raspberry"\nversion = "4.0.0"\n',
+        encoding="UTF-8",
+    )
+    with (
+        patch("repomatic.deps.audit._run_uv_audit", return_value=[]),
+        patch("repomatic.deps.audit.gh_json", return_value=ALERTS_FIXTURE[:1]),
+    ):
+        result = collect_vulnerable_packages(lock, repo="orchard/raspberry")
+
+    assert [v.current_version for v in result] == ["3.1.46"]
+
+
+def test_collect_skips_an_alert_no_locked_version_matches(tmp_path):
+    """An alert stays open until Dependabot scans a lock that already holds the fix."""
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        '[[package]]\nname = "raspberry"\nversion = "3.1.47"\n', encoding="UTF-8"
+    )
+    with (
+        patch("repomatic.deps.audit._run_uv_audit", return_value=[]),
+        patch("repomatic.deps.audit.gh_json", return_value=ALERTS_FIXTURE),
+    ):
+        assert collect_vulnerable_packages(lock, repo="orchard/raspberry") == []
+
+
+def test_collect_matches_the_alerts_it_is_given(lock_with_raspberry):
+    """Alerts already fetched are matched against the lock without a new fetch."""
+    with patch("repomatic.deps.audit.gh_json", return_value=ALERTS_FIXTURE):
+        alerts = fetch_dependabot_alerts("orchard/raspberry")
+    with (
+        patch("repomatic.deps.audit._run_uv_audit", return_value=[]),
+        patch("repomatic.deps.audit.gh_json") as gh,
+    ):
+        result = collect_vulnerable_packages(lock_with_raspberry, alerts=alerts)
+
+    gh.assert_not_called()
+    assert [v.advisory_id for v in result] == [
+        "GHSA-fruit-1111-aaaa",
+        "GHSA-fruit-2222-bbbb",
+    ]
+    # Each scan matches the alerts against its own lock: they keep no version.
+    assert [alert.current_version for alert in alerts] == ["", ""]
+
+
 def test_format_vulnerability_table_includes_sources_column():
     """The rendered table credits each advisory's source(s)."""
     vulns = [
@@ -571,7 +624,11 @@ def test_fix_freezes_a_fix_still_inside_the_window(tmp_path):
         "raspberry": ("https://github.com/orchard/raspberry", [("v3.1.470", "Fix")])
     }
     with (
-        patch("repomatic.deps.audit.collect_vulnerable_packages", return_value=[vuln]),
+        # The scan of the upgraded lock finds the advisory gone.
+        patch(
+            "repomatic.deps.audit.collect_vulnerable_packages",
+            side_effect=[[vuln], []],
+        ),
         patch("repomatic.deps.uv.subprocess.run", side_effect=upgrade) as run,
         patch("repomatic.deps.audit.fetch_release_notes", return_value=notes),
     ):
@@ -585,6 +642,161 @@ def test_fix_freezes_a_fix_still_inside_the_window(tmp_path):
     assert f'raspberry = "{expected}"' in pyproject.read_text(encoding="UTF-8")
     report = result.render(fresh.date())
     assert "https://github.com/orchard/raspberry/compare/v3.1.46...v3.1.470" in report
+
+
+FORKED_LOCK = (
+    "[options]\n"
+    'exclude-newer-span = "P1W"\n'
+    "\n"
+    "[[package]]\n"
+    'name = "papaya"\n'
+    'version = "2.10"\n'
+    'sdist = { upload-time = "2026-09-24T00:00:00Z" }\n'
+    "\n"
+    "[[package]]\n"
+    'name = "papaya"\n'
+    'version = "4.1.4"\n'
+    'sdist = { upload-time = "2026-12-01T00:00:00Z" }\n'
+)
+"""A lock that holds `papaya` twice, as uv forks it on the Python version.
+
+Every patched `papaya` release needs a newer Python than the project's floor,
+so the older Pythons keep the vulnerable `2.10`.
+"""
+
+
+def _papaya_advisory() -> VulnerablePackage:
+    """The advisory `uv audit` reports on the `papaya` release of the older Pythons."""
+    return VulnerablePackage(
+        name="papaya",
+        current_version="2.10",
+        advisory_id="GHSA-papaya-3333-cccc",
+        advisory_title="Papaya seed count overflow",
+        fixed_version="3.0.2",
+        advisory_url="https://github.com/advisories/GHSA-papaya-3333-cccc",
+        sources={AdvisorySource.UV_AUDIT},
+    )
+
+
+def _fresh_upload_time() -> str:
+    """An upload time inside the one-week window, as `uv.lock` writes it."""
+    return (datetime.now(UTC) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_fix_restores_the_lock_when_the_upgrade_fixes_no_advisory(tmp_path):
+    """Moving the fork the advisory does not cover is not a fix.
+
+    The lifted upgrade can only move the `papaya` fork of the newer Pythons to
+    a release one day old, while the vulnerable `2.10` stays locked. It must
+    leave no lock change and no exemption behind.
+    """
+    lock = tmp_path / "uv.lock"
+    lock.write_text(FORKED_LOCK, encoding="UTF-8")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[tool.uv]\nexclude-newer = "1 week"\n', encoding="UTF-8")
+    fresh = _fresh_upload_time()
+
+    def upgrade(cmd, **kwargs):
+        """Stand in for `uv lock`: move the other fork to a fresh release."""
+        lock.write_text(
+            FORKED_LOCK.replace('"4.1.4"', '"4.1.5"').replace(
+                "2026-12-01T00:00:00Z", fresh
+            ),
+            encoding="UTF-8",
+        )
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    with (
+        patch(
+            "repomatic.deps.audit._run_uv_audit",
+            side_effect=lambda lock_path: [_papaya_advisory()],
+        ),
+        patch("repomatic.deps.uv.subprocess.run", side_effect=upgrade),
+    ):
+        result = fix_vulnerable_deps(lock)
+
+    assert not result.has_fixes
+    assert result.remaining == result.vulnerabilities
+    assert lock.read_text(encoding="UTF-8") == FORKED_LOCK
+    assert "papaya" not in pyproject.read_text(encoding="UTF-8")
+
+
+def test_fix_upgrades_only_the_packages_it_fixes(tmp_path):
+    """A package the upgrade cannot fix gets no bump and no exemption.
+
+    The first pass moves both packages in one resolution, and only `raspberry`
+    leaves its vulnerable version behind. The second pass upgrades it alone,
+    and the report lists the `papaya` advisory as unfixed.
+    """
+    original = FORKED_LOCK + (
+        "\n"
+        "[[package]]\n"
+        'name = "raspberry"\n'
+        'version = "3.1.46"\n'
+        'sdist = { upload-time = "2026-01-01T00:00:00Z" }\n'
+    )
+    lock = tmp_path / "uv.lock"
+    lock.write_text(original, encoding="UTF-8")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[tool.uv]\nexclude-newer = "1 week"\n', encoding="UTF-8")
+    fresh = _fresh_upload_time()
+
+    def raspberry_advisory() -> VulnerablePackage:
+        return VulnerablePackage(
+            name="raspberry",
+            current_version="3.1.46",
+            advisory_id="GHSA-fruit-1111-aaaa",
+            advisory_title="Raspberry juice leak under concurrent picking",
+            fixed_version="3.1.47",
+            advisory_url="https://github.com/advisories/GHSA-fruit-1111-aaaa",
+            sources={AdvisorySource.UV_AUDIT},
+        )
+
+    def upgrade(cmd, **kwargs):
+        """Stand in for `uv lock`: move each package the command names."""
+        text = lock.read_text(encoding="UTF-8")
+        if "papaya" in cmd:
+            text = text.replace('"4.1.4"', '"4.1.5"')
+        if "raspberry" in cmd:
+            text = text.replace('"3.1.46"', '"3.1.47"').replace(
+                "2026-01-01T00:00:00Z", fresh
+            )
+        lock.write_text(text, encoding="UTF-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def audit(lock_path):
+        """Stand in for `uv audit`: flag each vulnerable version the lock holds."""
+        text = lock_path.read_text(encoding="UTF-8")
+        found = []
+        if '"2.10"' in text:
+            found.append(_papaya_advisory())
+        if '"3.1.46"' in text:
+            found.append(raspberry_advisory())
+        return found
+
+    with (
+        patch("repomatic.deps.audit._run_uv_audit", side_effect=audit),
+        patch("repomatic.deps.uv.subprocess.run", side_effect=upgrade) as run,
+        patch("repomatic.deps.audit.fetch_release_notes", return_value={}),
+    ):
+        result = fix_vulnerable_deps(lock)
+
+    assert result.changes == [("raspberry", "3.1.46", "3.1.47")]
+    assert run.call_count == 2
+    cmd = run.call_args.args[0]
+    assert "raspberry" in cmd
+    assert "papaya" not in cmd
+    assert [v.name for v in result.resolved] == ["raspberry"]
+    assert [v.name for v in result.remaining] == ["papaya"]
+    exemptions = pyproject.read_text(encoding="UTF-8")
+    assert "raspberry = " in exemptions
+    assert "papaya" not in exemptions
+    report = result.render(datetime.now(UTC).date())
+    assert (
+        report.index("GHSA-fruit-1111-aaaa")
+        < report.index("## Unfixed vulnerabilities")
+        < report.index("GHSA-papaya-3333-cccc")
+    )
 
 
 def test_run_uv_audit_parses_json(lock_with_raspberry):
@@ -668,3 +880,33 @@ def test_vulnerable_package_row_follows_the_columns():
         "unknown",
         "github-advisories, uv-audit",
     )
+
+
+@pytest.mark.parametrize(
+    ("vulnerable_range", "fixed", "version", "expected"),
+    (
+        pytest.param(">= 3.1.30, < 3.1.47", "3.1.47", "3.1.46", True, id="inside"),
+        pytest.param(">= 3.1.30, < 3.1.47", "3.1.47", "3.1.29", False, id="below"),
+        pytest.param("< 3.1.47", "3.1.47", "3.1.47", False, id="fixed"),
+        pytest.param("< 3.1.47", "3.1.47", "3.1.47rc1", True, id="pre-release"),
+        pytest.param("= 3.1.46", "3.1.47", "3.1.46", True, id="exact"),
+        pytest.param("= 3.1.46", "3.1.47", "3.1.45", False, id="other-exact"),
+        pytest.param("", "3.1.47", "3.1.46", True, id="no-range"),
+        pytest.param("", "3.1.47", "3.1.47", False, id="no-range-fixed"),
+        pytest.param("since forever", "3.1.47", "3.1.48", False, id="bad-range"),
+        pytest.param("", "3.1.47, 4.0.1", "4.0.1", True, id="bad-fix"),
+        pytest.param("< 3.1.47", "3.1.47", "main", True, id="bad-version"),
+    ),
+)
+def test_vulnerable_package_affects(vulnerable_range, fixed, version, expected):
+    """A range compares by version order, and a doubt keeps the advisory."""
+    vuln = VulnerablePackage(
+        name="raspberry",
+        current_version="",
+        advisory_id="GHSA-fruit-1111-aaaa",
+        advisory_title="Raspberry juice leak under concurrent picking",
+        fixed_version=fixed,
+        advisory_url="",
+        vulnerable_range=vulnerable_range,
+    )
+    assert vuln.affects(version) is expected

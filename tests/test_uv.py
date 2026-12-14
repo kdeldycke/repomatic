@@ -1292,11 +1292,30 @@ def test_lock_views_of_a_missing_file(tmp_path):
     """A lock that does not exist yet reads as an empty one."""
     lock = LockFile.load(tmp_path / "uv.lock")
     assert lock.versions == {}
+    assert lock.locked_versions == {}
     assert lock.upload_times == {}
     assert lock.exclude_newer == ""
     assert lock.cooldown_span is None
     assert lock.version_of("mango") == ""
+    assert lock.versions_of("mango") == ()
     assert lock.uploaded_at("mango") is None
+
+
+def test_lock_keeps_each_version_of_a_forked_package() -> None:
+    """A package locked once per Python range keeps all its versions.
+
+    The single-version view keeps the last one the file lists.
+    """
+    lock = LockFile({
+        "package": [
+            {"name": "papaya", "version": "2.10"},
+            {"name": "mango", "version": "1.0"},
+            {"name": "papaya", "version": "4.1.4"},
+        ]
+    })
+    assert lock.versions_of("Papaya") == ("2.10", "4.1.4")
+    assert lock.versions_of("mango") == ("1.0",)
+    assert lock.version_of("papaya") == "4.1.4"
 
 
 # ---------------------------------------------------------------------------

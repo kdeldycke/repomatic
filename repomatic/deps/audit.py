@@ -38,12 +38,16 @@ from __future__ import annotations
 
 import json
 import logging
-from dataclasses import dataclass, field
+import operator
+import re
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 
 from click_extra import ColumnSpec
 from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 
 from ..github.gh import gh_json
 from ..pypi import PYPI_PACKAGE_URL
@@ -62,7 +66,7 @@ from .uv import run_uv, uv_cmd
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
     from datetime import date
     from pathlib import Path
 
@@ -79,6 +83,33 @@ Lives beside {class}`VulnerablePackage`, whose {attr}`~VulnerablePackage.row`
 fills the columns, so the two cannot drift apart. The CLI derives its
 `--sort-by` choices from it.
 """
+
+GHSA_RANGE_CLAUSE = re.compile(r"(<=|>=|<|>|=)\s*(\S+)")
+"""One clause of a GitHub Advisory Database version range, like `>= 3.1.30`.
+
+A range joins its clauses with commas, and covers a version that meets all of
+them. Each clause compares by version order, which differs from a PEP 440
+specifier: `< 3.0.2` covers `3.0.2rc1`, where `<3.0.2` excludes it.
+"""
+
+UNFIXED_NOTE = (
+    "The upgrade leaves these versions locked: no release it can reach fixes them."
+)
+"""Intro of the report section that lists the advisories an upgrade leaves.
+
+A Python floor below the one the patched releases need is a common cause: uv
+then keeps the vulnerable release for the older Pythons. So is an advisory with
+no patched release at all.
+"""
+
+_GHSA_OPERATORS: dict[str, Callable[[Version, Version], bool]] = {
+    "<": operator.lt,
+    "<=": operator.le,
+    "=": operator.eq,
+    ">": operator.gt,
+    ">=": operator.ge,
+}
+"""Comparison of each {data}`GHSA_RANGE_CLAUSE` operator."""
 
 _SUPPORTED_AUDIT_SCHEMA_VERSIONS = frozenset({"preview"})
 """`uv audit --output-format json` schema versions the parser understands.
@@ -181,6 +212,52 @@ class VulnerablePackage:
     actually surfaced it.
     """
 
+    vulnerable_range: str = ""
+    """Versions the advisory covers, as the GitHub Advisory Database writes them.
+
+    Like `>= 3.1.30, < 3.1.47`. Only a Dependabot alert carries one: an alert
+    names no locked version, so {meth}`affects` matches it against each
+    version the lock holds. `uv audit` reports the locked version it found
+    instead.
+    """
+
+    @property
+    def identifiers(self) -> set[str]:
+        """The advisory identifier and its aliases."""
+        return {self.advisory_id, *self.aliases} - {""}
+
+    def affects(self, version: str) -> bool:
+        """Whether {attr}`vulnerable_range` covers *version*.
+
+        A range that is empty or does not parse covers every version below
+        {attr}`fixed_version`. A version that does not parse counts as covered,
+        so a doubt keeps the advisory in the report.
+
+        :param version: A locked version.
+        """
+        try:
+            locked = Version(version)
+        except InvalidVersion:
+            return True
+        clauses = parse_ghsa_range(self.vulnerable_range)
+        if clauses is None:
+            try:
+                return locked < Version(self.fixed_version)
+            except InvalidVersion:
+                return True
+        return all(compare(locked, bound) for compare, bound in clauses)
+
+    def matches(self, other: VulnerablePackage) -> bool:
+        """Whether *other* reports this advisory on the same locked version.
+
+        :param other: An entry from another scan, like one of the upgraded lock.
+        """
+        return (
+            canonicalize_name(self.name) == canonicalize_name(other.name)
+            and self.current_version == other.current_version
+            and bool(self.identifiers & other.identifiers)
+        )
+
     @property
     def row(self) -> tuple[str, str, str, str, str]:
         """The advisory as a row of {data}`AUDIT_HEADER_DEFS`."""
@@ -191,6 +268,28 @@ class VulnerablePackage:
             self.fixed_version or "unknown",
             ", ".join(sorted(source.value for source in self.sources)) or "—",
         )
+
+
+def parse_ghsa_range(
+    text: str,
+) -> list[tuple[Callable[[Version, Version], bool], Version]] | None:
+    """Split a GitHub Advisory Database version range into its clauses.
+
+    :param text: The range, like `>= 3.1.30, < 3.1.47`.
+    :return: One `(comparison, bound)` pair per {data}`GHSA_RANGE_CLAUSE`, or
+        `None` when the text is empty or a clause does not parse.
+    """
+    clauses = []
+    for part in text.split(","):
+        match = GHSA_RANGE_CLAUSE.fullmatch(part.strip())
+        if not match:
+            return None
+        try:
+            bound = Version(match.group(2))
+        except InvalidVersion:
+            return None
+        clauses.append((_GHSA_OPERATORS[match.group(1)], bound))
+    return clauses
 
 
 def parse_uv_audit_json(output: str) -> list[VulnerablePackage]:
@@ -255,7 +354,11 @@ def parse_uv_audit_json(output: str) -> list[VulnerablePackage]:
     return vulns
 
 
-def format_vulnerability_table(vulns: list[VulnerablePackage]) -> str:
+def format_vulnerability_table(
+    vulns: list[VulnerablePackage],
+    heading: str = "Vulnerabilities",
+    note: str = "",
+) -> str:
     """Format vulnerability data as a markdown table.
 
     Includes a `Sources` column listing the advisory databases that surfaced
@@ -263,8 +366,10 @@ def format_vulnerability_table(vulns: list[VulnerablePackage]) -> str:
     GitHub Advisory DB, or both) detected the vulnerability.
 
     :param vulns: List of {class}`VulnerablePackage` entries.
-    :return: A markdown string with a `## Vulnerabilities` heading and table,
-        or an empty string if no vulnerabilities are provided.
+    :param heading: The section heading, without the `## `.
+    :param note: Intro paragraph shown between heading and table.
+    :return: A markdown string with the heading and the table, or an empty
+        string if no vulnerabilities are provided.
     """
     if not vulns:
         return ""
@@ -292,8 +397,8 @@ def format_vulnerability_table(vulns: list[VulnerablePackage]) -> str:
             sources,
         ))
     return markdown_section(
-        "Vulnerabilities",
-        "",
+        heading,
+        note,
         ("Package", "Advisory", "Current", "Fixed", "Sources"),
         rows,
     )
@@ -343,21 +448,22 @@ def collect_vulnerable_packages(
     lock_path: Path,
     repo: str | None = None,
     sources: list[AdvisorySource] | None = None,
+    alerts: list[VulnerablePackage] | None = None,
 ) -> list[VulnerablePackage]:
     """Collect vulnerability advisories from all configured sources.
 
-    Queries each enabled advisory database, then deduplicates entries per
-    package by advisory identity: two entries merge when their identifier
-    sets (`advisory_id` plus `aliases`) overlap, so the same advisory
-    reported under a PYSEC/OSV ID by `uv audit` and a GHSA ID by Dependabot
-    collapses into one. Merging preserves the union of `sources` so the
-    rendered table credits both databases when they agree.
+    Queries each enabled advisory database, then deduplicates the entries of
+    each locked version of a package by advisory identity: two entries merge
+    when their identifier sets (`advisory_id` plus `aliases`) overlap, so the
+    same advisory reported under a PYSEC/OSV ID by `uv audit` and a GHSA ID by
+    Dependabot collapses into one. Merging preserves the union of `sources` so
+    the rendered table credits both databases when they agree.
 
-    Current versions reported by `uv audit` take precedence over the empty
-    placeholder produced by the GHSA path, since `uv audit` reads the actual
-    locked version while Dependabot alerts only carry the vulnerable range.
-    When the GHSA path encounters a package that `uv audit` did not surface,
-    the current version is filled in from the lock file.
+    `uv audit` reports each locked version it finds vulnerable. A Dependabot
+    alert names a vulnerable range instead, so it gives one entry for each
+    locked version its range covers. An alert that covers no locked version is
+    left out: the lock already holds a fixed release, and Dependabot closes the
+    alert at its next scan of the default branch.
 
     :param lock_path: Path to the `uv.lock` file.
     :param repo: Repository in `owner/repo` format. Required for the
@@ -365,6 +471,9 @@ def collect_vulnerable_packages(
         it (the result then reflects `uv audit` only).
     :param sources: Advisory databases to consult. Defaults to all known
         sources.
+    :param alerts: Dependabot alerts that {func}`fetch_dependabot_alerts`
+        already returned, matched against this lock instead of a new fetch.
+        `None` fetches them when *sources* and *repo* allow it.
     :return: Deduplicated list of {class}`VulnerablePackage` entries.
     """
     if sources is None:
@@ -373,27 +482,34 @@ def collect_vulnerable_packages(
     collected: list[VulnerablePackage] = []
     if AdvisorySource.UV_AUDIT in sources:
         collected.extend(_run_uv_audit(lock_path))
-    if AdvisorySource.GITHUB_ADVISORIES in sources and repo:
-        ghsa = fetch_dependabot_alerts(repo)
-        # The alerts carry the vulnerable range, not the locked version: read
-        # it from the lock, in whatever spelling the alert names the package.
-        if ghsa:
+    if AdvisorySource.GITHUB_ADVISORIES in sources:
+        if alerts is None:
+            alerts = fetch_dependabot_alerts(repo) if repo else []
+        if alerts:
             lock = LockFile.load(lock_path)
-            for v in ghsa:
-                if not v.current_version:
-                    v.current_version = lock.version_of(v.name)
-            collected.extend(ghsa)
+            # Each entry gets its own sets: the merge below grows them in place.
+            collected.extend(
+                replace(
+                    alert,
+                    current_version=version,
+                    aliases=set(alert.aliases),
+                    sources=set(alert.sources),
+                    source_urls=dict(alert.source_urls),
+                )
+                for alert in alerts
+                for version in lock.versions_of(alert.name)
+                if alert.affects(version)
+            )
 
-    # Deduplicate within each canonical package name, unioning sources. Two
-    # advisories are the same when their identifier sets overlap: a shared
+    # Deduplicate within each locked version of a package, unioning sources.
+    # Two advisories are the same when their identifier sets overlap: a shared
     # CVE/GHSA/PYSEC/OSV alias links the same advisory reported under
     # different primary IDs by different sources (a PYSEC from `uv audit`
     # and the equivalent GHSA from Dependabot, say).
-    groups: dict[str, list[tuple[VulnerablePackage, set[str]]]] = {}
+    groups: dict[tuple[str, str], list[tuple[VulnerablePackage, set[str]]]] = {}
     for v in collected:
-        ids = {v.advisory_id, *v.aliases}
-        ids.discard("")
-        bucket = groups.setdefault(canonicalize_name(v.name), [])
+        ids = v.identifiers
+        bucket = groups.setdefault((canonicalize_name(v.name), v.current_version), [])
         for existing, existing_ids in bucket:
             if ids & existing_ids:
                 existing_ids |= ids
@@ -402,8 +518,6 @@ def collect_vulnerable_packages(
                 for src, url in v.source_urls.items():
                     existing.source_urls.setdefault(src, url)
                 # Prefer non-empty fields from whichever source has them.
-                if not existing.current_version and v.current_version:
-                    existing.current_version = v.current_version
                 if not existing.fixed_version and v.fixed_version:
                     existing.fixed_version = v.fixed_version
                 if not existing.advisory_url and v.advisory_url:
@@ -416,7 +530,7 @@ def collect_vulnerable_packages(
 
     return sorted(
         (entry for bucket in groups.values() for entry, _ids in bucket),
-        key=lambda v: (v.name.lower(), v.advisory_id),
+        key=lambda v: (v.name.lower(), v.advisory_id, v.current_version),
     )
 
 
@@ -426,6 +540,12 @@ class AuditFix:
 
     vulnerabilities: list[VulnerablePackage] = field(default_factory=list)
     """Every advisory the sources reported."""
+
+    remaining: list[VulnerablePackage] = field(default_factory=list)
+    """The advisories the lock still matches after the upgrade.
+
+    Every advisory remains when nothing was upgraded.
+    """
 
     changes: list[tuple[str, str, str]] = field(default_factory=list)
     """The `(name, old, new)` version moves the upgrade made."""
@@ -440,18 +560,32 @@ class AuditFix:
     {func}`repomatic.deps.report.fetch_release_notes` returns them."""
 
     @property
+    def resolved(self) -> list[VulnerablePackage]:
+        """The advisories the upgrade removed from the lock."""
+        return [
+            vuln
+            for vuln in self.vulnerabilities
+            if not any(vuln.matches(other) for other in self.remaining)
+        ]
+
+    @property
     def has_fixes(self) -> bool:
-        """Whether the upgrade moved at least one package."""
-        return bool(self.changes)
+        """Whether the upgrade fixed at least one advisory."""
+        return bool(self.resolved)
 
     def render(self, reference_date: date) -> str:
         """Render the advisories, the version moves and the release notes.
+
+        The advisories the upgrade fixed come first, then the ones it left.
 
         :param reference_date: The day the "Released" hints count back from.
         :return: The markdown report, sections separated by a blank line.
         """
         sections = (
-            format_vulnerability_table(self.vulnerabilities),
+            format_vulnerability_table(self.resolved),
+            format_vulnerability_table(
+                self.remaining, heading="Unfixed vulnerabilities", note=UNFIXED_NOTE
+            ),
             format_diff_table(
                 self.changes,
                 self.lock.upload_times,
@@ -463,6 +597,23 @@ class AuditFix:
             format_release_notes(self.release_notes),
         )
         return "\n\n".join(section for section in sections if section)
+
+
+def _fixed_packages(
+    before: list[VulnerablePackage], after: list[VulnerablePackage]
+) -> set[str]:
+    """Canonical names of the packages *after* matches fewer advisories of.
+
+    Each entry counts one advisory on one locked version. A count is the
+    measure, not the set of entries: an upgrade that moves a package from one
+    vulnerable version to another changes its entries and fixes nothing.
+
+    :param before: The scan of the lock before the upgrade.
+    :param after: The scan of the upgraded lock.
+    """
+    old = Counter(canonicalize_name(vuln.name) for vuln in before)
+    new = Counter(canonicalize_name(vuln.name) for vuln in after)
+    return {name for name, count in old.items() if new[name] < count}
 
 
 def fix_vulnerable_deps(
@@ -479,10 +630,17 @@ def fix_vulnerable_deps(
     so that subsequent `uv lock --upgrade` runs (from the `sync-uv-lock` job,
     say) do not downgrade the fixed packages back within the cooldown window.
 
-    An upgrade that resolves to the versions already locked leaves the file
-    byte-identical to how it was found, because uv writes the overrides it was
-    handed into the lock's `[options]` table even when they change nothing.
-    See the restore below.
+    A package keeps its upgrade only when the upgraded lock matches fewer of
+    its advisories: a new version is not a fix. When the patched releases need
+    a newer Python than the project's floor, uv forks the resolution. It keeps
+    the vulnerable release for the older Pythons, and can still move the other
+    fork to a newer release that fixes nothing. The upgrade then runs again
+    with the fixed packages alone, so the others get neither a bump nor an
+    exemption.
+
+    An upgrade that fixes nothing leaves the file byte-identical to how it was
+    found, because uv writes the overrides it was handed into the lock's
+    `[options]` table even when they change nothing. See the restore below.
 
     :param lock_path: Path to the `uv.lock` file.
     :param repo: Repository in `owner/repo` format. Required when
@@ -492,47 +650,66 @@ def fix_vulnerable_deps(
     :return: The advisories, and the upgrade they led to. No change when
         nothing was fixable.
     """
-    vulns = collect_vulnerable_packages(lock_path, repo=repo, sources=sources)
+    if sources is None:
+        sources = list(AdvisorySource)
+    # Both scans match the same alerts: a second fetch that failed would read
+    # as every alert fixed.
+    alerts = (
+        fetch_dependabot_alerts(repo)
+        if repo and AdvisorySource.GITHUB_ADVISORIES in sources
+        else []
+    )
+    vulns = collect_vulnerable_packages(lock_path, sources=sources, alerts=alerts)
     if not vulns:
         logging.info("No vulnerabilities found.")
         return AuditFix()
 
     # Several advisories can target one package.
-    fixable = sorted({v.name for v in vulns if v.fixed_version})
+    fixable = sorted({canonicalize_name(v.name) for v in vulns if v.fixed_version})
     if not fixable:
         logging.warning(
             f"Found {len(vulns)} vulnerabilities but none have a known fix version."
         )
-        return AuditFix(vulnerabilities=vulns)
+        return AuditFix(vulnerabilities=vulns, remaining=vulns)
     logging.info(
         f"Found {len(vulns)} vulnerabilities across {len(fixable)} fixable"
         f" packages: {', '.join(fixable)}."
     )
 
-    # The raw bytes ride along with the version map, so a resolution that
-    # moves nothing can be rolled back verbatim.
+    # The raw bytes ride along with the version map, so an upgrade that fixes
+    # nothing can be rolled back verbatim.
     before = LockFile.load(lock_path)
     lock_before = lock_path.read_bytes()
     settings = UvSettings.load(lock_path.parent / "pyproject.toml")
 
-    # One resolution for every package: sequential ones would undo each other.
-    # The project's own window rides along explicitly (see UvSettings.window),
-    # so only the named packages bypass the cooldown.
-    upgrades: list[str] = []
-    for name in fixable:
-        upgrades += ["--upgrade-package", name]
-    logging.info(f"Upgrading: {', '.join(fixable)}...")
-    run_uv(
-        settings.lock_command(
-            *upgrades, exclude_newer_packages=dict.fromkeys(fixable, LIFT_SPAN)
-        ),
-        cwd=lock_path.parent,
-    )
+    # Each pass keeps only the packages it fixed, so the set shrinks until a
+    # pass fixes all of it, or none.
+    candidates = fixable
+    while True:
+        # One resolution for every package: sequential ones would undo each
+        # other. The project's own window rides along explicitly (see
+        # UvSettings.window), so only the named packages bypass the cooldown.
+        upgrades: list[str] = []
+        for name in candidates:
+            upgrades += ["--upgrade-package", name]
+        logging.info(f"Upgrading: {', '.join(candidates)}...")
+        run_uv(
+            settings.lock_command(
+                *upgrades, exclude_newer_packages=dict.fromkeys(candidates, LIFT_SPAN)
+            ),
+            cwd=lock_path.parent,
+        )
 
-    after = LockFile.load(lock_path)
-    changes = diff_lock_versions(before.versions, after.versions)
-    if not changes:
-        logging.info("No version changes after upgrading vulnerable packages.")
+        after = LockFile.load(lock_path)
+        remaining = vulns
+        if after.locked_versions != before.locked_versions:
+            remaining = collect_vulnerable_packages(
+                lock_path, sources=sources, alerts=alerts
+            )
+        fixed = _fixed_packages(vulns, remaining) & set(candidates)
+        if fixed == set(candidates):
+            break
+
         # uv records the `--exclude-newer-package` overrides it was handed in
         # the lock's own `[options]` table, whether or not they moved the
         # resolution. A fix that cannot land (another dependency capping the
@@ -544,16 +721,25 @@ def fix_vulnerable_deps(
         # passing is intentional: normalizing the lock belongs to
         # `sync-uv-lock`, which runs in the same workflow.
         lock_path.write_bytes(lock_before)
-        return AuditFix(vulnerabilities=vulns)
+        unfixed = sorted(set(candidates) - fixed)
+        logging.warning(
+            f"Upgrading {', '.join(unfixed)} fixes none of their advisories:"
+            " no reachable release removes the vulnerable versions."
+        )
+        if not fixed:
+            return AuditFix(vulnerabilities=vulns, remaining=vulns)
+        candidates = sorted(fixed)
 
     # Persist an exemption only for a fixed release still inside the window: a
     # package a normal `uv lock --upgrade` reaches needs no override.
+    changes = diff_lock_versions(before.versions, after.versions)
     upgraded = (name for name, _old, _new in changes)
     if settings.exempt(upgraded, after, datetime.now(UTC)):
         settings.save()
 
     return AuditFix(
         vulnerabilities=vulns,
+        remaining=remaining,
         changes=changes,
         lock=after,
         release_notes=fetch_release_notes(changes),
@@ -629,7 +815,8 @@ def fetch_dependabot_alerts(repo: str) -> list[VulnerablePackage]:
             VulnerablePackage(
                 name=name,
                 # The alert carries the vulnerable range, not the locked
-                # version: collect_vulnerable_packages reads that from the lock.
+                # version: collect_vulnerable_packages matches the range
+                # against the lock.
                 current_version="",
                 advisory_id=ghsa_id,
                 advisory_title=advisory.get("summary", ""),
@@ -638,6 +825,7 @@ def fetch_dependabot_alerts(repo: str) -> list[VulnerablePackage]:
                 aliases=aliases,
                 sources={AdvisorySource.GITHUB_ADVISORIES},
                 source_urls=({AdvisorySource.GITHUB_ADVISORIES: url} if url else {}),
+                vulnerable_range=vuln.get("vulnerable_version_range") or "",
             )
         )
     logging.info(f"Fetched {len(vulns)} fixable Dependabot alert(s) for {repo}.")

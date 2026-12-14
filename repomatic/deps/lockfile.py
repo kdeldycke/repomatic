@@ -137,12 +137,32 @@ class LockFile:
 
     @cached_property
     def versions(self) -> dict[str, str]:
-        """Package name to locked version, keyed by the canonical name uv writes."""
+        """Package name to locked version, keyed by the canonical name uv writes.
+
+        A package locked at several versions keeps the last one the file lists:
+        {attr}`locked_versions` keeps each.
+        """
         return {
             pkg["name"]: pkg["version"]
             for pkg in self.data.get("package", [])
             if "name" in pkg and "version" in pkg
         }
+
+    @cached_property
+    def locked_versions(self) -> dict[str, tuple[str, ...]]:
+        """Package name to every version the lock holds for it, in file order.
+
+        uv locks a package at several versions when its resolution forks. By
+        default, it picks the newest release for each Python version the project
+        supports. When the newest releases need a newer Python than the project's
+        floor, the older Pythons keep an older release, under a
+        `python_full_version` marker.
+        """
+        held: dict[str, list[str]] = {}
+        for pkg in self.data.get("package", []):
+            if "name" in pkg and "version" in pkg:
+                held.setdefault(pkg["name"], []).append(pkg["version"])
+        return {name: tuple(versions) for name, versions in held.items()}
 
     @cached_property
     def upload_times(self) -> dict[str, str]:
@@ -357,6 +377,15 @@ class LockFile:
         :return: The version, or empty when the lock does not hold the package.
         """
         return self.versions.get(canonicalize_name(name), "")
+
+    def versions_of(self, name: str) -> tuple[str, ...]:
+        """Every locked version of *name*, in any PEP 503 spelling.
+
+        :param name: A package name, in any spelling.
+        :return: The {attr}`locked_versions` of *name*, or an empty tuple when
+            the lock does not hold the package.
+        """
+        return self.locked_versions.get(canonicalize_name(name), ())
 
     def upload_time_of(self, name: str) -> str:
         """Upload time of the locked version of *name*, in any PEP 503 spelling.

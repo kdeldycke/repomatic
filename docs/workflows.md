@@ -174,12 +174,15 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 
 ### 🛡️ Fix vulnerable dependencies (`fix-vulnerable-deps`)
 
-- Invokes [`repomatic audit --fix`](cli.md#repomatic-audit), which detects vulnerable packages from two advisory sources, unioned and deduplicated per package by advisory identity (a shared `advisory_id` or a cross-referenced CVE/GHSA/PYSEC alias):
+- Invokes [`repomatic audit --fix`](cli.md#repomatic-audit), which detects vulnerable packages from two advisory sources, unioned and deduplicated per locked version of a package by advisory identity (a shared `advisory_id` or a cross-referenced CVE/GHSA/PYSEC alias):
   - [`uv audit`](https://docs.astral.sh/uv/reference/cli/#uv-audit) against the [Python Packaging Advisory Database](https://github.com/pypa/advisory-database) (OSV-backed). Works locally and in CI without a GitHub token.
-  - The repository's [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) feed against the [GitHub Advisory Database](https://github.com/advisories). Catches CVEs (including transitive `uv.lock` packages) that the PyPA database has not yet ingested.
+  - The repository's [Dependabot alerts](https://docs.github.com/en/code-security/dependabot/dependabot-alerts/about-dependabot-alerts) feed against the [GitHub Advisory Database](https://github.com/advisories). Catches CVEs (including transitive `uv.lock` packages) that the PyPA database has not yet ingested. An alert names a vulnerable range, which the job matches against each version the lock holds.
 - Uses `uv lock --upgrade-package` with [`--exclude-newer-package`](https://docs.astral.sh/uv/reference/settings/#exclude-newer-package) bypass to resolve fix versions that may be within the [`exclude-newer`](https://docs.astral.sh/uv/reference/settings/#exclude-newer) cooldown period
-- PR body includes a table of vulnerabilities (with the source database that surfaced each one) and updated package versions with release notes
-- Opens no pull request when the patched release is out of reach, which happens when another dependency caps the vulnerable package below it. `uv lock --upgrade-package` keeps the old version instead of failing, so the alert stays open until that cap lifts; the lockfile is restored to how the job found it, since `uv` records the cooldown bypass in its `[options]` table even when the resolution does not move
+- Audits the upgraded lock again, and keeps the upgrade of a package only when the lock then matches fewer of its advisories. A package with no fix in reach gets no version bump and no cooldown bypass.
+- PR body includes a table of the vulnerabilities the upgrade fixes (with the source database that surfaced each one), a table of the ones it leaves, and the updated package versions with release notes
+- Opens no pull request when no patched release is in reach, and restores the lockfile to how the job found it, since `uv` records the cooldown bypass in its `[options]` table even when the resolution does not move. A patched release is out of reach in two cases:
+  - Another dependency caps the vulnerable package below it. `uv lock --upgrade-package` keeps the old version instead of failing, so the alert stays open until that cap lifts.
+  - It needs a newer Python than the `requires-python` floor of the project. uv then [forks the resolution](https://docs.astral.sh/uv/reference/settings/#fork-strategy) and keeps the vulnerable version for the older Pythons. Raising the floor to the one of the patched release removes it.
 - **Requires**:
   - Python project with a `pyproject.toml` file
   - `uv` >= `0.11.15`, for the `uv audit --output-format json` output that `repomatic audit` parses. An older `uv` rejects the flag, and the job fails on uv's own error rather than silently scanning nothing
