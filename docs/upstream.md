@@ -288,6 +288,8 @@ Pull requests and issues still pending upstream.
 
 - [`ruff#19421` - Failure to create cache key on invalid symlink](https://github.com/astral-sh/ruff/issues/19421)
 
+- [`sh#1495` - zsh: support operators after the `#` length prefix, like `${#name:#pattern}`](https://github.com/mvdan/sh/issues/1495): `shfmt` rejects such an expansion in a Zsh file, so `format-shell` fails on the file that holds it. `shfmt` parses the nested form, like `${#${name:#pattern}}`.
+
 - [`sphinx#14623` - `todolist` produce duplicate titles for admonitions](https://github.com/sphinx-doc/sphinx/issues/14623)
 
 <!-- typos:off -->
