@@ -74,6 +74,8 @@ from ..github.unsubscribe import (
 from ..github.urls import repo_name
 from ..lint_repo.context import LintContext
 from ..metadata.core import Metadata
+from ..release.prepare_release import base_released
+from ..release.protocol import RELEASE_PR_BRANCH
 from ..setup_guide import manage_setup_guide
 from ..templating import PrTemplate, get_template_names
 from ..upstream import is_awesome_repo
@@ -838,6 +840,10 @@ def pr_sync(
     its own linter into the checkout, or runs a package manager that rewrites
     a lock file on the way past, wants the narrow form: those writes are not
     what the pull request is for.
+
+    The release pull request publishes nothing once the base branch declares
+    its --version or a later one. A run that checked out the base just before
+    the previous release merged then opens no second release pull request.
     """
     pr_template = resolve_template(template, template_file)
 
@@ -876,6 +882,10 @@ def pr_sync(
         msg = "Without --template, --branch is required."
         raise UsageError(msg)
 
+    landed = None
+    if branch == RELEASE_PR_BRANCH and version:
+        landed = functools.partial(base_released, version)
+
     result = upsert_pr(
         branch=branch,
         title=title,
@@ -886,6 +896,7 @@ def pr_sync(
         assignees=assignees,
         draft=bool(draft),
         add_paths=add_paths,
+        landed=landed,
     )
     if result.number:
         echo(f"{result.operation}: PR #{result.number} on {result.branch}")

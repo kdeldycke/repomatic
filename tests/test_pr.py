@@ -544,6 +544,28 @@ def test_upsert_pr_leaves_an_already_draft_pr_alone(git, gh):
     assert "pr ready" not in verbs(gh)
 
 
+@pytest.mark.parametrize("holds", [True, False])
+def test_upsert_pr_publishes_nothing_the_base_already_holds(git, gh, holds: bool):
+    """A base that already holds the candidate gets no push and no pull request."""
+    asked: list[str] = []
+
+    def landed(base_sha: str) -> bool:
+        asked.append(base_sha)
+        return holds
+
+    gh.side_effect = ["[]", "https://github.com/kate/fruits/pull/90", ""]
+    result = upsert_pr(BRANCH, "Title", "Body", "Message", landed=landed)
+    assert asked == [BASE_SHA]
+    if holds:
+        assert result.operation is PrOperation.NONE
+        git.create_branch.assert_not_called()
+        git.force_push_branch.assert_not_called()
+        assert verbs(gh) == []
+    else:
+        git.force_push_branch.assert_called_once()
+        assert "pr create" in verbs(gh)
+
+
 # --- pr-sync CLI: template-driven defaults ---
 
 
@@ -673,6 +695,31 @@ def test_pr_sync_cli_draft_flag_overrides_frontmatter(cli_upsert):
     )
     assert result.exit_code == 0
     assert cli_upsert["draft"] is True
+
+
+@pytest.mark.parametrize(
+    ("args", "checks_the_base"),
+    [
+        (["--template", "prepare-release", "--version", "1.2.3"], True),
+        (["--template", "format-python"], False),
+        (
+            ["--template", "bump-version", "--part", "minor", "--version", "1.2.3"],
+            False,
+        ),
+    ],
+)
+def test_pr_sync_cli_checks_the_base_of_the_release_pr(
+    cli_upsert, args, checks_the_base
+):
+    """Only the release pull request asks whether its base already released."""
+    result = CliRunner().invoke(repomatic, ["pr-sync", *args], catch_exceptions=False)
+    assert result.exit_code == 0
+    landed = cli_upsert.get("landed")
+    if checks_the_base:
+        assert landed is not None
+        assert landed.args == ("1.2.3",)
+    else:
+        assert landed is None
 
 
 def test_pr_sync_cli_explicit_trio_names_the_pull_request(monkeypatch):

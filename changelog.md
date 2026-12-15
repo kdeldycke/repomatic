@@ -58,6 +58,7 @@
 - Fix `fix-vulnerable-deps` bumping a package past its cooldown without fixing any of its advisories, like when uv keeps the vulnerable release for older Pythons.
 - Fix `repomatic audit` naming the wrong version for a Dependabot alert on a package locked at several versions, and listing an alert whose fix the lock already holds.
 - Fix commands reading an outdated `pyproject.toml` or `uv.lock` after a rewrite that kept its size and modification time.
+- Fix the `prepare-release` job opening a second release pull request for the same version when its run checked out the base just before the merge.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)
 

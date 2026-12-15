@@ -69,6 +69,10 @@ import re
 from functools import cached_property
 from pathlib import Path
 
+import tomlrt
+from packaging.version import InvalidVersion, Version
+
+from .. import git_ops
 from ..changelog import Changelog, resolved_changelog_path
 from ..claude_plugin import MARKETPLACE_PATH, REPO_MANIFEST_PATH
 from ..config import load_repomatic_config
@@ -76,7 +80,11 @@ from ..file_ops import write_if_changed
 from ..github.workflow_files import WORKFLOW_DIR, workflow_paths
 from ..humanize import today_utc
 from ..metadata.core import Metadata
-from ..pyproject import get_current_version
+from ..pyproject import (
+    BUMPVERSION_SOURCES,
+    bumpversion_current_version,
+    get_current_version,
+)
 from ..upstream import INSTALL_GUIDE_PATH, UPSTREAM_PACKAGE
 from .binary import binary_filename_re
 from .self_pin import frozen_cli_invocation, frozen_cli_re, local_cli_invocation
@@ -123,6 +131,43 @@ def json_version_rule(version: str) -> tuple[re.Pattern[str], str]:
     :return: A `(pattern, replacement)` rule for `PrepareRelease._rewrite_file`.
     """
     return (JSON_VERSION_RE, rf"\g<1>{version}\g<2>")
+
+
+def base_released(version: str, base_ref: str) -> bool:
+    """Tell whether *base_ref* already declares *version*, or a later one.
+
+    The `prepare-release` job can check out its base just before the previous
+    release pull request merges, and reach `pr-sync` just after. Its freeze then
+    describes a release that the base already carries, and replaying it onto
+    that base opens a second release pull request for the same version, which
+    adds a second heading for it to the changelog.
+
+    The base holds the release once its own version is no older than *version*,
+    since the post-release bump moves it past the release. The version is read
+    from the object store, the way `bump-my-version` finds it, so the check also
+    works in the shallow clone of a CI job, where the release commit can sit
+    below the fetched tip.
+
+    :param version: The version that the release pull request freezes.
+    :param base_ref: The tip of the base branch: a commit, a branch or a tag.
+    :return: `True` when the base declares *version* or a later one. `False`
+        when it declares an older one, or no version that parses.
+    """
+    for filename, table_path in BUMPVERSION_SOURCES:
+        text = git_ops.show_file(base_ref, filename)
+        if text is None:
+            continue
+        try:
+            declared = bumpversion_current_version(tomlrt.loads(text), table_path)
+        except tomlrt.TOMLParseError:
+            continue
+        if declared is None:
+            continue
+        try:
+            return Version(declared) >= Version(version)
+        except InvalidVersion:
+            return False
+    return False
 
 
 class EmptyChangelogSectionError(RuntimeError):

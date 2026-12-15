@@ -77,7 +77,7 @@ from .threads import ThreadKind, add_labels, run_unlocking
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
     from typing import Any
 
@@ -652,6 +652,7 @@ def upsert_pr(
     draft: bool = False,
     add_paths: Sequence[str] = (),
     remote: str = "origin",
+    landed: Callable[[str], bool] | None = None,
 ) -> PrSyncResult:
     """Converge *branch* and its pull request onto what the checkout now holds.
 
@@ -689,6 +690,10 @@ def upsert_pr(
         anything outside the pathspec is left dirty and discarded with the
         throwaway branch.
     :param remote: Remote to publish to.
+    :param landed: Called with the tip of the base branch once fetched. When it
+        returns `True`, the base already holds what this checkout would
+        publish, as when a run that checked out the base before a merge ends
+        after it: nothing is pushed, and an open pull request stays as it is.
     :raises RuntimeError: When no base branch can be named, or when the base
         does not exist on *remote*.
     """
@@ -703,6 +708,11 @@ def upsert_pr(
     if base_sha is None:
         msg = f"Base branch {base_branch!r} does not exist on {remote}."
         raise RuntimeError(msg)
+    if landed is not None and landed(base_sha):
+        logging.info(
+            f"{base_branch} already holds what {branch!r} would publish: nothing to do."
+        )
+        return PrSyncResult(PrOperation.NONE, branch)
     remote_sha = git_ops.fetch_remote_branch(branch, remote=remote)
 
     candidate = _build_candidate(

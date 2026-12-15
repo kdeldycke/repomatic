@@ -30,6 +30,7 @@ from repomatic.claude_plugin import PLUGIN_ROOT
 from repomatic.release.prepare_release import (
     EmptyChangelogSectionError,
     PrepareRelease,
+    base_released,
 )
 from repomatic.release.self_pin import (
     add_cooldown_exemption,
@@ -38,7 +39,7 @@ from repomatic.release.self_pin import (
     local_cli_invocation,
 )
 from repomatic.upstream import UPSTREAM_PACKAGE
-from tests.conftest import PROJECT_ROOT
+from tests.conftest import PROJECT_ROOT, run_git, seed_commit
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -1179,3 +1180,54 @@ def test_freeze_unfreeze_round_trips(tmp_path: Path) -> None:
         assert path.read_text(encoding="UTF-8") == original, (
             f"{path.name} did not round-trip through freeze/unfreeze"
         )
+
+
+@pytest.fixture
+def orchard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hermetic_git) -> Path:
+    """An empty git repository, as the current directory."""
+    run_git("init", "--initial-branch=main", str(tmp_path), cwd=tmp_path)
+    monkeypatch.chdir(tmp_path)
+    return tmp_path
+
+
+def plant(orchard: Path, version: str, message: str) -> None:
+    """Commit a `pyproject.toml` whose bump-my-version table declares *version*."""
+    seed_commit(
+        orchard,
+        "pyproject.toml",
+        f'[tool.bumpversion]\ncurrent_version = "{version}"\n',
+        message,
+    )
+
+
+@pytest.mark.parametrize(
+    ("declared", "released"),
+    [
+        ("1.2.2", False),
+        ("1.2.3.dev0", False),
+        ("1.2.3", True),
+        ("1.2.4.dev0", True),
+        ("2.0.0.dev0", True),
+    ],
+)
+def test_base_released_compares_the_version_of_the_base(
+    orchard: Path, declared: str, released: bool
+) -> None:
+    """The base holds the release once its own version is no older than it."""
+    plant(orchard, declared, "Plant the orchard")
+    assert base_released("1.2.3", "HEAD") is released
+
+
+def test_base_released_reads_the_base_and_not_the_checkout(orchard: Path) -> None:
+    """The version comes from the commit it is given, whatever `HEAD` holds."""
+    plant(orchard, "1.2.3.dev0", "Plant the orchard")
+    base = run_git("rev-parse", "HEAD", cwd=orchard).strip()
+    plant(orchard, "1.2.4.dev0", "Harvest the orchard")
+    assert base_released("1.2.3", base) is False
+    assert base_released("1.2.3", "HEAD") is True
+
+
+def test_base_released_without_a_version(orchard: Path) -> None:
+    """A base that declares no version holds no release."""
+    seed_commit(orchard, "readme.md", "Apples and pears.\n", "Plant the orchard")
+    assert base_released("1.2.3", "HEAD") is False
