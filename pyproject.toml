@@ -354,7 +354,7 @@ lint.extend-select = [
   "RUF102",
   "RUF103",
   "RUF104",
-  "TC"
+  "TC",
 ]
 # D401 and D403 stay out of the selection above, since the rewrite each asks
 #   for is wrong here: D401 rejects the noun-phrase docstring a property or a
