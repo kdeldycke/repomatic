@@ -245,7 +245,7 @@ exclude-newer = "1 week"
 # cutoff.
 # click-extra is published by this repository's own maintainer: the cooldown
 # guards against a compromised upstream, which does not apply here.
-exclude-newer-package = { click-extra = "2026-12-05T00:00:00Z", repomatic = "0 day" }
+exclude-newer-package = { repomatic = "0 day" }
 # Package is at root level, not in "./src/".
 build-backend.module-root = ""
 build-backend.source-exclude = [
