@@ -603,7 +603,7 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`server` `server`                             | `services.md`                                              |
 | {octicon}`shield-check` `shield-check`                 | `testing.md`                                               |
 | {octicon}`shield-lock` `shield-lock`                   | `security.md`                                              |
-| {octicon}`sliders` `sliders`                           | `config.md`, `configuration.md`                            |
+| {octicon}`sliders` `sliders`                           | `config.md`, `configuration.md`, `settings.md`             |
 | {octicon}`stack` `stack`                               | `config-formats.md`, `duplicates.md`                       |
 | {octicon}`sun` `sun`                                   | `theme.md`                                                 |
 | {octicon}`sync` `sync`                                 | `spinner.md`                                               |
