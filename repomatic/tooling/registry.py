@@ -2514,9 +2514,11 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             $ repomatic run shfmt -- .
             ```
 
-            shfmt formats shell scripts in place. It has no `[tool.shfmt]` section:
-            indentation and style come from `.editorconfig` (`indent_size`,
-            `shell_variant`, and the `shfmt`-specific keys).
+            shfmt formats shell scripts in place, in the style it reads from
+            `.editorconfig`: `indent_size`, `language_dialect` and the other `shfmt`
+            keys. When the working directory holds no `.editorconfig`, repomatic
+            writes the `[tool.shfmt]` section to a temporary one, with each key under
+            a `[*]` section and its hyphens turned to underscores.
             """),
     ),
     "ty": ToolSpec(
