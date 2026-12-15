@@ -30,6 +30,7 @@
 - GitHub release notes now label the tag comparison `Full changes`, since that link shows the code diff and not the changelog.
 - The `title-octicons` check now gives `changelog.md` the `note` octicon, so a docs page titled with `diff` reports a mismatch.
 - The octicon registry of the `title-octicons` check and of the bundled `sphinx-docs` agent now gives the `sliders` icon to a `settings.md` page.
+- `repomatic run yamllint` with no argument now lints the YAML files that `.gitignore` keeps, instead of every YAML file below the current folder.
 - The release pull request of a first release now asks to review the root commit and its comparison with `main`.
 - `lint-deps` now names the `lint-deps.allow` exemption in the remedy it prints for a floor inside the cooldown.
 - The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.

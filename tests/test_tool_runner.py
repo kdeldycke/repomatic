@@ -3080,6 +3080,22 @@ def test_resolve_default_args_appends_the_inventory(tmp_path, monkeypatch):
     ]
 
 
+def test_resolve_default_args_leaves_out_gitignored_yaml(tmp_path, monkeypatch):
+    """yamllint gets the YAML files that `.gitignore` keeps, not a walk of `.`.
+
+    A build folder holds YAML that no commit carries and no CI checkout has,
+    like the debug symbols of a framework that SwiftPM downloads.
+    """
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".gitignore").write_text(".build/\n", encoding="UTF-8")
+    (tmp_path / "harvest.yaml").write_text("mango: 1\n", encoding="UTF-8")
+    build = tmp_path / ".build"
+    build.mkdir()
+    (build / "orchard.yaml").write_text("papaya: 2\n", encoding="UTF-8")
+
+    assert resolve_default_args(TOOL_REGISTRY["yamllint"]) == [["harvest.yaml"]]
+
+
 def test_resolve_default_args_keeps_default_args_ahead_of_paths(tmp_path, monkeypatch):
     """A subcommand stays the first token, where the tool's parser wants it."""
     monkeypatch.chdir(tmp_path)

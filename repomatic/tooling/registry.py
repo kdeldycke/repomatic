@@ -2707,7 +2707,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "yamllint": ToolSpec(
         name="yamllint",
-        default_args=(".",),
+        default_paths="yaml_files",
         version="1.38.0",
         source_url="https://github.com/adrienverge/yamllint",
         config_docs_url="https://yamllint.readthedocs.io/en/stable/configuration.html",
