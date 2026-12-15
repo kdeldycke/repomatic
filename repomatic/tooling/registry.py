@@ -2418,7 +2418,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "shellcheck": ToolSpec(
         name="shellcheck",
         display_name="ShellCheck",
-        default_paths="shfmt_files",
+        default_paths="shellcheck_files",
         version="0.12.0",
         source_url="https://github.com/koalaman/shellcheck",
         config_docs_url="https://github.com/koalaman/shellcheck/wiki/Directive",
@@ -2463,8 +2463,8 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             ```
 
             ShellCheck lints shell scripts. With no arguments, it lints the files
-            `shfmt` formats. That set leaves out Zsh files, which ShellCheck does not
-            support. repomatic also puts it on `PATH` for `repomatic run jactionlint`,
+            `shfmt` formats, less the Zsh files, which ShellCheck does not support.
+            repomatic also puts it on `PATH` for `repomatic run jactionlint`,
             which lints the `run:` scripts of the workflows with it. It reads its own
             `.shellcheckrc` and the `# shellcheck` directives of each script, so there
             is no `[tool.shellcheck]` section.

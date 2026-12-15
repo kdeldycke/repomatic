@@ -199,7 +199,7 @@ def test_changed_files_surfaces_git_stderr(monkeypatch, caplog):
             (".github/workflows/lint.yaml",), False, False, True, id="workflow"
         ),
         pytest.param(("scripts/setup.sh",), True, False, False, id="shell"),
-        pytest.param(("scripts/setup.zsh",), False, True, False, id="zsh"),
+        pytest.param(("scripts/setup.zsh",), True, True, False, id="zsh"),
         pytest.param(("readme.md",), False, False, False, id="neither"),
     ),
 )
@@ -208,7 +208,7 @@ def test_changed_file_kinds(changed, shfmt_changed, zsh_changed, workflows_chang
     metadata = Metadata()
     metadata.__dict__["changed_files"] = changed
     metadata.__dict__["files"] = SimpleNamespace(
-        shfmt_files=[Path("scripts/setup.sh")],
+        shfmt_files=[Path("scripts/setup.sh"), Path("scripts/setup.zsh")],
         zsh_files=[Path("scripts/setup.zsh")],
         workflow_files=[Path(".github/workflows/lint.yaml")],
     )

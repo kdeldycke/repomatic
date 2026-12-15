@@ -200,10 +200,6 @@ repomatic post-processes the output of `mdformat` to undo two `mdformat-myst` re
 
 - [`ruff#7414` - Formatter: wrap comments (`E501`)](https://github.com/astral-sh/ruff/issues/7414): Ruff does not wrap long comments. The `format-python` job runs `repomatic fix-long-lines` on the comment and docstring lines that `E501` or `W505` reports.
 
-### Shell formatting
-
-- [`sh#1203` - zsh: support inline loop syntax](https://github.com/mvdan/sh/issues/1203): `shfmt` cannot parse some Zsh constructs, so repomatic keeps Zsh files away from it. The fix, [mvdan/sh@8a8b554](https://github.com/mvdan/sh/commit/8a8b5541f3fba8dcc4a2e11ca859ef3c16ba85cd), is on `master`, and no release carries it yet.
-
 ### Workflow linting
 
 - [`actionlint#711` - Support the new `$/` self-repository `uses:` syntax](https://github.com/rhysd/actionlint/issues/711) / [`actionlint#732`](https://github.com/rhysd/actionlint/pull/732): unreleased, as rhysd/actionlint stopped shipping releases. The [jdx/jactionlint](https://github.com/jdx/jactionlint) fork repomatic now runs accepts `$/`.

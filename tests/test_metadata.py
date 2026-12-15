@@ -1141,7 +1141,13 @@ def test_shell_groups_split_sh_files_on_their_shebang(tmp_path, monkeypatch):
     assert inventory.zsh_files == [Path("orchard.sh"), Path("tasks.zsh")]
     # The verdict read for `zsh_files` holds, so a new shebang changes nothing.
     grove.write_text("#!/usr/bin/env zsh\necho kiwi\n", encoding="UTF-8")
-    assert inventory.shfmt_files == [Path("grove.sh")]
+    assert inventory.shellcheck_files == [Path("grove.sh")]
+    # `shfmt` formats both groups, Zsh included.
+    assert inventory.shfmt_files == [
+        Path("grove.sh"),
+        Path("orchard.sh"),
+        Path("tasks.zsh"),
+    ]
     # A file that cannot be read has no dialect.
     assert inventory.shebang_names_zsh(Path("absent.sh")) is None
 

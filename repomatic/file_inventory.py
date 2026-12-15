@@ -141,9 +141,9 @@ class FileInventory:
         self._zsh_shebangs: dict[Path, bool | None] = {}
         """Per-file shebang verdicts, shared by the two shell groups.
 
-        {attr}`shfmt_files` and {attr}`zsh_files` probe the same `.sh` files
-        from opposite directions, so each file is opened once per inventory
-        rather than once per group.
+        {attr}`shellcheck_files` and {attr}`zsh_files` probe the same `.sh`
+        files from opposite directions, so each file is opened once per
+        inventory rather than once per group.
         """
 
     @cached_property
@@ -399,9 +399,9 @@ class FileInventory:
 
         The `.sh` extension is ambiguous: it says POSIX shell while the
         shebang picks the actual interpreter. Reading that first line is what
-        keeps {attr}`shfmt_files` and {attr}`zsh_files` disjoint, so a bash
-        script is never handed to the Zsh linter and a zsh script is never
-        handed to `shfmt`. Verdicts are memoized per inventory (see
+        keeps {attr}`shellcheck_files` and {attr}`zsh_files` disjoint, so a
+        bash script is never handed to the Zsh linter and a zsh script is never
+        handed to ShellCheck. Verdicts are memoized per inventory (see
         `_zsh_shebangs`).
 
         :param path: File to probe.
@@ -423,31 +423,12 @@ class FileInventory:
         return verdict
 
     @cached_property
-    def shfmt_files(self) -> list[Path]:
-        """Returns a list of shell files that `shfmt` can reliably format.
+    def shellcheck_files(self) -> list[Path]:
+        """Returns a list of shell files that ShellCheck lints.
 
-        `shfmt` supports the following dialects (`-ln` flag):
-
-        - **bash**: GNU Bourne Again Shell.
-        - **posix**: POSIX Shell (`/bin/sh`).
-        - **mksh**: MirBSD Korn Shell.
-        - **bats**: Bash Automated Testing System.
-
-        Zsh is excluded. `shfmt` added experimental Zsh support in v3.13.0
-        but it fails on common constructs: `for var (list)` short-form loops
-        and `for ... { }` brace-delimited loops.
-
-        Files are excluded by extension (`.zsh`, `.zshrc`, etc.) and by
-        shebang (any `.sh` file whose first line references `zsh`).
-
-        ShellCheck lints the same list: it does not support Zsh either.
-
-        ```{todo}
-        Once the `shfmt` pin moves to a release carrying
-        [mvdan/sh@8a8b554](https://github.com/mvdan/sh/commit/8a8b5541f3fba8dcc4a2e11ca859ef3c16ba85cd),
-        stop excluding Zsh. Give the `shellcheck` registry entry a file list of
-        its own in the same change, which keeps the Zsh files out.
-        ```
+        These are the shell files of every dialect but Zsh, which ShellCheck
+        does not support. Files are excluded by extension (`.zsh`, `.zshrc`,
+        etc.) and by shebang (any `.sh` file whose first line references `zsh`).
         """
         candidates = self.glob_files(
             "**/*.{bash,bats,ksh,mksh,sh}",
@@ -456,6 +437,25 @@ class FileInventory:
         # Only a file that reads cleanly *and* is not zsh qualifies: an
         # unreadable file yields `None`, which drops it here too.
         return [path for path in candidates if self.shebang_names_zsh(path) is False]
+
+    @cached_property
+    def shfmt_files(self) -> list[Path]:
+        """Returns a list of shell files that `shfmt` formats.
+
+        `shfmt` supports the following dialects (`--language-dialect` flag):
+
+        - **bash**: GNU Bourne Again Shell.
+        - **posix**: POSIX Shell (`/bin/sh`).
+        - **mksh**: MirBSD Korn Shell.
+        - **bats**: Bash Automated Testing System.
+        - **zsh**: Z shell. `3.15.0` is the first release that parses its short
+          `for var (list)` loops and its loops with a `{ }` body.
+
+        `shfmt` reads the dialect of each file from its name, or from its
+        shebang for a `.sh` file. So the list joins {attr}`shellcheck_files` and
+        {attr}`zsh_files`, and the runner passes no dialect flag.
+        """
+        return sorted((*self.shellcheck_files, *self.zsh_files))
 
     @cached_property
     def zsh_files(self) -> list[Path]:

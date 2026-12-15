@@ -280,9 +280,9 @@ class GitMetadata:
     def shfmt_changed(self) -> bool:
         """Whether the current event's commit range touches a `shfmt_files` file.
 
-        Gates the ShellCheck lint job, which reads the files `shfmt` formats.
-        Falls back to "repo contains any such file" when the commit range is
-        unavailable.
+        Gates the ShellCheck lint job. That job lints the same files less the
+        Zsh ones, so a change to a Zsh file alone also starts it. Falls back to
+        "repo contains any such file" when the commit range is unavailable.
         """
         if self.changed_files is None:
             return bool(self.files.shfmt_files)

@@ -245,8 +245,8 @@ jobs:
           restore-keys: |
             repomatic-${{ runner.os }}-${{ runner.arch }}-shellcheck-
       - name: Run ShellCheck
-        # No file list: the tool runner lints the files format-shell formats, and
-        # skips the tool when there are none. See `ToolSpec.default_paths` in
+        # No file list: the tool runner lints the files format-shell formats, less the Zsh
+        # ones, and skips the tool when there are none. See `ToolSpec.default_paths` in
         # repomatic/tooling/registry.py.
         run: uv --no-progress run --frozen -- repomatic run shellcheck
 

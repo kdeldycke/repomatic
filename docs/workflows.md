@@ -156,7 +156,7 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 
 - Auto-formats shell scripts using [`shfmt`](https://github.com/mvdan/sh)
 - **Requires**:
-  - Shell files (`**/*.{bash,bats,ksh,mksh,sh}`) or bash dotfiles (`.bashrc`, `.bash_profile`, `.profile`, etc.) in the repository. A file whose shebang names zsh is excluded and goes to [`lint-zsh`](#lint-zsh-lint-zsh) instead, since `shfmt` misparses common Zsh constructs
+  - Shell files (`**/*.{bash,bats,ksh,mksh,sh}`), Zsh files (`**/*.zsh`) or shell dotfiles (`.bashrc`, `.zshrc`, `.profile`, etc.) in the repository
 
 ### 🔧 Format JSON (`format-json`)
 
@@ -557,10 +557,10 @@ None of these jobs read a label config committed to the repository. `labels.toml
 
 ### 🐚 Lint Shell (`lint-shell`)
 
-- Lints shell scripts using [`shellcheck`](https://github.com/koalaman/shellcheck), on the files [`format-shell`](#format-shell-format-shell) formats. Zsh files go to [`lint-zsh`](#lint-zsh-lint-zsh) instead, since ShellCheck does not support Zsh
+- Lints shell scripts using [`shellcheck`](https://github.com/koalaman/shellcheck), on the files [`format-shell`](#format-shell-format-shell) formats, less the Zsh files: they go to [`lint-zsh`](#lint-zsh-lint-zsh) instead, since ShellCheck does not support Zsh
 - **Requires**:
   - Shell files (`**/*.{bash,bats,ksh,mksh,sh}`) or bash dotfiles (`.bashrc`, `.bash_profile`, `.profile`, etc.) in the repository, other than a file whose shebang names zsh
-  - A shell file changed by the push or pull request (a manual run has no change to read, so any shell file in the repository qualifies)
+  - A shell file, Zsh included, changed by the push or pull request (a manual run has no change to read, so any shell file in the repository qualifies)
 - **Skipped for**:
   - `prepare-release` branch
   - Bot-created PRs
@@ -569,7 +569,7 @@ None of these jobs read a label config committed to the repository. `labels.toml
 
 - Syntax-checks Zsh scripts using `zsh --no-exec`
 - **Requires**:
-  - Zsh files in the repository: `**/*.zsh`, the zsh dotfiles (`.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`), and any `**/*.sh` whose shebang names zsh. Claiming `.sh` by extension alone would hand every bash script to `zsh --no-exec`, so the shebang keeps this job and [`format-shell`](#format-shell-format-shell) from ever seeing the same file
+  - Zsh files in the repository: `**/*.zsh`, the zsh dotfiles (`.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`), and any `**/*.sh` whose shebang names zsh. Claiming `.sh` by extension alone would hand every bash script to `zsh --no-exec`, so the shebang keeps this job and [`lint-shell`](#lint-shell-lint-shell) from ever seeing the same file
   - A Zsh file changed by the push or pull request (a manual run has no change to read, so any Zsh file in the repository qualifies)
 - **Skipped for**:
   - `prepare-release` branch
