@@ -2737,6 +2737,12 @@ def test_sphinx_fragment_links_only_applies_to_a_myst_project():
             None,
             id="fenced-comment",
         ),
+        pytest.param(
+            {"tutorials/ci.md": "# {octicon}`rocket` Set up a CI machine\n"},
+            "docs/tutorials/ci.md takes `rocket`, where the octicon registry gives"
+            " `container`.",
+            id="nested-page",
+        ),
     ),
 )
 def test_title_octicons(tmp_path, monkeypatch, pages, message):
@@ -2745,12 +2751,14 @@ def test_title_octicons(tmp_path, monkeypatch, pages, message):
     A page that the registry does not list, a sidebar octicon, and two pages
     sharing an octicon outside a declared family each warn. A generated module
     page and a page with no `#` title are not checked, and neither is a `#` line
-    inside a code fence.
+    inside a code fence. A page in a subfolder matches its row by its file name.
     """
     docs = tmp_path / "docs"
     docs.mkdir()
     for name, content in pages.items():
-        (docs / name).write_text(content, encoding="UTF-8")
+        page = docs / name
+        page.parent.mkdir(parents=True, exist_ok=True)
+        page.write_text(content, encoding="UTF-8")
     results = list(check_title_octicons(_lint_context_in(tmp_path, monkeypatch)))
     if message:
         assert results == [CheckResult(False, message)]

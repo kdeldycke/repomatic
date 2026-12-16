@@ -424,12 +424,14 @@ def check_title_octicons(ctx: LintContext) -> Iterator[CheckResult]:
     the page by it. The icon helps only while it names one kind of page across
     the sites, and one page per site. A generated module page keeps a plain
     title. A page with no `#` title, like an `index.md` that includes the
-    readme, has no title to check.
+    readme, has no title to check. A page in a subfolder of `docs/`, like a
+    tutorial, matches its row by its file name. A page that git ignores, like one
+    that the build writes, is not checked.
     """
     registry = OcticonRegistry.load()
     paths_by_icon: dict[str, list[Path]] = defaultdict(list)
     problems = 0
-    for path in ctx.files.glob_files("docs/*.md"):
+    for path in ctx.files.glob_files("docs/**/*.md"):
         title = _page_title(path)
         if title is None or API_PAGE_TITLE_RE.match(title):
             continue

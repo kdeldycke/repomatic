@@ -31,6 +31,8 @@
 - GitHub release notes now label the tag comparison `Full changes`, since that link shows the code diff and not the changelog.
 - The `title-octicons` check now gives `changelog.md` the `note` octicon, so a docs page titled with `diff` reports a mismatch.
 - The octicon registry of the `title-octicons` check and of the bundled `sphinx-docs` agent now gives the `sliders` icon to a `settings.md` page.
+- The `title-octicons` check now reads the pages in the subfolders of `docs/` too, like the tutorials of a site.
+- The octicon registry now gives `rocket` to a `bootstrap.md` page, `stack` to `server.md` and `device-desktop` to `desktop.md`.
 - `repomatic run yamllint` with no argument now lints the YAML files that `.gitignore` keeps, instead of every YAML file below the current folder.
 - The release pull request of a first release now asks to review the root commit and its comparison with `main`.
 - `lint-deps` now names the `lint-deps.allow` exemption in the remedy it prints for a floor inside the cooldown.
@@ -44,6 +46,9 @@
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
 - The bundled `sphinx-docs` agent now lists `click_extra.config_docstring_heading`, which fails the build on a Markdown heading in a `{click:config}` option docstring.
 - The bundled `sphinx-docs` agent now pins `COLUMNS` in a `{python:run}` block that renders a help screen, which otherwise takes the width of the build host.
+- The bundled `sphinx-docs` agent now names `cloudflare-workers` for the `cloudflare` page, which a downstream links instead of carrying.
+- The bundled `sphinx-docs` agent now places a `## Requirements` and a `## Shell completion` section on the install page, and adds the Downloads badge once Pepy lists the package.
+- The bundled `sphinx-docs` agent now covers the edit link of a generated page, and the sidebar icons of the GitHub and Funding links.
 - The bundled `typos` config now accepts `unparseable`, a valid spelling of `unparsable`.
 - The bundled `typos` config no longer rewrites `Contents/MacOS`, the folder that holds the executable of a macOS app bundle.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
