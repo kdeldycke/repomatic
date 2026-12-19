@@ -13,6 +13,7 @@
 - **Breaking:** Replace actionlint with [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.jactionlint]`, and set `profile = "correctness"` there to keep the checks of actionlint.
 - **Breaking:** `format-shell` now formats Zsh files, and the `shfmt_files` metadata key lists them. A job that passes `shfmt_files` to ShellCheck must leave out the `zsh_files`.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
+- Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.mypy]`.
 - Add two `lint-repo` checks on workflow `paths:` filters: `path-filter-matches` fails when no tracked file but the workflow itself matches, and `path-filter-case` warns on case mismatches.
 - Add the `sync-blame-ignore-revs` job and command, which append the commit of each merged `format-*` pull request to an existing `.git-blame-ignore-revs`.
 - Add the `blame-ignore-revs` check to `lint-repo`, which fails when an entry of `.git-blame-ignore-revs` is not the full SHA of a commit of the history.

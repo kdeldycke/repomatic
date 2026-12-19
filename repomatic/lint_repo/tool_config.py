@@ -18,8 +18,9 @@
 
 A section `init` seeds once into `pyproject.toml` and never revisits misses the
 knobs its template gains later. A section synced on every run can keep a bare
-entry beside the anchored form that replaced it. A Dependabot config can ask for
-the updates a repomatic job already runs.
+entry beside the anchored form that replaced it. A tool the registry dropped
+leaves a section that no bundled job reads. A Dependabot config can ask for the
+updates a repomatic job already runs.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Final
 
 import tomlrt
@@ -35,12 +37,14 @@ from ..bundle import get_data_content
 from ..checks import CheckResult
 from ..components import SyncMode
 from ..config import GitignoreConfig
+from ..github.workflow_files import iter_jobs, steps_of
 from ..gitignore import any_depth_rule, orphaned_rules, parse_rules
 from ..tooling.registry import TOOL_REGISTRY
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Container, Iterable, Iterator
+    from pathlib import Path
     from typing import Any
 
     from ..config import Config
@@ -493,6 +497,114 @@ def check_superseded_local_excludes(ctx: LintContext) -> Iterator[CheckResult]:
             True,
             f"[{comp.tool_section}] exclude carries no entry the bundled"
             f" `{comp.source_file}` superseded.",
+        )
+
+
+@dataclass(frozen=True)
+class RetiredTool:
+    """A tool the registry dropped, whose `[tool.X]` section can outlive it."""
+
+    name: str
+    """The tool, which is also the key of its section under `[tool]`."""
+
+    release: str
+    """The release that dropped the tool."""
+
+    successor: str
+    """The registry tool that took its place."""
+
+    reads_pyproject: bool
+    """Whether the tool reads its section itself.
+
+    The section of such a tool stays live while anything still runs the tool.
+    A tool that got its section only through the `repomatic run` bridge leaves
+    it dead, whatever still runs the tool.
+    """
+
+    def runners(self, workflows: Mapping[Path, Mapping[str, Any]]) -> list[str]:
+        """The workflow jobs that still run the tool and so read its section.
+
+        A job counts when its `uses:`, or the `run:` or `uses:` of one of its
+        steps, names the tool as a word, like `uv run mypy` or an action called
+        `mypy-check`.
+
+        :param workflows: Parsed workflow documents, keyed by path.
+        :return: Each such job as `file.yaml:job-id`. Empty for a tool that does
+            not read its section, since running it reads nothing there.
+        """
+        if not self.reads_pyproject:
+            return []
+        word = re.compile(rf"\b{re.escape(self.name)}\b")
+        found = []
+        for path, job_id, job in iter_jobs(workflows):
+            texts = [job.get("uses")]
+            for step in steps_of(job):
+                texts.extend((step.get("run"), step.get("uses")))
+            if any(isinstance(text, str) and word.search(text) for text in texts):
+                found.append(f"{path.name}:{job_id}")
+        return found
+
+
+RETIRED_TOOLS: Final[tuple[RetiredTool, ...]] = (
+    RetiredTool(
+        "actionlint", release="9.0.0", successor="jactionlint", reads_pyproject=False
+    ),
+    RetiredTool("mypy", release="8.6.0", successor="ty", reads_pyproject=True),
+)
+"""The tools the registry dropped, for {func}`check_retired_tool_sections`.
+
+Nothing at runtime tells the section of a dropped tool from the section of a
+tool repomatic never ran, so record each drop here, in the change that ships it.
+"""
+
+
+def check_retired_tool_sections(ctx: LintContext) -> Iterator[CheckResult]:
+    """Report the `[tool.X]` section of a tool the registry dropped.
+
+    A dropped tool leaves its section in every repository that carried one: no
+    sync removes a section, and no bundled job reads it any more.
+    {data}`RETIRED_TOOLS` records each such tool.
+
+    A tool that reads its section itself keeps the section live while the
+    repository still runs it. A workflow job that runs it is found through
+    {meth}`RetiredTool.runners`, and the section is then reported as skipped,
+    with the job named. A pre-commit hook, a tox environment or an editor can
+    run the tool too, where the check does not look.
+
+    Advisory, for that reason: only the maintainer knows every place that runs
+    the tool.
+
+    :return: One result per section of a dropped tool, or one for a repository
+        that carries none.
+    """
+    carried = [tool for tool in RETIRED_TOOLS if tool.name in ctx.tool_table]
+    if not carried:
+        yield CheckResult(True, "pyproject.toml configures no tool repomatic dropped.")
+    for tool in carried:
+        section = f"[tool.{tool.name}]"
+        runners = tool.runners(ctx.workflows)
+        if runners:
+            listed = ", ".join(f"`{runner}`" for runner in runners)
+            yield CheckResult(
+                None,
+                f"{section} stays, since {tool.name} reads it and still runs in"
+                f" {listed}.",
+            )
+            continue
+        if tool.reads_pyproject:
+            reason = f"No workflow job runs {tool.name}, so nothing reads the section."
+            unless = f", unless something else runs {tool.name}, like a pre-commit hook"
+        else:
+            reason = (
+                f"Only `repomatic run` read the section, to translate it for"
+                f" {tool.name}."
+            )
+            unless = ""
+        yield CheckResult(
+            False,
+            f"{section} configures {tool.name}, which repomatic dropped in"
+            f" `{tool.release}` for {tool.successor}. {reason} Move what still"
+            f" applies to `[tool.{tool.successor}]` and drop the section{unless}.",
         )
 
 

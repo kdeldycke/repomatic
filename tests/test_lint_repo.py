@@ -132,10 +132,12 @@ from repomatic.lint_repo.tool_config import (
     DEPENDABOT_DECLINED_PATH,
     GITIGNORE_DECLINED_PATH,
     RETIRED_TEMPLATE_EXCLUDES,
+    RETIRED_TOOLS,
     anchored_exclude_core,
     check_bootstrap_config_drift,
     check_gitignore_default_rules,
     check_gitleaks_default_rules,
+    check_retired_tool_sections,
     check_superseded_dependabot_updates,
     check_superseded_local_excludes,
     missing_template_entries,
@@ -1602,6 +1604,91 @@ def test_every_host_only_anchored_bundle_entry_is_readable():
             f" `anchored_exclude_core` cannot read, so a bare downstream copy"
             f" of it goes unreported. Teach the extractor the shape."
         )
+
+
+def _retired(tool_table: Mapping[str, Any], **texts: str) -> LintContext:
+    """A context holding *tool_table* as `[tool]`, and *texts* as its workflows."""
+    ctx = _tools(tool_table)
+    ctx.__dict__["workflow_texts"] = {
+        Path(f".github/workflows/{stem}.yaml"): text for stem, text in texts.items()
+    }
+    return ctx
+
+
+def test_retired_tool_sections_passes_without_one():
+    """A repository carrying only live sections has nothing to drop."""
+    results = tuple(check_retired_tool_sections(_retired({"ty": {}, "ruff": {}})))
+    assert [result.passed for result in results] == [True]
+
+
+@pytest.mark.parametrize("tool", RETIRED_TOOLS, ids=lambda tool: tool.name)
+def test_retired_tool_sections_reports_the_section_of_a_dropped_tool(tool):
+    """The warning names the release that dropped the tool, and its successor."""
+    (result,) = check_retired_tool_sections(_retired({tool.name: {"fruit": "fig"}}))
+    assert result.passed is False
+    assert f"[tool.{tool.name}]" in result.message
+    assert f"dropped in `{tool.release}`" in result.message
+    assert f"`[tool.{tool.successor}]`" in result.message
+
+
+@pytest.mark.parametrize(
+    "step",
+    (
+        pytest.param("- run: uv run mypy src", id="run"),
+        pytest.param("- run: uvx 'mypy==1.20.0' .", id="pinned-run"),
+        pytest.param("- uses: jpetrucciani/mypy-check@v1", id="action"),
+    ),
+)
+def test_retired_tool_sections_keeps_a_section_a_job_still_reads(step):
+    """mypy reads `[tool.mypy]` itself, so a job that runs it keeps the section live."""
+    workflow = f"jobs:\n  types:\n    runs-on: ubuntu-26.04\n    steps:\n      {step}\n"
+    ctx = _retired({"mypy": {"strict": True}}, lint=workflow)
+    (result,) = check_retired_tool_sections(ctx)
+    assert result.passed is None
+    assert "`lint.yaml:types`" in result.message
+
+
+@pytest.mark.parametrize(
+    "step",
+    (
+        pytest.param("- run: uv run ty check", id="other-tool"),
+        pytest.param("- run: uv run mypyc --help", id="longer-word"),
+        pytest.param("# - run: uv run mypy src", id="comment"),
+    ),
+)
+def test_retired_tool_sections_reports_a_section_no_job_reads(step):
+    """Another tool, a longer word and a commented-out step keep nothing live."""
+    workflow = (
+        "jobs:\n  types:\n    runs-on: ubuntu-26.04\n    steps:\n"
+        f"      {step}\n      - run: echo plum\n"
+    )
+    (result,) = check_retired_tool_sections(_retired({"mypy": {}}, lint=workflow))
+    assert result.passed is False
+
+
+def test_retired_tool_sections_reports_a_bridged_section_a_job_runs():
+    """actionlint never read `[tool.actionlint]`: only `repomatic run` did.
+
+    A job that runs actionlint itself reads none of the section, so the
+    section stays reported.
+    """
+    workflow = (
+        "jobs:\n  actions:\n    runs-on: ubuntu-26.04\n    steps:\n"
+        "      - uses: raven-actions/actionlint@v2\n"
+    )
+    ctx = _retired({"actionlint": {"fruit": "fig"}}, lint=workflow)
+    (result,) = check_retired_tool_sections(ctx)
+    assert result.passed is False
+
+
+@pytest.mark.parametrize("tool", RETIRED_TOOLS, ids=lambda tool: tool.name)
+def test_retired_tools_left_the_registry(tool):
+    """A retired tool is gone from the registry, and its successor is in it.
+
+    A tool still in the registry would be reported against its own section.
+    """
+    assert tool.name not in TOOL_REGISTRY
+    assert tool.successor in TOOL_REGISTRY
 
 
 @pytest.mark.parametrize(

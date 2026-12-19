@@ -82,9 +82,11 @@ from .site import (
     check_title_octicons,
 )
 from .tool_config import (
+    RETIRED_TOOLS,
     check_bootstrap_config_drift,
     check_gitignore_default_rules,
     check_gitleaks_default_rules,
+    check_retired_tool_sections,
     check_superseded_dependabot_updates,
     check_superseded_local_excludes,
 )
@@ -209,6 +211,12 @@ DEPENDABOT_COVERAGE = _enumerate(
     for ecosystem, job in DependabotConfig.COVERED_ECOSYSTEMS.items()
 )
 """The ecosystems repomatic updates, for the `superseded-dependabot-updates` entry."""
+
+RETIRED_SECTIONS = _enumerate(
+    f"`[tool.{tool.name}]` ({tool.successor} replaced {tool.name} in `{tool.release}`)"
+    for tool in RETIRED_TOOLS
+)
+"""The sections of the tools repomatic dropped, for `retired-tool-sections`."""
 
 
 REPO_CHECKS: tuple[RepoCheck, ...] = (
@@ -858,6 +866,21 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " `RETIRED_TEMPLATE_EXCLUDES`, is reported the same way. Advisory, since"
             " only the maintainer can tell a superseded entry from one the repository"
             " narrowed on purpose, or still needs"
+        ),
+        applies=lambda ctx: bool(ctx.tool_table),
+    ),
+    RepoCheck(
+        "retired-tool-sections",
+        check_retired_tool_sections,
+        summary="No [tool.X] section configures a tool repomatic dropped",
+        description=(
+            "Warns when `pyproject.toml` keeps the section of a tool repomatic"
+            f" dropped: {RETIRED_SECTIONS}. No sync removes such a section, and no"
+            " bundled job reads it. A tool that reads its section itself, like"
+            " mypy, keeps it live while a workflow job of the repository runs that"
+            " tool: the section is then reported as skipped, with the job named."
+            " Advisory, since a pre-commit hook or an editor can also run the tool,"
+            " where the check does not look"
         ),
         applies=lambda ctx: bool(ctx.tool_table),
     ),
