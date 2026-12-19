@@ -97,7 +97,7 @@ jobs:
       - name: Run repomatic show-metadata
         id: metadata
         run: >
-          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.0.0' show-metadata
+          uv --no-progress run --frozen -- repomatic show-metadata
           --output-format github-json --output "$GITHUB_OUTPUT"
           builds_sphinx doc_files sphinx_builder sphinx_fail_on_warning site_deploy
           tool_versions
@@ -247,7 +247,7 @@ jobs:
         # offload table names the paths the site serves.
         # See repomatic/cloudflare/workers.py for rationale.
         run: >
-          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.0.0' cloudflare-workers
+          uv --no-progress run --frozen -- repomatic cloudflare-workers
           --nest ./docs/_build
       - name: Offload files over the assets upload limit
         id: offload
@@ -267,7 +267,7 @@ jobs:
           CLOUDFLARE_R2_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_ACCESS_KEY_ID }}
           CLOUDFLARE_R2_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_SECRET_ACCESS_KEY }}
         run: >
-          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.0.0' cloudflare-r2
+          uv --no-progress run --frozen -- repomatic cloudflare-r2
           --offload ./docs/_build --output "$GITHUB_STEP_SUMMARY"
       - name: Deploy to Cloudflare Workers
         # Static assets: the tree built above is what reaches the edge, so
@@ -286,7 +286,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: >
-          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.0.0' cloudflare-workers
+          uv --no-progress run --frozen -- repomatic cloudflare-workers
           --deploy ./docs/_build
       - name: Fail on files the deploy dropped
         # The site went live without them, so every link to them is dead: the
@@ -364,4 +364,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
-        run: uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.0.0' broken-links
+        run: uv --no-progress run --frozen -- repomatic broken-links
