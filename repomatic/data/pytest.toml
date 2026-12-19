@@ -1,8 +1,9 @@
 # Pytest configuration for Python projects.
 #
-# Native format - can be used standalone as pytest.ini.
-# When merged into pyproject.toml via `repomatic init pytest`,
-# the [tool.pytest] prefix is added automatically.
+# Native format - the keys pytest reads. A standalone pytest.toml needs them
+# under a [pytest] table: pytest refuses options written outside of it. When
+# merged into pyproject.toml via `repomatic init pytest`, the [tool.pytest]
+# prefix is added automatically.
 #
 # Note: You should customize --cov=<package_name> to match your project.
 
