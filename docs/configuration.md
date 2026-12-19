@@ -248,7 +248,7 @@ Tool configs are the one group a bare `repomatic init` never introduces. `[tool.
 $ repomatic init typos
 ```
 
-`init` writes the new section at the place `pyproject-fmt` sorts it to, so the `format-pyproject` job has no table to move afterwards.
+`init` writes the new section in the form and at the place that `pyproject-fmt` gives it, so the `format-pyproject` job has nothing to change afterwards.
 
 Adoption is one-way. Once the section exists, a bare `init` picks it back up on every run, so the `sync-repomatic` job keeps it aligned with the bundled template from then on: new canonical rules arrive, local additions survive. The section is a managed file like any other after that, which makes it subject to [§ Diverging from a managed file](#diverging-from-a-managed-file): the sync rebuilds it from the template and grafts local content back. A comment beside a local key or a local array item survives, and so does every comment inside a table the template does not define. A comment beside a key the template also defines is lost: the template's own comment replaces it, like its value.
 

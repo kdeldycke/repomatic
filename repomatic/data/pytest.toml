@@ -8,28 +8,28 @@
 
 # https://docs.pytest.org/en/latest/customize.html#pyproject-toml
 addopts = [
-    # Show the N slowest tests.
-    "--durations=10",
-    # Turn coverage on and name what to measure: customize this to your own
-    # package. Everything about *how* coverage is measured and reported (branch
-    # coverage, precision, and the report.fail_under ratchet) lives in
-    # [tool.coverage] instead, via `repomatic init coverage`.
-    "--cov=.",
-    "--cov-report=term",
-    # Run tests in parallel, one worker per logical CPU. `auto` counts physical
-    # cores once the pytest-xdist[psutil] test dependency is installed, which
-    # halves the workers on a runner with SMT, like the x86 GitHub images.
-    "--numprocesses=logical",
-    # `loadgroup` is `load` plus the `xdist_group` marker: every test of a group
-    # runs on one worker, so a heavy module-scoped fixture, like a docs build,
-    # is set up once. The default `load` ignores the marker, and so does
-    # `loadgroup` under pytest 9.2.0 with pytest-xdist 3.8.0:
-    # https://github.com/pytest-dev/pytest-xdist/issues/1407.
-    "--dist=loadgroup",
-    # Import test modules via importlib instead of prepending their root dir to
-    # sys.path. Avoids "import file mismatch" collection errors when an installed
-    # copy of the package coexists with the source tree, as in distro builds.
-    "--import-mode=importlib",
+  # Show the N slowest tests.
+  "--durations=10",
+  # Turn coverage on and name what to measure: customize this to your own
+  # package. Everything about *how* coverage is measured and reported (branch
+  # coverage, precision, and the report.fail_under ratchet) lives in
+  # [tool.coverage] instead, via `repomatic init coverage`.
+  "--cov=.",
+  "--cov-report=term",
+  # Run tests in parallel, one worker per logical CPU. `auto` counts physical
+  # cores once the pytest-xdist[psutil] test dependency is installed, which
+  # halves the workers on a runner with SMT, like the x86 GitHub images.
+  "--numprocesses=logical",
+  # `loadgroup` is `load` plus the `xdist_group` marker: every test of a group
+  # runs on one worker, so a heavy module-scoped fixture, like a docs build,
+  # is set up once. The default `load` ignores the marker, and so does
+  # `loadgroup` under pytest 9.2.0 with pytest-xdist 3.8.0:
+  # https://github.com/pytest-dev/pytest-xdist/issues/1407.
+  "--dist=loadgroup",
+  # Import test modules via importlib instead of prepending their root dir to
+  # sys.path. Avoids "import file mismatch" collection errors when an installed
+  # copy of the package coexists with the source tree, as in distro builds.
+  "--import-mode=importlib",
 ]
 # Dump the traceback of every thread when one test runs longer than this many
 # seconds, so a hang (a blocking call with no timeout) shows where it blocks
@@ -37,7 +37,7 @@ addopts = [
 # and the test keeps running. Set it above the slowest test.
 faulthandler_timeout = "300"
 markers = [
-    "once: Tests that only need to run once, not across the full CI matrix.",
+  "once: Tests that only need to run once, not across the full CI matrix.",
 ]
 # A config key pytest does not know, and a marker this file does not declare,
 # fail collection instead of printing a warning that scrolls past.
@@ -45,6 +45,6 @@ strict_config = true
 strict_markers = true
 # Restrict collection to the test suite, so pytest never descends into the
 # package or an installed copy of it in dual-copy builds.
-testpaths = ["tests"]
+testpaths = [ "tests" ]
 # Make sure tests that are expected to fail do not resurrect and start working.
 xfail_strict = true

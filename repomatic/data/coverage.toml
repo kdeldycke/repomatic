@@ -10,7 +10,6 @@
 
 # https://coverage.readthedocs.io/en/latest/config.html
 run.branch = true
-report.precision = 2
 # Coverage ratchet: the suite fails below this percentage, 0 disables it.
 # Raise it to a few points under the number your suite actually reaches: close
 # enough to catch a real regression, loose enough to absorb the spread across
@@ -23,3 +22,4 @@ report.precision = 2
 # instead: a partial CI slice with --cov-fail-under=0, and a focused local run
 # with --no-cov.
 report.fail_under = 0
+report.precision = 2

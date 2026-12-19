@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import dataclasses
+import difflib
 import hashlib
 import json
 import re
@@ -3771,56 +3772,6 @@ def test_rule_reach_follows_the_configured_pattern(
 
 
 @pytest.mark.once
-@pytest.mark.parametrize(
-    "config_type",
-    sorted(c.name for c in SyncMode.ONGOING.components()),
-)
-def test_ongoing_sync_template_survives_pyproject_fmt(
-    config_type: str, tmp_path: Path
-) -> None:
-    """Templates re-synced into pyproject.toml must be pyproject-fmt fixed points.
-
-    A config that `repomatic init` re-merges on every push (``sync_mode=ONGOING``,
-    via the `sync-bumpversion` job or a bare `repomatic init` in `sync-repomatic`)
-    shares `pyproject.toml` with `format-pyproject`. If its bundled template is not
-    already in pyproject-fmt's canonical form, the two autofix jobs ping-pong: one
-    rewrites the section, the next reformats it.
-
-    This merges each template into a throwaway `pyproject.toml`, runs the pinned
-    pyproject-fmt over it, and asserts the `[tool.X]` block is unchanged. It is the
-    category guard for the bumpversion ↔ format-pyproject loop, and also covers
-    scope-specific templates (lychee, opted into a Python project) that have no
-    in-tree section to compare against.
-
-    Marked `once`: it shells out to pyproject-fmt via uvx, so a single runner
-    suffices. Skipped when pyproject-fmt cannot be fetched (offline local dev);
-    CI is the enforcement point.
-    """
-    comp = COMPONENTS_BY_NAME[config_type]
-    assert isinstance(comp, ToolConfigComponent)
-
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(
-        '[project]\nname = "test-project"\nversion = "1.0.0"\n', encoding="UTF-8"
-    )
-    merged = init_config(config_type, pyproject)
-    assert merged is not None
-    pyproject.write_text(merged, encoding="UTF-8")
-
-    before = _tool_section(merged, comp.tool_section)
-    _format_with_pinned_pyproject_fmt(pyproject)
-    after = _tool_section(pyproject.read_text(encoding="UTF-8"), comp.tool_section)
-
-    version = TOOL_REGISTRY["pyproject-fmt"].version
-    assert before == after, (
-        f"pyproject-fmt {version} rewrites [{comp.tool_section}] after it is merged "
-        f"from {comp.source_file}. Because this config is re-synced into "
-        f"pyproject.toml on every push, it will ping-pong with format-pyproject. "
-        f"Reformat repomatic/data/{comp.source_file} to match pyproject-fmt's output."
-    )
-
-
-@pytest.mark.once
 def test_pyproject_fmt_tool_order_matches_the_pinned_formatter(tmp_path: Path) -> None:
     """`PYPROJECT_FMT_TOOL_ORDER` sorts `[tool.*]` the way the pinned formatter does.
 
@@ -3830,7 +3781,7 @@ def test_pyproject_fmt_tool_order_matches_the_pinned_formatter(tmp_path: Path) -
     to its order escapes this test, since no table here carries it.
 
     Marked `once` and skipped offline, like
-    `test_ongoing_sync_template_survives_pyproject_fmt`.
+    `test_pyproject_fmt_leaves_each_seeded_section_unchanged`.
     """
     names = ["orchard", *reversed(PYPROJECT_FMT_TOOL_ORDER), "basket"]
     pyproject = tmp_path / "pyproject.toml"
@@ -3864,7 +3815,7 @@ def test_pyproject_fmt_keeps_each_seeded_section_in_place(tmp_path: Path) -> Non
     not rank, formatted once. Each case drops one section from it and seeds the
     section back. Only the order of the `[tool]` tables is compared: a template
     the formatter rewrites inside its own table is the business of
-    `test_ongoing_sync_template_survives_pyproject_fmt`.
+    `test_pyproject_fmt_leaves_each_seeded_section_unchanged`.
     """
     content = BARE_PYPROJECT + '\n[tool.orchard]\nfruit = "apple"\n'
     for comp in TOOL_CONFIG_COMPONENTS.values():
@@ -3900,6 +3851,51 @@ def test_pyproject_fmt_keeps_each_seeded_section_in_place(tmp_path: Path) -> Non
     )
 
 
+@pytest.mark.once
+@pytest.mark.parametrize(
+    "comp", TOOL_CONFIG_COMPONENTS.values(), ids=lambda comp: comp.name
+)
+def test_pyproject_fmt_leaves_each_seeded_section_unchanged(
+    comp: ToolConfigComponent, tmp_path: Path
+) -> None:
+    """The pinned formatter changes nothing in a file after `init` seeds a section.
+
+    `init` copies the text of a bundled template, so a template written in
+    another form than `pyproject-fmt` writes costs a `format-pyproject` pull
+    request after each seed. For a config that `init` syncs on every push, the
+    two autofix jobs then undo each other forever.
+
+    The file holds `[project]` alone, formatted before the seed, so the section
+    ends the file and the whole text is compared: the key order and array
+    layout inside the section, and the newline that ends the file.
+
+    Marked `once` and skipped offline: it shells out to pyproject-fmt through
+    `uvx`, and CI is the enforcement point.
+    """
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(BARE_PYPROJECT, encoding="UTF-8")
+    _format_with_pinned_pyproject_fmt(pyproject)
+    seeded = merge_tool_config(pyproject.read_text(encoding="UTF-8"), comp)
+    assert seeded is not None
+    pyproject.write_text(seeded, encoding="UTF-8")
+
+    _format_with_pinned_pyproject_fmt(pyproject)
+
+    diff = "".join(
+        difflib.unified_diff(
+            seeded.splitlines(keepends=True),
+            pyproject.read_text(encoding="UTF-8").splitlines(keepends=True),
+            "seeded",
+            "formatted",
+        )
+    )
+    assert not diff, (
+        f"pyproject-fmt {TOOL_REGISTRY['pyproject-fmt'].version} rewrites the file"
+        f" after init seeds [{comp.tool_section}]. Write"
+        f" repomatic/data/{comp.source_file} the way pyproject-fmt does:\n{diff}"
+    )
+
+
 @pytest.mark.parametrize(
     "config_type",
     sorted(c.name for c in SyncMode.ONGOING.components()),
@@ -3909,16 +3905,16 @@ def test_ongoing_resync_preserves_local_string_style(
 ) -> None:
     """Re-syncing an adopted config must not restyle what the project wrote.
 
-    The sibling `test_ongoing_sync_template_survives_pyproject_fmt` merges each
-    template into an *empty* file, so it only ever sees the template's own text.
-    The ping-pong this guards needs a **local addition**: iterating a tomlrt
-    array yields decoded values rather than the nodes carrying their source
-    lexeme, so rebuilding the array re-emits every item in tomlrt's style. A
-    local `'base32 "[0-9a-z]{52}"'`, which pyproject-fmt writes as a literal
-    string precisely because it contains a quote, came back as an escaped
-    `"base32 \\"[0-9a-z]{52}\\""`. Same content, so `format-pyproject` rewrote it
-    straight back, and the two unattended jobs opened pull requests undoing each
-    other indefinitely.
+    The sibling `test_pyproject_fmt_leaves_each_seeded_section_unchanged` merges
+    each template into a file holding no tool section, so it only ever sees the
+    template's own text. The ping-pong this guards needs a **local addition**:
+    iterating a tomlrt array yields decoded values rather than the nodes
+    carrying their source lexeme, so rebuilding the array re-emits every item
+    in tomlrt's style. A local `'base32 "[0-9a-z]{52}"'`, which pyproject-fmt
+    writes as a literal string precisely because it contains a quote, came back
+    as an escaped `"base32 \\"[0-9a-z]{52}\\""`. Same content, so
+    `format-pyproject` rewrote it straight back, and the two unattended jobs
+    opened pull requests undoing each other indefinitely.
 
     Offline by construction: it asserts the invariant that makes the file a
     fixed point rather than shelling out to pyproject-fmt to observe one.
