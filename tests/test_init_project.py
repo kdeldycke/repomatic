@@ -79,8 +79,11 @@ from repomatic.init.run import (
     run_init,
 )
 from repomatic.init.tool_config import (
+    PYPROJECT_FMT_TOOL_ORDER,
+    TOOL_CONFIG_COMPONENTS,
     adopted_ongoing_configs,
     init_config,
+    merge_tool_config,
 )
 from repomatic.init.upgrade import (
     UpgradeTarget,
@@ -916,6 +919,55 @@ def test_preserves_existing_content(toml_file) -> None:
     assert 'name = "test"' in result
     assert 'version = "1.0.0"' in result
     assert "[tool.ty]" in result
+
+
+@pytest.mark.parametrize(
+    ("tables", "config_type", "expected"),
+    (
+        pytest.param(
+            ("uv", "ruff", "typos", "pytest", "coverage", "lychee", "orchard"),
+            "ty",
+            ("uv", "ruff", "typos", "ty", "pytest", "coverage", "lychee", "orchard"),
+            id="between-ranked-tables",
+        ),
+        pytest.param(("ruff", "pytest"), "uv", ("uv", "ruff", "pytest"), id="first"),
+        pytest.param(
+            ("ruff", "orchard"),
+            "bumpversion",
+            ("ruff", "bumpversion", "orchard"),
+            id="before-an-unranked-table",
+        ),
+        pytest.param(
+            ("ruff", "orchard"),
+            "mdformat",
+            ("ruff", "orchard", "mdformat"),
+            id="unranked-stays-last",
+        ),
+    ),
+)
+def test_merge_tool_config_inserts_where_pyproject_fmt_sorts(
+    tables: tuple[str, ...], config_type: str, expected: tuple[str, ...]
+) -> None:
+    """A missing section lands where `pyproject-fmt` sorts it, and nothing else moves.
+
+    `pyproject-fmt` ranks the tables of
+    {data}`~repomatic.init.tool_config.PYPROJECT_FMT_TOOL_ORDER` and writes every
+    other table after them. A section appended at the end costs one more
+    `format-pyproject` pull request per seed. Taking the seeded section back
+    out must give the original text, so no other table moved.
+    """
+    content = BARE_PYPROJECT + "".join(
+        f'\n[tool.{name}]\nfruit = "apple"\n' for name in tables
+    )
+    comp = TOOL_CONFIG_COMPONENTS[config_type]
+
+    merged = merge_tool_config(content, comp)
+
+    assert merged is not None
+    doc = tomlrt.loads(merged)
+    assert tuple(doc["tool"]) == expected
+    del doc["tool"][comp.tool_name]
+    assert tomlrt.dumps(doc) == content
 
 
 def test_unknown_config_type_raises_error() -> None:
@@ -3485,6 +3537,30 @@ def _tool_section(text: str, tool_section: str) -> str:
     return "\n".join(lines[start:end]).rstrip()
 
 
+def _format_with_pinned_pyproject_fmt(*paths: Path) -> None:
+    """Format *paths* in place with the `pyproject-fmt` the registry pins.
+
+    Skips the calling test when `uvx` cannot fetch or run it, as in offline
+    local development: CI is the enforcement point.
+    """
+    spec = TOOL_REGISTRY["pyproject-fmt"]
+    try:
+        result = subprocess.run(
+            ["uvx", "--no-progress", spec.pypi_pin, *map(str, paths)],
+            check=False,
+            capture_output=True,
+            encoding="UTF-8",
+            timeout=180,
+        )
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        pytest.skip(f"pyproject-fmt {spec.version} unavailable: {exc}")
+    # pyproject-fmt returns 0 (no change) or 1 (reformatted); anything else means
+    # it could not run (e.g. uvx failed to fetch it), so skip rather than misread
+    # an unmodified file as a passing fixed point.
+    if result.returncode not in (0, 1):
+        pytest.skip(f"pyproject-fmt {spec.version} could not run: {result.stderr}")
+
+
 @pytest.mark.repo_maintenance
 def test_bumpversion_template_is_pyproject_fmt_fixed_point(tmp_path: Path) -> None:
     """`sync-bumpversion` output must already be a fixed point of pyproject-fmt.
@@ -3732,30 +3808,95 @@ def test_ongoing_sync_template_survives_pyproject_fmt(
     pyproject.write_text(merged, encoding="UTF-8")
 
     before = _tool_section(merged, comp.tool_section)
-    spec = TOOL_REGISTRY["pyproject-fmt"]
-    version = spec.version
-    try:
-        result = subprocess.run(
-            ["uvx", "--no-progress", spec.pypi_pin, str(pyproject)],
-            check=False,
-            capture_output=True,
-            encoding="UTF-8",
-            timeout=180,
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        pytest.skip(f"pyproject-fmt {version} unavailable: {exc}")
-    # pyproject-fmt returns 0 (no change) or 1 (reformatted); anything else means
-    # it could not run (e.g. uvx failed to fetch it), so skip rather than misread
-    # an unmodified file as a passing fixed point.
-    if result.returncode not in (0, 1):
-        pytest.skip(f"pyproject-fmt {version} could not run: {result.stderr}")
+    _format_with_pinned_pyproject_fmt(pyproject)
     after = _tool_section(pyproject.read_text(encoding="UTF-8"), comp.tool_section)
 
+    version = TOOL_REGISTRY["pyproject-fmt"].version
     assert before == after, (
         f"pyproject-fmt {version} rewrites [{comp.tool_section}] after it is merged "
         f"from {comp.source_file}. Because this config is re-synced into "
         f"pyproject.toml on every push, it will ping-pong with format-pyproject. "
         f"Reformat repomatic/data/{comp.source_file} to match pyproject-fmt's output."
+    )
+
+
+@pytest.mark.once
+def test_pyproject_fmt_tool_order_matches_the_pinned_formatter(tmp_path: Path) -> None:
+    """`PYPROJECT_FMT_TOOL_ORDER` sorts `[tool.*]` the way the pinned formatter does.
+
+    One table per name, written in reverse between two tables the list does not
+    name, must come back in the order of the list, followed by the two others
+    in the order the file wrote them. A name that a newer `pyproject-fmt` adds
+    to its order escapes this test, since no table here carries it.
+
+    Marked `once` and skipped offline, like
+    `test_ongoing_sync_template_survives_pyproject_fmt`.
+    """
+    names = ["orchard", *reversed(PYPROJECT_FMT_TOOL_ORDER), "basket"]
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(
+        BARE_PYPROJECT
+        + "".join(
+            # pyproject-fmt reads its own table, and refuses a key it does not
+            # know there, so that table holds its default indent.
+            f"\n[tool.{name}]\n"
+            + ("indent = 2\n" if name == "pyproject-fmt" else 'fruit = "apple"\n')
+            for name in names
+        ),
+        encoding="UTF-8",
+    )
+
+    _format_with_pinned_pyproject_fmt(pyproject)
+
+    order = list(tomlrt.loads(pyproject.read_text(encoding="UTF-8"))["tool"])
+    assert order == [*PYPROJECT_FMT_TOOL_ORDER, "orchard", "basket"], (
+        f"pyproject-fmt {TOOL_REGISTRY['pyproject-fmt'].version} sorts [tool.*]"
+        " differently. Copy the `tool.` entries of TABLE_ORDER in its"
+        " pyproject-fmt/rust/src/global.rs into PYPROJECT_FMT_TOOL_ORDER."
+    )
+
+
+@pytest.mark.once
+def test_pyproject_fmt_keeps_each_seeded_section_in_place(tmp_path: Path) -> None:
+    """The pinned formatter moves no `[tool.*]` table after `init` seeds one.
+
+    The baseline holds every bundled section and one table the formatter does
+    not rank, formatted once. Each case drops one section from it and seeds the
+    section back. Only the order of the `[tool]` tables is compared: a template
+    the formatter rewrites inside its own table is the business of
+    `test_ongoing_sync_template_survives_pyproject_fmt`.
+    """
+    content = BARE_PYPROJECT + '\n[tool.orchard]\nfruit = "apple"\n'
+    for comp in TOOL_CONFIG_COMPONENTS.values():
+        content = merge_tool_config(content, comp) or content
+    baseline = tmp_path / "pyproject.toml"
+    baseline.write_text(content, encoding="UTF-8")
+    _format_with_pinned_pyproject_fmt(baseline)
+    formatted = baseline.read_text(encoding="UTF-8")
+
+    seeded_orders: dict[str, list[str]] = {}
+    paths: dict[str, Path] = {}
+    for comp in TOOL_CONFIG_COMPONENTS.values():
+        doc = tomlrt.loads(formatted)
+        del doc["tool"][comp.tool_name]
+        seeded = merge_tool_config(tomlrt.dumps(doc), comp)
+        assert seeded is not None
+        paths[comp.name] = tmp_path / comp.name / "pyproject.toml"
+        paths[comp.name].parent.mkdir()
+        paths[comp.name].write_text(seeded, encoding="UTF-8")
+        seeded_orders[comp.name] = list(tomlrt.loads(seeded)["tool"])
+
+    _format_with_pinned_pyproject_fmt(*paths.values())
+
+    moved = {
+        name: order
+        for name, path in paths.items()
+        if (order := list(tomlrt.loads(path.read_text(encoding="UTF-8"))["tool"]))
+        != seeded_orders[name]
+    }
+    assert not moved, (
+        f"pyproject-fmt {TOOL_REGISTRY['pyproject-fmt'].version} moves a [tool.*]"
+        f" table after init seeds these sections: {moved}."
     )
 
 

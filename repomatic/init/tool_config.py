@@ -18,9 +18,10 @@
 
 Each {class}`~repomatic.components.ToolConfigComponent` ships its section in
 the native format of its tool, under `repomatic/data/`. A missing section is
-installed from the template. An existing one is left alone, or re-derived from
-the template on every sync while the local additions are grafted back on,
-depending on its {class}`~repomatic.components.SyncMode`.
+installed from the template, where `pyproject-fmt` sorts it. An existing one is
+left alone, or re-derived from the template on every sync while the local
+additions are grafted back on, depending on its
+{class}`~repomatic.components.SyncMode`.
 """
 
 from __future__ import annotations
@@ -51,6 +52,82 @@ PYPROJECT_FMT_INDENT = 2
 `_graft_local_additions` lays out a rebuilt multi-line array at this indent.
 tomlrt's own fallback is four spaces, which the `format-pyproject` job rewrites
 in a pull request of its own.
+"""
+
+PYPROJECT_FMT_TOOL_ORDER: tuple[str, ...] = (
+    "poetry",
+    "poetry-dynamic-versioning",
+    "pdm",
+    "setuptools",
+    "distutils",
+    "setuptools_scm",
+    "hatch",
+    "flit",
+    "scikit-build",
+    "meson-python",
+    "maturin",
+    "pixi",
+    "whey",
+    "py-build-cmake",
+    "sphinx-theme-builder",
+    "uv",
+    "cibuildwheel",
+    "nuitka",
+    "autopep8",
+    "black",
+    "yapf",
+    "djlint",
+    "ruff",
+    "isort",
+    "flake8",
+    "pycln",
+    "nbqa",
+    "pylint",
+    "repo-review",
+    "codespell",
+    "docformatter",
+    "pydoclint",
+    "interrogate",
+    "tomlsort",
+    "check-manifest",
+    "check-sdist",
+    "check-wheel-contents",
+    "deptry",
+    "vulture",
+    "pyproject-fmt",
+    "typos",
+    "bandit",
+    "mypy",
+    "pyrefly",
+    "pyright",
+    "ty",
+    "django-stubs",
+    "pytest",
+    "pytest_env",
+    "pytest-enabler",
+    "coverage",
+    "doit",
+    "spin",
+    "tox",
+    "bumpversion",
+    "commitizen",
+    "jupyter-releaser",
+    "semantic_release",
+    "tbump",
+    "towncrier",
+    "vendoring",
+)
+"""The `[tool.*]` tables `pyproject-fmt` names, in the order it writes them.
+
+Copied from the `tool.` entries of `TABLE_ORDER`, in the
+[`global.rs` of `pyproject-fmt` `2.31.4`](https://github.com/tox-dev/toml-fmt/blob/a1a792ab4285320772156a73278410555838669e/pyproject-fmt/rust/src/global.rs#L30-L96).
+`pyproject-fmt` writes every table it does not name after these, in the order
+the file first wrote them. {func}`merge_tool_config` reads the list to insert a
+missing section where the `format-pyproject` job keeps it.
+
+`test_pyproject_fmt_tool_order_matches_the_pinned_formatter` sorts one table
+per name with the version the tool registry pins. A name that a newer release
+adds escapes it: read `TABLE_ORDER` again when the pin moves.
 """
 
 TOOL_CONFIG_COMPONENTS: dict[str, ToolConfigComponent] = {
@@ -365,11 +442,44 @@ def _rebuild_section(doc: tomlrt.Document, comp: ToolConfigComponent) -> None:
     tool_table[comp.tool_name] = new_section
 
 
+def _pyproject_fmt_rank(tool_name: str) -> int:
+    """Where `pyproject-fmt` sorts the `[tool.*]` table *tool_name*.
+
+    The index in {data}`PYPROJECT_FMT_TOOL_ORDER`. A table the list does not
+    name ranks after every table it names.
+    """
+    if tool_name in PYPROJECT_FMT_TOOL_ORDER:
+        return PYPROJECT_FMT_TOOL_ORDER.index(tool_name)
+    return len(PYPROJECT_FMT_TOOL_ORDER)
+
+
+def _place_like_pyproject_fmt(tool_table: tomlrt.Table, tool_name: str) -> None:
+    """Move the table *tool_name* to the place `pyproject-fmt` gives it.
+
+    `tomlrt` appends a new table after every other one, and `pyproject-fmt`
+    then moves it, which costs one more `format-pyproject` pull request per
+    seed. The table goes before the first table that ranks after it, per
+    {func}`_pyproject_fmt_rank`. Every other table keeps its place, so in a file
+    the formatter already sorted, the formatter has nothing left to move.
+
+    :param tool_table: The `[tool]` table, with *tool_name* as its last key.
+    :param tool_name: The table to move.
+    """
+    rank = _pyproject_fmt_rank(tool_name)
+    order = [name for name in tool_table if name != tool_name]
+    for index, name in enumerate(order):
+        if _pyproject_fmt_rank(name) > rank:
+            order.insert(index, tool_name)
+            tool_table.sort(key=order.index)
+            return
+
+
 def merge_tool_config(content: str, comp: ToolConfigComponent) -> str | None:
     """Merge the template of *comp* into the `pyproject.toml` text *content*.
 
-    A missing section is installed from the template. An existing one is left
-    alone in {attr}`~repomatic.components.SyncMode.BOOTSTRAP` mode. In
+    A missing section is installed from the template, at the place
+    `pyproject-fmt` gives it per {data}`PYPROJECT_FMT_TOOL_ORDER`. An existing
+    one is left alone in {attr}`~repomatic.components.SyncMode.BOOTSTRAP` mode. In
     {attr}`~repomatic.components.SyncMode.ONGOING` mode it is re-derived from
     the template, or, for a partial template
     ({attr}`~repomatic.components.ToolConfigComponent.overlay`), only the keys
@@ -383,6 +493,7 @@ def merge_tool_config(content: str, comp: ToolConfigComponent) -> str | None:
     tool_table = doc.get("tool")
     if not tool_table or comp.tool_name not in tool_table:
         doc.install(("tool", comp.tool_name), _template_section(comp, doc))
+        _place_like_pyproject_fmt(doc["tool"], comp.tool_name)
         logging.info(f"Added [{comp.tool_section}] from bundled template.")
         return tomlrt.dumps(doc)
 

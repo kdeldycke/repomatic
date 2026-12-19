@@ -375,10 +375,10 @@ class ToolConfigComponent(Component):
     """Merged into `pyproject.toml`.
 
     ```{note}
-    Nothing here declares where the section lands. `init` appends it to the
-    `[tool]` table, then `format-pyproject` moves it: `pyproject-fmt` sorts
+    Nothing here declares where the section lands. `pyproject-fmt` sorts
     `[tool.*]` by its own known-tool order, which no per-component hint can
-    override.
+    override, so `init` inserts a new section at the place that order gives it:
+    see {data}`~repomatic.init.tool_config.PYPROJECT_FMT_TOOL_ORDER`.
     ```
     """
 
