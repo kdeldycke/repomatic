@@ -381,7 +381,10 @@ def test_command_error_defaults_its_stderr_to_the_message():
             "HTTP 404: Not Found (https://api.github.com/x)", False, id="not-found"
         ),
         pytest.param(
-            "dial tcp: lookup api.github.com: no such host", False, id="no-status"
+            'Get "https://api.github.com/repos/kiwi/orchard/actions/runs/1":'
+            " dial tcp 192.0.2.80:443: connect: connection refused",
+            False,
+            id="no-status",
         ),
         pytest.param(
             "stream error: stream ID 5; CANCEL; received from peer",
@@ -406,6 +409,12 @@ def test_command_error_defaults_its_stderr_to_the_message():
             '/actions/runs/1": dial tcp 192.0.2.80:443: connect: network is down',
             True,
             id="network-down",
+        ),
+        pytest.param(
+            "error connecting to api.github.com\n"
+            "check your internet connection or https://githubstatus.com\n",
+            True,
+            id="host-not-resolved",
         ),
         pytest.param(
             'Get "https://api.github.com/repos/kiwi/orchard/commits?sha=main&per_page=10":'

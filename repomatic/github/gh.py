@@ -131,6 +131,7 @@ _TRANSIENT_CONNECTION_MARKERS = (
     "connection timed out",
     "unexpected EOF",
     "Bad Gateway",
+    "error connecting to",
 )
 """A connection that failed on its way to the host, as `gh` reports it.
 
@@ -144,10 +145,13 @@ stops answering prints `i/o timeout`. A read that gets no answer prints
 `read: operation timed out` on macOS and `read: connection timed out` on Linux,
 and a connection closed in the middle of an answer prints `unexpected EOF`. A
 proxy that cannot reach the host answers its `CONNECT` with a `502`, which `gh`
-prints as a bare `Bad Gateway`, with no `HTTP` before it. These errors name no
-HTTP status, but a `gh` that cannot start never prints them, and the next call
-opens a new connection. The other network errors stay final, like a host name
-that does not resolve."""
+prints as a bare `Bad Gateway`, with no `HTTP` before it. A host name that does
+not resolve, like when the network drops before its DNS answers, makes `gh`
+print `error connecting to api.github.com`, then
+`check your internet connection or https://githubstatus.com`. These errors name
+no HTTP status, but a `gh` that cannot start never prints them, and the next
+call opens a new connection. The other network errors stay final, like a host
+that refuses the connection."""
 
 _TRANSIENT_SERVER_MARKERS = ("Something went wrong while executing your query",)
 """GitHub's GraphQL answer to a query that failed on the server side.
@@ -271,7 +275,8 @@ class GhCommandError(RuntimeError):
         HTTP status (see `_TRANSIENT_THROTTLE_MARKERS`). An HTTP/2 stream the
         server cancelled has no HTTP status either, and is transient too (see
         `_TRANSIENT_STREAM_MARKERS`), like a connection that a TLS timeout, a
-        reset or a network drop cut (see `_TRANSIENT_CONNECTION_MARKERS`) and
+        reset, a network drop or a failed DNS lookup cut (see
+        `_TRANSIENT_CONNECTION_MARKERS`) and
         a GraphQL query that failed on the
         server side (see `_TRANSIENT_SERVER_MARKERS`). Any other client error
         (`4xx`) is not transient: the same request gets the same answer. Nor is
