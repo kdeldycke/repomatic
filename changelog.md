@@ -42,6 +42,7 @@
 - The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.
 - The bundled `repomatic-deps` skill now reads the whole lockfile history when no release tag exists.
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
+- The bundled `repomatic-ship` skill now syncs a checkout behind the remote first, and stops on a merged release whose tag does not exist yet.
 - The bundled `repomatic-topics` skill now drops a topic whose GitHub page answers 404.
 - The bundled `repomatic-topics` skill now reads the `private` flag, since a private repository gets no visitors from its topics.
 - The bundled `repomatic-upgrade` skill now opens each item of its closing lists with a checkbox: ticked under *Done*, open under *Left to do*.
