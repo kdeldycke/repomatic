@@ -1375,27 +1375,27 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024",
+        ): "2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f",
         (
             LINUX,
             X86_64,
-        ): "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d",
+        ): "3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270",
         (
             MACOS,
             AARCH64,
-        ): "629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1",
+        ): "91e143fc21df77ec3130b7e68711f71075dd6aae330296f25fc8819a2f574fbe",
         (
             MACOS,
             X86_64,
-        ): "58e9120d5a62718d5e9f467478e58177fe27a5764c421181742bcd10d961a5ba",
+        ): "fdaeb8bc75e2af94ef5beb57723c9d7521e546070479dffa370f98de95f006be",
         (
             WINDOWS,
             AARCH64,
-        ): "b52787c41fe94a0b38b33c703e24214fc74b05181f9f64d3c628e720e6867396",
+        ): "1c5eb26bb083ac483871170dfeefb535803b69a327bbebee9b0baa0ca83b3a20",
         (
             WINDOWS,
             X86_64,
-        ): "13a7ffb0aee8d0a172a6749916dd6d7b6b5013d4c3b08ef0533c6be769f61425",
+        ): "c3614688f33174151507c695fecdcf6cb66455106a6c6bcd765d6b1ef71c2135",
     },
     "gitleaks": {
         (
@@ -1596,7 +1596,7 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 
 VERSIONS: dict[str, str] = {
     "biome": "2.6.10",
-    "gh": "2.106.1",
+    "gh": "2.107.0",
     "gitleaks": "8.30.1",
     "jactionlint": "2.7.1",
     "labelmaker": "0.6.5",
@@ -1803,7 +1803,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "gh": ToolSpec(
         name="gh",
         display_name="GitHub CLI",
-        version="2.106.1",
+        version="2.107.0",
         source_url="https://github.com/cli/cli",
         cli_docs_url="https://cli.github.com/manual/",
         binary=BinarySpec(
@@ -2233,7 +2233,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "nuitka": ToolSpec(
         name="nuitka",
         display_name="Nuitka",
-        version="4.4.1",
+        version="4.4.2",
         package="nuitka[onefile]",
         source_url="https://github.com/Nuitka/Nuitka",
         config_docs_url="https://nuitka.net/doc/user-manual.html",
@@ -2373,7 +2373,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "ruff": ToolSpec(
         name="ruff",
         display_name="Ruff",
-        version="0.17.6",
+        version="0.17.7",
         source_url="https://github.com/astral-sh/ruff",
         config_docs_url="https://docs.astral.sh/ruff/configuration/",
         cli_docs_url="https://docs.astral.sh/ruff/configuration/#command-line-interface",
@@ -2523,7 +2523,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "ty": ToolSpec(
         name="ty",
-        version="1.2.0",
+        version="1.4.0",
         source_url="https://github.com/astral-sh/ty",
         config_docs_url="https://docs.astral.sh/ty/reference/configuration/",
         cli_docs_url="https://docs.astral.sh/ty/reference/cli/",
@@ -2685,7 +2685,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "wrangler": ToolSpec(
         name="wrangler",
         display_name="Wrangler",
-        version="4.171.0",
+        version="4.173.1",
         npm=NpmSpec(),
         source_url="https://github.com/cloudflare/workers-sdk",
         # The monorepo tags each package of it, like `wrangler@4.150.0`: the
