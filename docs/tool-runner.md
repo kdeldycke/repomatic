@@ -317,7 +317,7 @@ This is mdformat itself, not a plugin that repomatic bundles: it occurs with a b
 
 mdformat tracks the defect as [hukkin/mdformat#414](https://github.com/hukkin/mdformat/issues/414), where the maintainer records that a proper fix needs `markdown-it-py` synced with markdown-it `14.0.0`. `markdown-it-py` `4.3.0` keeps the code span in the alt-text, but the renderer of mdformat still drops it.
 
-`markdown-it-py` `4.2.0` and older made mdformat delete a backslash escape and an entity from the alt-text too, so `![A 3 \* 4 crate of pears &amp; plums](pear.svg)` lost both characters. [hukkin/mdformat#599](https://github.com/hukkin/mdformat/issues/599) tracks that loss, and [executablebooks/markdown-it-py#445](https://github.com/executablebooks/markdown-it-py/issues/445) reports its cause. `markdown-it-py` `4.3.0` fixes that cause, and `repomatic run mdformat` resolves that release: the alt-text keeps `\*` and `&amp;` as written.
+`markdown-it-py` `4.2.0` and older made mdformat delete a backslash escape and an entity from the alt-text too, so `![A 3 \* 4 crate of pears &amp; plums](pear.svg)` lost both characters. [hukkin/mdformat#599](https://github.com/hukkin/mdformat/issues/599) tracks that loss, and [executablebooks/markdown-it-py#445](https://github.com/executablebooks/markdown-it-py/issues/445) reports its cause. `markdown-it-py` `4.3.0` fixes that cause, and `repomatic run mdformat` resolves that release: the alt-text keeps each character. mdformat can still write an escape or an entity as its plain character, as it does in link text.
 
 Write image alt-text without code spans until mdformat corrects this. Rewording the alt-text is the stable repair: the next `format-markdown` run deletes a restored code span again.
 
