@@ -40,6 +40,7 @@ from .pins import (
     check_registry_pin_cooldown,
     check_self_pin_cooldown_exemption,
     check_setup_uv_checksum_coverage,
+    check_setup_uv_required_version,
     check_setup_uv_version_pin,
 )
 from .repo import (
@@ -990,6 +991,23 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " pin move forward again. Reported as skipped rather than failed when the"
             " table cannot be read"
         ),
+    ),
+    # Fatal, unlike the two above: a pin outside the range stops each job at
+    # its first `uv run`, where the other two findings only weaken a pin.
+    RepoCheck(
+        "setup-uv-required-version",
+        check_setup_uv_required_version,
+        summary="The pinned uv satisfies [tool.uv] required-version",
+        description=(
+            "Fails when an `astral-sh/setup-uv` step pins a uv outside"
+            " `[tool.uv] required-version`. Every `uv run` checks that range before"
+            " it starts, so each job that runs the project fails with `Required uv"
+            " version ... does not match the running version`. `sync-workflow-pins`"
+            " never moves the pin out of the range, but `repomatic init` syncs the"
+            " range and can raise its floor past the pins of the jobs a repository"
+            " owns, which no sync rewrites"
+        ),
+        fatal=True,
     ),
     # Advisory like the two above: the finding clears on its own once the
     # release ages out of the window, and the pins ship with repomatic, so a

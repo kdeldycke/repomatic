@@ -27,8 +27,9 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
-from packaging.version import Version
+from packaging.version import InvalidVersion, Version
 
 from ..checks import CheckResult
 from ..deps.cooldown import exemption_admits, freeze_cutoff_after
@@ -374,6 +375,85 @@ def check_setup_uv_checksum_coverage(ctx: LintContext) -> CheckResult:
         True,
         f"Pinned uv ({', '.join(sorted(versions))}) is checksum-verified by the"
         f" pinned {SETUP_UV_SLUG}.",
+    )
+
+
+def check_setup_uv_required_version(ctx: LintContext) -> CheckResult:
+    """Check the pinned uv satisfies the `required-version` of the project.
+
+    Every `uv run` compares the running uv with `[tool.uv] required-version`
+    before it does anything else, so a `setup-uv` step pinning a release outside
+    that range fails each job that runs the project, with `Required uv version
+    ... does not match the running version`. `sync-workflow-pins` never moves
+    the pin out of the range (see
+    `repomatic.deps.sync._gate_uv_on_required_version`). `repomatic init`
+    syncs the range itself, though, and can raise its floor past the pins of
+    the jobs a repository owns, which no sync rewrites.
+
+    Fatal, unlike {func}`check_setup_uv_version_pin` and
+    {func}`check_setup_uv_checksum_coverage`: a pin outside the range does not
+    degrade a job, it stops the job at its first `uv run`.
+
+    uv reads a bare version as an exact requirement, so this does too. A
+    `version:` input that is not a single release, like a range, is left out.
+
+    :return: A `CheckResult`, indeterminate when the project sets no
+        `required-version`, when it cannot be read, or when no step pins a
+        single uv release.
+    """
+    if not ctx.workflows:
+        return CheckResult(None, "setup-uv required-version: skipped (no workflows).")
+
+    uv_section = ctx.tool_table.get("uv")
+    required = (
+        uv_section.get("required-version") if isinstance(uv_section, Mapping) else None
+    )
+    if not required:
+        return CheckResult(
+            None,
+            "setup-uv required-version: skipped (no [tool.uv] required-version).",
+        )
+    try:
+        accepted = SpecifierSet(str(required))
+    except InvalidSpecifier:
+        try:
+            accepted = SpecifierSet(f"=={Version(str(required))}")
+        except InvalidVersion:
+            return CheckResult(
+                None,
+                f"setup-uv required-version: skipped (unreadable {required!r}).",
+            )
+
+    outside: dict[str, set[str]] = {}
+    pinned = 0
+    for path, _ref, version in _setup_uv_steps(ctx.workflows):
+        if version is None:
+            continue
+        try:
+            release = Version(version)
+        except InvalidVersion:
+            continue
+        pinned += 1
+        if not accepted.contains(release, prereleases=True):
+            outside.setdefault(version, set()).add(path.name)
+
+    if not pinned:
+        return CheckResult(
+            None, "setup-uv required-version: skipped (no pinned uv version)."
+        )
+    if outside:
+        detail = "; ".join(
+            f"{version} in {', '.join(sorted(files))}"
+            for version, files in sorted(outside.items())
+        )
+        return CheckResult(
+            False,
+            f"{SETUP_UV_SLUG} pins a uv outside the [tool.uv] required-version"
+            f" {required}, so every `uv run` of these jobs fails: {detail}. Pin a"
+            " uv release inside the range.",
+        )
+    return CheckResult(
+        True, f"Pinned uv satisfies the [tool.uv] required-version {required}."
     )
 
 

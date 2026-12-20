@@ -78,6 +78,7 @@ from repomatic.lint_repo.pins import (
     check_registry_pin_cooldown,
     check_self_pin_cooldown_exemption,
     check_setup_uv_checksum_coverage,
+    check_setup_uv_required_version,
     check_setup_uv_version_pin,
 )
 from repomatic.lint_repo.repo import (
@@ -5269,6 +5270,49 @@ def test_setup_uv_checksum_coverage_skips_without_a_pinned_version():
 def test_setup_uv_checksum_coverage_skips_without_workflows():
     """A repository with no workflow has nothing to check."""
     assert check_setup_uv_checksum_coverage(_workflows()).passed is None
+
+
+def _required_version(required, *versions):
+    """Run the required-version check over a workflow pinning *versions*."""
+    tool_table = {} if required is None else {"uv": {"required-version": required}}
+    ctx = LintContext(tool_table=tool_table)
+    ctx.__dict__["workflow_texts"] = {
+        Path(".github/workflows/tests.yaml"): _setup_uv_workflow(*versions)
+    }
+    return check_setup_uv_required_version(ctx)
+
+
+@pytest.mark.parametrize(
+    ("required", "versions", "passed"),
+    [
+        pytest.param(">=0.12.22", ("0.13.9",), True, id="above-the-floor"),
+        pytest.param(">=0.12.22", ("0.12.22",), True, id="on-the-floor"),
+        pytest.param(">=0.12.22", ("0.12.17",), False, id="below-the-floor"),
+        pytest.param(">=0.12.22", ("0.13.9", "0.12.17"), False, id="one-step-below"),
+        pytest.param("0.13.9", ("0.13.9",), True, id="bare-version-matches"),
+        pytest.param("0.13.9", ("0.13.10",), False, id="bare-version-is-exact"),
+        pytest.param(">=0.12.22", ("0.12.x",), None, id="range-input-left-out"),
+        pytest.param(">=0.12.22", (None,), None, id="no-pinned-version"),
+        pytest.param(None, ("0.12.17",), None, id="no-required-version"),
+        pytest.param("one week", ("0.13.9",), None, id="unreadable-range"),
+    ],
+)
+def test_setup_uv_required_version(required, versions, passed):
+    """Only a single pinned release checked against a readable range decides."""
+    assert _required_version(required, *versions).passed is passed
+
+
+def test_setup_uv_required_version_names_the_pin_to_move():
+    """The red run says which uv pin falls outside the range, and where."""
+    result = _required_version(">=0.12.22", "0.13.9", "0.12.17")
+    assert "0.12.17 in tests.yaml" in result.message
+    assert "0.13.9" not in result.message
+    assert ">=0.12.22" in result.message
+
+
+def test_setup_uv_required_version_skips_without_workflows():
+    """A repository with no workflow has nothing to check."""
+    assert check_setup_uv_required_version(_workflows()).passed is None
 
 
 # ---------------------------------------------------------------------------
