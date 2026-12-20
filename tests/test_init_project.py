@@ -5715,14 +5715,9 @@ def _write_removed_workflow(tmp_path: Path, content: str) -> Path:
     return wf
 
 
-@pytest.mark.parametrize(
-    "slug", ["kdeldycke/repomatic", "kdeldycke/repokit", "kdeldycke/workflows"]
-)
-def test_detect_prunes_thin_caller_any_slug(
-    tmp_path: Path, slug: str, removed_workflow: None
-) -> None:
-    """A pure thin-caller for a removed workflow is prunable, whatever the era slug."""
-    _write_removed_workflow(tmp_path, _thin_caller(slug))
+def test_detect_prunes_thin_caller(tmp_path: Path, removed_workflow: None) -> None:
+    """A pure thin-caller for a removed workflow is prunable."""
+    _write_removed_workflow(tmp_path, _thin_caller())
     prunable, review = detect_removed_assets(tmp_path, None)
     assert (_REMOVED_WORKFLOW, "merged into fruit-basket.yaml") in prunable
     assert review == []

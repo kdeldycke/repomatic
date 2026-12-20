@@ -77,17 +77,12 @@ writer/checker pairs in lockstep and makes a rename a one-line change. It is
 also the name of the import package, which {func}`is_source_repo` looks for.
 """
 
-UPSTREAM_REPO_SLUGS: tuple[str, ...] = (
-    DEFAULT_REPO,
-    "kdeldycke/repokit",
-    "kdeldycke/workflows",
-)
-"""Upstream repository slugs across the project's renames, current first.
+UPSTREAM_REPO_SLUGS: tuple[str, ...] = (DEFAULT_REPO,)
+"""Upstream repository slugs, current first.
 
 A downstream thin-caller's `uses:` line references whichever slug was current
-when it was generated. Workflow-tombstone detection matches against all of
-them (current first, since most callers are recent) so an orphaned thin-caller
-is recognized regardless of which era set it up."""
+when it was generated. Workflow-tombstone detection matches against each of
+them, so a rename of the repository appends the old slug here."""
 
 UPSTREAM_SOURCE_GLOB: str = f"{UPSTREAM_PACKAGE}/**"
 """Path glob for the upstream source directory in canonical workflows.
