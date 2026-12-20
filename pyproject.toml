@@ -609,6 +609,11 @@ exclude = [
   # contributing guide points readers at it for research papers, in both its
   # English and Chinese versions, so this repository checks those links itself.
   "sci-hub\\.st",
+  # The same guides link the issue form of `kdeldycke/awesome-template`, a slug
+  # that `repomatic init` rewrites to the downstream repository. That template
+  # repository is archived, and GitHub answers 404 on the issue form of an
+  # archived repository.
+  "^https://github\\.com/kdeldycke/awesome-template/issues/new",
   # npmjs.com returns 403 to bots.
   "^https://www\\.npmjs\\.com/package/.*$",
   # VirusTotal analysis pages are a JS app that rate-limits bots, and the
