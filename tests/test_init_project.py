@@ -5586,7 +5586,7 @@ def test_removed_asset_digest_ignores_trailing_whitespace(variant: str):
 @pytest.mark.parametrize("asset", REMOVED_ASSETS, ids=lambda a: a.target)
 def test_removed_assets_are_from_this_major_line_or_the_last(asset: RemovedAsset):
     """A tombstone older than the previous major release is pruned."""
-    assert Version(asset.removed_in) >= Version("7.0.0"), asset.removed_in
+    assert Version(asset.removed_in) >= Version("8.0.0"), asset.removed_in
 
 
 def test_init_cli_delete_removed_modified_forces_deletion(

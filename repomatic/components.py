@@ -1032,36 +1032,6 @@ REMOVED_ASSETS: tuple[RemovedAsset, ...] = (
         successor="outside link suggestions now go through the new-link issue form",
     ),
     RemovedAsset(
-        "codecov",
-        ".github/codecov.yaml",
-        "7.8.0",
-        ("e8e96bfead62334599f4ec4c0448f2376352629789a70a76ae6fc3746ff7057b",),
-        successor="coverage is now gated by [tool.coverage] report.fail_under",
-    ),
-    RemovedAsset(
-        "labels",
-        ".github/labeller-content-based.yaml",
-        "7.11.0",
-        (
-            "1f3e670c0b4c6687a8920fb3738a15fb82b8639b7825d81f76c55bc5784cdb08",
-            "adf62c78c539229d34d4d2518a9af7f39df44d599c60852784b0faa47a6defa9",
-            "5cf481b4aec2bf98a4056757f41ef5fc50f808dbd7c8a43f1dea0b224ecb7f1f",
-            "8a047d53d5449ea0b53517e2f63e126360050127342084b7a705f34fb735d818",
-        ),
-        successor="rules now live in repomatic.github.labels.DEFAULT_CONTENT_RULES",
-    ),
-    RemovedAsset(
-        "labels",
-        ".github/labeller-file-based.yaml",
-        "7.11.0",
-        (
-            "9dc0948e23a3a83d2cec5f11e400c75992fb1ce326eb6c5811c1fc3bfe258b31",
-            "b216d370e4d2c6118f46d9bb2eacaf91392e6a6267a4f4857f44a698422cc860",
-            "9a4feeb49c37ee7eba1d13957d26aaaa867c791ec12be8cd4197e7526bfbf963",
-        ),
-        successor="rules now live in repomatic.github.labels.DEFAULT_FILE_RULES",
-    ),
-    RemovedAsset(
         "publish-pypi-action",
         ".github/actions/publish-pypi/action.yaml",
         "8.4.0",
@@ -1118,18 +1088,12 @@ REMOVED_ASSETS: tuple[RemovedAsset, ...] = (
         owned_dir=_skill_dir("repomatic-audit"),
         successor="folded into repomatic-upgrade",
     ),
-    _removed_workflow(
-        "renovate.yaml",
-        "7.0.0",
-        successor="replaced by self-hosted sync-tool-versions, sync-action-pins,"
-        " and sync-workflow-pins",
-    ),
 )
 """Tombstones for assets repomatic has dropped (see {class}`RemovedAsset`).
 
 `init` prunes orphaned copies of these from downstream repos. Ordered by
 `(component, target)`. A tombstone stays for the major releases a downstream
-repository may still upgrade from: the ones of assets dropped before `7.0.0`
+repository may still upgrade from: the ones of assets dropped before `8.0.0`
 are gone.
 
 When you drop a bundled asset from {data}`COMPONENTS`, add an entry here so
