@@ -64,7 +64,7 @@ if TYPE_CHECKING:
 
 
 PR_TEMPLATE_DIR = Path(".github/pr-templates")
-"""Canonical home for a repository's own `pr-body --template-file` templates.
+"""Canonical home for a repository's own `pr-sync --template-file` templates.
 
 `.github/` already namespaces by subdirectory (`ISSUE_TEMPLATE/`, `workflows/`,
 `actions/`), and a dedicated one leaves each template's basename free to carry
@@ -82,7 +82,7 @@ major series, and `Implementation :: CPython` the interpreter.
 """
 
 TEMPLATE_FILE_ARG_RE = re.compile(r"--template-file[=\s]+(?P<path>\S+)")
-"""A `repomatic pr-body --template-file` argument inside a workflow `run:` block.
+"""A `repomatic pr-sync --template-file` argument inside a workflow `run:` block.
 
 Matched against the raw YAML text rather than the parsed document: the argument
 sits inside a folded scalar, so the surrounding `run:` value is one opaque
@@ -1137,14 +1137,14 @@ def check_metadata_keys(ctx: LintContext) -> list[CheckResult]:
 
 
 def check_pr_templates(ctx: LintContext) -> list[CheckResult]:
-    """Check a repository's own `pr-body --template-file` templates.
+    """Check a repository's own `pr-sync --template-file` templates.
 
     A repo with a custom PR-opening job ships the body as a file of its own
     rather than adding a template upstream. Three failure modes are flagged:
 
     1. The file sits outside {data}`PR_TEMPLATE_DIR`.
     2. A workflow references a path that does not exist, which the job only
-       discovers when it runs and `pr-body` rejects the missing file.
+       discovers when it runs and `pr-sync` rejects the missing file.
     3. The frontmatter lacks a `title`, or does not opt out of the attribution
        footer the way {func}`~repomatic.templating.footer_opted_out` reads
        it. An absent field, `'False'`, and every other value keep the footer,

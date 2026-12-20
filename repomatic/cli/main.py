@@ -220,7 +220,6 @@ COMMANDS: dict[str, LazySubcommand] = {
     "lock-threads": LazySubcommand(
         "repomatic.cli.github.lock_threads", section=_section_github
     ),
-    "pr-body": LazySubcommand("repomatic.cli.github.pr_body", section=_section_github),
     "pr-sync": LazySubcommand("repomatic.cli.github.pr_sync", section=_section_github),
     "setup-guide": LazySubcommand(
         "repomatic.cli.github.setup_guide", section=_section_github

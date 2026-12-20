@@ -1163,8 +1163,8 @@ def _realign_inline_pins(run: _InitRun, version: str) -> None:
     literal ahead of them is drift the same way one behind them is.
 
     Scope is every workflow file, not only the ones `init` generated. A
-    downstream repository carries the literal inside job bodies it owns (the
-    `pr-body` calls of a release workflow), which header-only sync never
+    downstream repository carries the literal inside job bodies it owns (a
+    `uvx` call of the CLI in a job of its own), which header-only sync never
     touches; that is exactly where the lag hides.
 
     Also splices in the cooldown exemption of the package

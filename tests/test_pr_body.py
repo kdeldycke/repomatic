@@ -26,6 +26,7 @@ from click.testing import CliRunner
 from repomatic import __version__
 from repomatic.cli.main import repomatic
 from repomatic.config import Config
+from repomatic.github.pr import PrOperation, PrSyncResult
 from repomatic.github.pr_body import (
     GITHUB_BODY_MAX_CHARS,
     TemplateArgumentError,
@@ -42,7 +43,9 @@ from repomatic.versions import strip_dev_suffix
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from pathlib import Path
+    from typing import Any
+
+    from click.testing import Result
 
 PR_TEMPLATES = tuple(
     name for name in get_template_names() if PrTemplate.load(name).meta.get("title")
@@ -453,23 +456,26 @@ def test_version_dev_suffix_stripping(version, expected):
 # ---------------------------------------------------------------------------
 
 
-def _invoke_pr_body(
-    args: list[str],
-    monkeypatch: pytest.MonkeyPatch,
-    output_path: Path,
-):
-    """Invoke ``repomatic pr-body`` with all GITHUB_* env vars cleared.
+def _invoke_pr_sync(
+    args: list[str], monkeypatch: pytest.MonkeyPatch
+) -> tuple[Result, list[dict[str, Any]]]:
+    """Invoke ``repomatic pr-sync`` with the pull request write replaced.
 
-    Writes to ``output_path`` instead of stdout so the assertion target is
-    stable and {func}`click_extra.prep_path` does not call ``fileno()`` on
-    the in-memory stream that Click's runner installs.
+    Clears every GITHUB_* variable, and records what ``upsert_pr`` receives,
+    so a test reads the rendered title and body without git or GitHub.
+
+    :return: The CLI result, and the keyword arguments of each ``upsert_pr`` call.
     """
     for key in GITHUB_ENV_VARS:
         monkeypatch.delenv(key, raising=False)
-    return CliRunner().invoke(
-        repomatic,
-        ["pr-body", "--output", str(output_path), *args],
-    )
+    calls: list[dict[str, Any]] = []
+
+    def record(**kwargs: Any) -> PrSyncResult:
+        calls.append(kwargs)
+        return PrSyncResult(PrOperation.NONE, kwargs["branch"])
+
+    monkeypatch.setattr("repomatic.cli.github.upsert_pr", record)
+    return CliRunner().invoke(repomatic, ["pr-sync", *args]), calls
 
 
 def test_cli_template_file(tmp_path, monkeypatch):
@@ -484,58 +490,16 @@ def test_cli_template_file(tmp_path, monkeypatch):
         encoding="UTF-8",
     )
 
-    output_path = tmp_path / "body.txt"
-    result = _invoke_pr_body(
-        [
-            "--template-file",
-            str(template_path),
-            "--template-arg",
-            "fruit=mango",
-            "--output-format",
-            "github-actions",
-        ],
+    result, calls = _invoke_pr_sync(
+        ["--template-file", str(template_path), "--template-arg", "fruit=mango"],
         monkeypatch,
-        output_path,
     )
 
     assert result.exit_code == 0, result.output
-    rendered = output_path.read_text(encoding="UTF-8")
-    assert "### Pack mango" in rendered
-    assert "title=Pack mango" in rendered
-
-
-def test_cli_prefix_file_reads_the_prefix_from_disk(tmp_path, monkeypatch):
-    """`--prefix-file` carries a report too large to pass as an argument."""
-    prefix_path = tmp_path / "harvest.md"
-    prefix_path.write_text("### Crates packed\n\nmango, kiwi.\n", encoding="UTF-8")
-
-    output_path = tmp_path / "body.txt"
-    result = _invoke_pr_body(
-        ["--prefix-file", str(prefix_path)],
-        monkeypatch,
-        output_path,
-    )
-
-    assert result.exit_code == 0, result.output
-    assert "### Crates packed" in output_path.read_text(encoding="UTF-8")
-
-
-def test_cli_prefix_file_wins_over_prefix(tmp_path, monkeypatch):
-    """With both given, the file is the one the workflow means."""
-    prefix_path = tmp_path / "harvest.md"
-    prefix_path.write_text("mango", encoding="UTF-8")
-
-    output_path = tmp_path / "body.txt"
-    result = _invoke_pr_body(
-        ["--prefix", "kiwi", "--prefix-file", str(prefix_path)],
-        monkeypatch,
-        output_path,
-    )
-
-    assert result.exit_code == 0, result.output
-    rendered = output_path.read_text(encoding="UTF-8")
-    assert "mango" in rendered
-    assert "kiwi" not in rendered
+    (call,) = calls
+    assert "### Pack mango" in call["body"]
+    assert call["title"] == "Pack mango"
+    assert call["branch"] == "release-fruit"
 
 
 def test_cli_template_and_template_file_mutually_exclusive(tmp_path, monkeypatch):
@@ -546,14 +510,14 @@ def test_cli_template_and_template_file_mutually_exclusive(tmp_path, monkeypatch
         encoding="UTF-8",
     )
 
-    result = _invoke_pr_body(
+    result, calls = _invoke_pr_sync(
         ["--template", "fix-typos", "--template-file", str(template_path)],
         monkeypatch,
-        tmp_path / "body.txt",
     )
 
     assert result.exit_code != 0
     assert "mutually exclusive" in result.output
+    assert not calls
 
 
 def test_cli_template_arg_invalid_format(tmp_path, monkeypatch):
@@ -564,14 +528,14 @@ def test_cli_template_arg_invalid_format(tmp_path, monkeypatch):
         encoding="UTF-8",
     )
 
-    result = _invoke_pr_body(
+    result, calls = _invoke_pr_sync(
         ["--template-file", str(template_path), "--template-arg", "fruit"],
         monkeypatch,
-        tmp_path / "body.txt",
     )
 
     assert result.exit_code != 0
     assert "KEY=VALUE" in result.output
+    assert not calls
 
 
 def test_cli_template_arg_file_wins_over_template_arg(tmp_path, monkeypatch):
@@ -584,8 +548,7 @@ def test_cli_template_arg_file_wins_over_template_arg(tmp_path, monkeypatch):
     value_path = tmp_path / "fruit.txt"
     value_path.write_text(" mango\n", encoding="UTF-8")
 
-    output_path = tmp_path / "body.txt"
-    result = _invoke_pr_body(
+    result, calls = _invoke_pr_sync(
         [
             "--template-file",
             str(template_path),
@@ -595,13 +558,12 @@ def test_cli_template_arg_file_wins_over_template_arg(tmp_path, monkeypatch):
             f"fruit={value_path}",
         ],
         monkeypatch,
-        output_path,
     )
 
     assert result.exit_code == 0, result.output
-    rendered = output_path.read_text(encoding="UTF-8")
-    assert "### Pack mango\n" in rendered
-    assert "kiwi" not in rendered
+    (call,) = calls
+    assert "### Pack mango\n" in call["body"]
+    assert "kiwi" not in call["body"]
 
 
 @pytest.mark.parametrize(
@@ -628,26 +590,25 @@ def test_cli_template_arg_file_invalid(tmp_path, monkeypatch, entry, message):
         encoding="UTF-8",
     )
 
-    result = _invoke_pr_body(
+    result, calls = _invoke_pr_sync(
         ["--template-file", str(template_path), "--template-arg-file", entry],
         monkeypatch,
-        tmp_path / "body.txt",
     )
 
     assert result.exit_code == 2
     assert message in result.output
+    assert not calls
 
 
-def test_cli_missing_template_arg_is_a_usage_error(tmp_path, monkeypatch):
+def test_cli_missing_template_arg_is_a_usage_error(monkeypatch):
     """An argument nothing supplies is reported as a usage error."""
-    result = _invoke_pr_body(
-        ["--template", "bump-version", "--version", "1.2.0"],
-        monkeypatch,
-        tmp_path / "body.txt",
+    result, calls = _invoke_pr_sync(
+        ["--template", "bump-version", "--version", "1.2.0"], monkeypatch
     )
 
     assert result.exit_code == 2
     assert "--part is required" in result.output
+    assert not calls
 
 
 def test_cli_template_arg_overrides_dedicated_flag(tmp_path, monkeypatch):
@@ -662,8 +623,7 @@ def test_cli_template_arg_overrides_dedicated_flag(tmp_path, monkeypatch):
         encoding="UTF-8",
     )
 
-    output_path = tmp_path / "body.txt"
-    result = _invoke_pr_body(
+    result, calls = _invoke_pr_sync(
         [
             "--template-file",
             str(template_path),
@@ -671,14 +631,11 @@ def test_cli_template_arg_overrides_dedicated_flag(tmp_path, monkeypatch):
             "1.0.0",
             "--template-arg",
             "version=2.0.0",
-            "--output-format",
-            "github-actions",
         ],
         monkeypatch,
-        output_path,
     )
 
     assert result.exit_code == 0, result.output
-    rendered = output_path.read_text(encoding="UTF-8")
-    assert "### Release 2.0.0" in rendered
-    assert "title=Release 2.0.0" in rendered
+    (call,) = calls
+    assert "### Release 2.0.0" in call["body"]
+    assert call["title"] == "Release 2.0.0"

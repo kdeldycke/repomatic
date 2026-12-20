@@ -319,9 +319,9 @@ def render_template(*refs: str | Path | PrTemplate, **kwargs: str | None) -> str
     the version its own PR produces (the `minor` or `major` bump target, or
     the post-release patch bump) instead of the identical code that rendered
     it. Both fixes cost more than the tag is worth: rendering the body before
-    the bump means splitting `pr-body` back out of `pr-sync`, and feeding the
-    pre-bump version in means a CLI option that exists only to work around
-    step ordering. Downstream never sees it, since a frozen workflow runs
+    the bump means a second command that renders it apart from `pr-sync`, and
+    feeding the pre-bump version in means a CLI option that exists only to work
+    around step ordering. Downstream never sees it, since a frozen workflow runs
     `uvx 'repomatic==X.Y.Z'` and takes its version from the installed
     distribution.
     ```

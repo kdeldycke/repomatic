@@ -197,7 +197,7 @@ def temp_workflows_with_cli(tmp_path: Path) -> Path:
                   - run: >
                       uv --no-progress run --frozen -- repomatic
                       metadata --output "$GITHUB_OUTPUT"
-                  - run: uv --no-progress run --frozen -- repomatic pr-body
+                  - run: uv --no-progress run --frozen -- repomatic pr-sync
             """),
         encoding="UTF-8",
     )

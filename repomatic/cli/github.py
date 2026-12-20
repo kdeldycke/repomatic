@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import cast
 
 from click_extra import (
-    STDOUT_SENTINEL,
     Choice,
     ClickException,
     IntRange,
@@ -49,7 +48,6 @@ from ..github.event import (
     is_pull_request,
 )
 from ..github.labels import apply_labels, labels_for_thread
-from ..github.outputs import format_multiline_output
 from ..github.pr import upsert_pr
 from ..github.pr_body import TemplateArgumentError, render_pr
 from ..github.sponsor import is_sponsor
@@ -89,10 +87,8 @@ from .main import (
     has_virustotal_key_option,
     repo_name_option,
     repo_option,
-    report_options,
     resolve_repo,
     subcommand,
-    write_output,
 )
 
 TYPE_CHECKING = False
@@ -512,105 +508,6 @@ def lock_threads(
         echo(f"No closed thread in {repo} has been inactive for {inactive_days} days.")
         return
     ctx.print_table(rows, LOCK_THREADS_HEADER_DEFS)
-
-
-@subcommand(
-    short_help="Generate PR body with workflow metadata",
-    examples=(
-        ("Preview metadata block locally", "repomatic pr-body"),
-        (
-            "CI: write as GitHub Actions step outputs",
-            (
-                'repomatic pr-body --output "$GITHUB_OUTPUT" '
-                "--output-format github-actions"
-            ),
-        ),
-        (
-            "Use a built-in template",
-            "repomatic pr-body --template bump-version --version 1.2.0 --part minor",
-        ),
-        (
-            "Use a downstream-shipped template with custom variables",
-            (
-                "repomatic pr-body --template-file path/to/template.md "
-                "--template-arg fruit=mango --template-arg crate=10"
-            ),
-        ),
-        (
-            "With a prefix above the metadata block",
-            'repomatic pr-body --prefix "Fix formatting"',
-        ),
-    ),
-)
-@option(
-    "--prefix",
-    default="",
-    help="Content to prepend before the metadata details block.",
-)
-@option(
-    "--prefix-file",
-    "prefix_file",
-    type=file_path(exists=True, readable=True, resolve_path=True),
-    default=None,
-    help="Read the prefix from a file instead of --prefix, for a report too "
-    "large to pass as an argument. Wins over --prefix when both are given.",
-)
-@template_options
-@report_options(
-    "Write the PR body to this file. github-actions writes the body, title and"
-    " commit message as step outputs.",
-    default=STDOUT_SENTINEL,
-)
-@pass_context
-def pr_body(
-    ctx: Context,
-    prefix: str,
-    prefix_file: Path | None,
-    template: str | None,
-    template_file: Path | None,
-    template_args_cli: tuple[str, ...],
-    template_arg_files: tuple[str, ...],
-    version: str | None,
-    part: str | None,
-    output: Path,
-    output_format: str,
-) -> None:
-    """Generate a PR body with a collapsible workflow metadata block.
-
-    Reads GITHUB_* environment variables to produce a <details> block
-    listing the workflow metadata (documentation, trigger, actor, ref,
-    commit, job, workflow, run).
-
-    The prefix can be set via --template (built-in templates), --prefix
-    (arbitrary content) or --prefix-file (the same content read from a file).
-    If a template and a prefix are both given, the prefix is prepended before
-    the rendered template content.
-    """
-    pr_template = resolve_template(template, template_file)
-    if prefix_file:
-        prefix = prefix_file.read_text(encoding="UTF-8")
-    try:
-        content = render_pr(
-            Metadata(),
-            get_tool_config(ctx),
-            template=pr_template,
-            prefix=prefix,
-            extra_args=parse_template_args(template_args_cli, template_arg_files),
-            version=version,
-            part=part,
-        )
-    except TemplateArgumentError as error:
-        raise UsageError(str(error)) from error
-
-    if output_format == "github-actions":
-        parts = [format_multiline_output("body", content.body)]
-        if content.title:
-            parts.append(f"title={content.title}")
-        if content.commit_message:
-            parts.append(f"commit_message={content.commit_message}")
-        write_output("PR body", "\n".join(parts), output)
-    else:
-        write_output("PR body", content.body, output)
 
 
 @subcommand(

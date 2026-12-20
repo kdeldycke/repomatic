@@ -767,8 +767,8 @@ EXEMPTION = cooldown_exemption("repomatic")
         ),
         # A pin already at the target version still gets the flag backfilled.
         (
-            "          uvx --no-progress 'repomatic==7.6.0' pr-body\n",
-            f"          uvx --no-progress {EXEMPTION} 'repomatic==7.6.0' pr-body\n",
+            "          uvx --no-progress 'repomatic==7.6.0' pr-sync\n",
+            f"          uvx --no-progress {EXEMPTION} 'repomatic==7.6.0' pr-sync\n",
         ),
     ),
 )

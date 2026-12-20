@@ -85,7 +85,7 @@ PROGRAMMATIC_TEMPLATES = frozenset({
 """Templates rendered from Python code, not via the ``--template`` CLI flag."""
 
 CLI_TEMPLATES = tuple(sorted(set(get_template_names()) - PROGRAMMATIC_TEMPLATES))
-"""Templates that front a pull request or an issue `pr-sync` and `pr-body` open."""
+"""Templates the `--template` option of `pr-sync` renders."""
 
 REFERENCE_WORKFLOWS = (
     ".github/workflows/autofix.yaml",

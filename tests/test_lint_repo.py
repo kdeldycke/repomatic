@@ -3030,7 +3030,7 @@ def _write_template_case(root, arg_path, file_path, body):
         "    runs-on: ubuntu-slim\n"
         "    steps:\n"
         "      - run: >\n"
-        "          repomatic pr-body --output-format github-actions\n"
+        "          repomatic pr-sync\n"
         f"          --template-file {arg_path}\n",
         encoding="UTF-8",
     )
@@ -3123,7 +3123,7 @@ def test_pr_templates_equals_form(tmp_path, monkeypatch):
         "jobs:\n"
         "  sync-fruit-basket:\n"
         "    steps:\n"
-        "      - run: repomatic pr-body"
+        "      - run: repomatic pr-sync"
         " --template-file=.github/pr-sync-fruit-basket.md\n",
         encoding="UTF-8",
     )

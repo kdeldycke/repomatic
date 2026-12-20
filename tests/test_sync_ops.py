@@ -443,7 +443,7 @@ def test_consolidated_job_covers_every_operation() -> None:
         runs = " ".join(step.get("run", "") for step in steps)
         pr_branches = {_pr_branch(step) for step in _pr_steps(steps)}
         assert f"repomatic {op.name}" in runs, f"{op.name} sync command missing"
-        assert f"--template {op.name}" in runs, f"{op.name} pr-body missing"
+        assert f"--template {op.name}" in runs, f"{op.name} template missing"
         assert op.name in pr_branches, f"{op.name} pr-sync step missing"
 
     # No stray dependency PRs beyond the registry, in either direction.
@@ -471,7 +471,6 @@ def test_consolidated_job_passes_ci_flags(op: SyncOperation) -> None:
             run
             for step in _host_job_steps(op)
             if f"repomatic {op.name} " in (run := step.get("run", ""))
-            and "pr-body" not in run
         ]
         assert len(sync_runs) == 1, f"expected exactly one sync step for {op.name}"
         (sync_run,) = sync_runs

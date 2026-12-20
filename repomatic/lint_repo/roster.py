@@ -1046,7 +1046,7 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " carry valid frontmatter"
         ),
         description=(
-            "Warns when a repository-local `pr-body --template-file` template sits"
+            "Warns when a repository-local `pr-sync --template-file` template sits"
             " outside `.github/pr-templates/`, does not exist, or has frontmatter"
             " without a `title` or that keeps the attribution footer. Both `footer:"
             " false` and the quoted `footer: 'false'` opt out. A template that keeps"
