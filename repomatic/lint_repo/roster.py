@@ -88,7 +88,6 @@ from .tool_config import (
     check_gitleaks_default_rules,
     check_retired_tool_sections,
     check_superseded_dependabot_updates,
-    check_superseded_local_excludes,
 )
 from .workflows import (
     check_metadata_keys,
@@ -845,27 +844,6 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " entry named under `[tool.repomatic] lint-repo.declined` is reported with"
             " its reason in place of the warning, and an entry there that declines"
             " nothing is warned about in its turn"
-        ),
-        applies=lambda ctx: bool(ctx.tool_table),
-    ),
-    RepoCheck(
-        "superseded-local-excludes",
-        check_superseded_local_excludes,
-        summary="No [tool.lychee] exclude entry the bundled template retired",
-        description=(
-            "Warns when a `[tool.lychee] exclude` entry is the bare form of one the"
-            " bundled template has since anchored. An ongoing sync grafts a local-only"
-            " array item back on and retires nothing, so a pattern the template"
-            " *replaced* rather than added survives beside its own replacement: lychee"
-            " matches these as substrings, and a bare `x\\.com` kept beside"
-            " `^https://(www\\.)?x\\.com(/.*)?$` goes on excluding every domain ending"
-            " in `x.com`, which is what the anchoring was written to stop. A section"
-            " no sync reaches holds the bare form alone, so there the warning names"
-            " the anchored form to write in its place rather than advising a drop."
-            " An entry the template dropped outright, listed in"
-            " `RETIRED_TEMPLATE_EXCLUDES`, is reported the same way. Advisory, since"
-            " only the maintainer can tell a superseded entry from one the repository"
-            " narrowed on purpose, or still needs"
         ),
         applies=lambda ctx: bool(ctx.tool_table),
     ),
