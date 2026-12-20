@@ -69,7 +69,7 @@ from urllib.parse import quote
 
 from click_extra import ColumnSpec
 
-from .gh import GhCommandError, GhOutputError, gh_api_pages, gh_json
+from .gh import GhCommandError, GhOutputError, gh_api_pages, gh_json, rate_limit_wait
 from .outputs import AnnotationLevel
 from .runs import commit_runs, job_log, read_run, recent_runs, workflow_runs
 from .workflow_files import load_workflows, workflow_triggers
@@ -132,7 +132,18 @@ FAILED_POLL_LIMIT = 3
 `HTTP 504` GitHub answers when it cannot respond in time: a fault that clears
 within a few intervals costs a few polls, not the watch. A fault that lasts this
 many polls in a row ends the watch with its error, as a persistent one must. A
-fault on the run of one workflow alone drops that workflow instead.
+fault on the run of one workflow alone drops that workflow instead. A rate limit
+never counts: the watch waits until GitHub lifts it, see
+{data}`RATE_LIMIT_RETRY_SECONDS`.
+"""
+
+RATE_LIMIT_RETRY_SECONDS = 60
+"""Seconds a watch waits after a rate limit that names no reset time.
+
+The primary rate limit names the time its quota resets, which
+{func}`~repomatic.github.gh.rate_limit_wait` reads, and the watch polls again
+then. The secondary limit refuses a burst of calls and names no such time:
+GitHub asks a client to wait at least a minute before it calls again.
 """
 
 TIP_RUN_GRACE_SECONDS = 1800
@@ -813,13 +824,15 @@ def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
 
     A transient error on the run of one workflow, like a `502` that GitHub keeps
     answering for the jobs of that run, puts the workflow in
-    {attr}`CIStatus.unreadable` and leaves the other workflows read.
+    {attr}`CIStatus.unreadable` and leaves the other workflows read. A rate
+    limit is not one of them: it refuses every call alike, so it ends the read.
 
     :param workflows: Workflow filenames to read.
     :param branch: Branch to read runs from.
     :return: The collected status.
     :raises GhCommandError: When the branch history or a run listing cannot be
-        read, or when a run read fails with an error that is not transient.
+        read, or when a run read fails with an error that is not transient, or
+        with a rate limit.
     """
     status = CIStatus(branch=branch)
     names = list(workflows)
@@ -856,7 +869,7 @@ def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
                 else latest_run(workflow, branch)
             )
         except GhCommandError as error:
-            if not error.transient:
+            if not error.transient or error.rate_limited:
                 raise
             status.unreadable[workflow] = str(error).strip()
             continue
@@ -1013,9 +1026,12 @@ def watch_ci_status(
     warning and polls again after *interval*. Which errors are transient is up
     to {attr}`~repomatic.github.gh.GhCommandError.transient`.
     {data}`FAILED_POLL_LIMIT` failed polls in a row end it with the error of the
-    last one, and any other error ends it at once. A *timeout* that passes after
-    a failed poll ends the watch on the last status it yielded, or with the
-    error when it yielded none.
+    last one, and any other error ends it at once. A rate limit counts toward
+    none of them: the watch waits until GitHub lifts it, at the reset time that
+    {func}`~repomatic.github.gh.rate_limit_wait` reads, or after
+    {data}`RATE_LIMIT_RETRY_SECONDS` when the limit names none, and never less
+    than *interval*. A *timeout* that passes after a failed poll ends the watch
+    on the last status it yielded, or with the error when it yielded none.
 
     A workflow whose run alone fails that way, while the other reads work, is
     read again on each poll and keeps the watch going. After
@@ -1048,23 +1064,36 @@ def watch_ci_status(
     deadline = clock() + timeout if timeout else None
     status: CIStatus | None = None
     failures: list[GhCommandError] = []
+    last_error: GhCommandError | None = None
     unreadable_polls: dict[str, int] = {}
     dropped: dict[str, str] = {}
     # The tip with no run on it, and the clock reading of the poll that first
     # found it so.
     tipless: tuple[str, float] | None = None
     while True:
+        pause = interval
         try:
             status = read_ci_status(names, branch)
         except GhCommandError as error:
-            failures.append(error)
-            if not error.transient or len(failures) >= FAILED_POLL_LIMIT:
-                raise
-            logging.warning(
-                f"Cannot read the CI runs of {branch!r}, polling again"
-                f" ({len(failures)}/{FAILED_POLL_LIMIT} failed polls in a row):"
-                f" {str(error).strip()}"
-            )
+            last_error = error
+            if error.rate_limited:
+                wait = rate_limit_wait()
+                pause = max(
+                    interval, RATE_LIMIT_RETRY_SECONDS if wait is None else wait
+                )
+                logging.warning(
+                    f"GitHub rate-limits the reads of {branch!r}, polling again in"
+                    f" {pause:.0f} seconds: {str(error).strip()}"
+                )
+            else:
+                failures.append(error)
+                if not error.transient or len(failures) >= FAILED_POLL_LIMIT:
+                    raise
+                logging.warning(
+                    f"Cannot read the CI runs of {branch!r}, polling again"
+                    f" ({len(failures)}/{FAILED_POLL_LIMIT} failed polls in a row):"
+                    f" {str(error).strip()}"
+                )
         else:
             failures.clear()
             for workflow in list(unreadable_polls):
@@ -1108,11 +1137,11 @@ def watch_ci_status(
             ):
                 return
         if deadline is None:
-            sleep(interval)
+            sleep(pause)
             continue
         left = deadline - clock()
         if left <= 0:
-            if status is None:
-                raise failures[-1]
+            if status is None and last_error is not None:
+                raise last_error
             return
-        sleep(min(interval, left))
+        sleep(min(pause, left))

@@ -45,7 +45,7 @@ import os
 import re
 from functools import cache
 from subprocess import TimeoutExpired, run
-from time import sleep
+from time import sleep, time
 
 from ..tooling.binaries import ensure_binary
 from ..tooling.registry import BinaryInstallError
@@ -265,36 +265,45 @@ class GhCommandError(RuntimeError):
         """Whether the command ran past its timeout, and was stopped."""
 
     @property
+    def rate_limited(self) -> bool:
+        """Whether GitHub refused the call for a spent quota.
+
+        GitHub refuses a spent quota with a `429`, or with a `403` whose message
+        names the limit, and `gh api graphql` reports its secondary limit with no
+        HTTP status (see `_TRANSIENT_THROTTLE_MARKERS`). The refusal lifts on its
+        own, but it covers every call alike until then: see
+        {func}`rate_limit_wait` for how long it lasts.
+        """
+        if self.status is None:
+            return bool(_matched_marker(self.stderr, _TRANSIENT_THROTTLE_MARKERS))
+        if self.status == 429:
+            return True
+        return self.status == 403 and _RATE_LIMIT_MARKER in self.stderr.casefold()
+
+    @property
     def transient(self) -> bool:
         """Whether the same command may succeed when run again later.
 
-        True for a server error (`5xx`), for a rate limit, and for a command
-        stopped at its timeout, since the next call opens a new connection.
-        GitHub refuses a spent quota with a `429`, or with a `403` whose message
-        names the limit, and `gh api graphql` reports its secondary limit with no
-        HTTP status (see `_TRANSIENT_THROTTLE_MARKERS`). An HTTP/2 stream the
-        server cancelled has no HTTP status either, and is transient too (see
-        `_TRANSIENT_STREAM_MARKERS`), like a connection that a TLS timeout, a
-        reset, a network drop or a failed DNS lookup cut (see
-        `_TRANSIENT_CONNECTION_MARKERS`) and
-        a GraphQL query that failed on the
-        server side (see `_TRANSIENT_SERVER_MARKERS`). Any other client error
-        (`4xx`) is not transient: the same request gets the same answer. Nor is
-        any other failure with no HTTP status: a network error then reads the
-        same as a `gh` that cannot start.
+        True for a server error (`5xx`), for a rate limit (see
+        {attr}`rate_limited`), and for a command stopped at its timeout, since the
+        next call opens a new connection. An HTTP/2 stream the server cancelled
+        has no HTTP status, and is transient too (see `_TRANSIENT_STREAM_MARKERS`),
+        like a connection that a TLS timeout, a reset, a network drop or a failed
+        DNS lookup cut (see `_TRANSIENT_CONNECTION_MARKERS`) and a GraphQL query
+        that failed on the server side (see `_TRANSIENT_SERVER_MARKERS`). Any
+        other client error (`4xx`) is not transient: the same request gets the
+        same answer. Nor is any other failure with no HTTP status: a network
+        error then reads the same as a `gh` that cannot start.
         """
-        if self.timed_out:
+        if self.timed_out or self.rate_limited:
             return True
         if self.status is None:
             return bool(
-                _matched_marker(self.stderr, _TRANSIENT_THROTTLE_MARKERS)
-                or _matched_marker(self.stderr, _TRANSIENT_STREAM_MARKERS)
+                _matched_marker(self.stderr, _TRANSIENT_STREAM_MARKERS)
                 or _matched_marker(self.stderr, _TRANSIENT_CONNECTION_MARKERS)
                 or _matched_marker(self.stderr, _TRANSIENT_SERVER_MARKERS)
             )
-        if self.status >= 500 or self.status == 429:
-            return True
-        return self.status == 403 and _RATE_LIMIT_MARKER in self.stderr.casefold()
+        return self.status >= 500
 
 
 class GhOutputError(RuntimeError):
@@ -610,6 +619,33 @@ def gh_json(
             raise GhOutputError(msg) from error
         logging.debug(msg)
         return None
+
+
+def rate_limit_wait() -> float | None:
+    """Seconds until GitHub restores the spent quota of the `gh` token.
+
+    Reads `GET /rate_limit`, which spends no quota. Each resource with no request
+    left names the time its quota resets, and the latest of them is the one to
+    wait for. GitHub's secondary rate limit is in none of them: it names no reset
+    time.
+
+    :return: The seconds left, `0` when the reset time already passed. `None`
+        when no resource is spent, or when the read fails.
+    """
+    payload = gh_json(["api", "rate_limit"], soft=True)
+    resources = payload.get("resources") if isinstance(payload, dict) else None
+    if not isinstance(resources, dict):
+        return None
+    resets = [
+        float(limit["reset"])
+        for limit in resources.values()
+        if isinstance(limit, dict)
+        and limit.get("remaining") == 0
+        and isinstance(limit.get("reset"), (int, float))
+    ]
+    if not resets:
+        return None
+    return max(max(resets) - time(), 0.0)
 
 
 def gh_api_pages(endpoint: str, *, key: str = "") -> list[Any]:

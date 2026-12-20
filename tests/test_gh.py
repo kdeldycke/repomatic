@@ -39,6 +39,7 @@ from repomatic.github.gh import (
     gh_json,
     iter_graphql_nodes,
     parse_create_output,
+    rate_limit_wait,
     run_gh_command,
 )
 from repomatic.tooling.registry import BinaryInstallError
@@ -484,6 +485,93 @@ def test_timed_out_command_error_is_transient():
     )
     assert error.status is None
     assert error.transient is True
+
+
+@pytest.mark.parametrize(
+    ("stderr", "rate_limited"),
+    (
+        pytest.param("HTTP 429 (https://api.github.com/x)", True, id="too-many"),
+        pytest.param(
+            "gh: API rate limit exceeded for 192.0.2.1. (HTTP 403)",
+            True,
+            id="primary-limit",
+        ),
+        pytest.param(
+            "HTTP 403: You have exceeded a secondary rate limit."
+            " (https://api.github.com/x)",
+            True,
+            id="secondary-limit",
+        ),
+        pytest.param(
+            "GraphQL: No server is currently available to service your request.",
+            True,
+            id="graphql-throttle",
+        ),
+        pytest.param(
+            "Resource not accessible by integration (HTTP 403)",
+            False,
+            id="forbidden",
+        ),
+        pytest.param("HTTP 502: Bad Gateway", False, id="bad-gateway"),
+        pytest.param(
+            "stream error: stream ID 5; CANCEL; received from peer",
+            False,
+            id="stream-cancelled",
+        ),
+    ),
+)
+def test_command_error_tells_a_rate_limit(stderr, rate_limited):
+    """Only a spent quota is a rate limit, among the failures that may clear."""
+    assert GhCommandError(stderr).rate_limited is rate_limited
+
+
+@pytest.mark.parametrize(
+    ("resources", "wait"),
+    (
+        pytest.param(
+            {
+                "core": {"remaining": 0, "reset": 1_000_120},
+                "graphql": {"remaining": 4000, "reset": 1_000_300},
+            },
+            120.0,
+            id="core-spent",
+        ),
+        pytest.param(
+            {
+                "core": {"remaining": 0, "reset": 1_000_120},
+                "graphql": {"remaining": 0, "reset": 1_000_300},
+            },
+            300.0,
+            id="latest-reset",
+        ),
+        pytest.param(
+            {"core": {"remaining": 0, "reset": 999_990}}, 0.0, id="reset-passed"
+        ),
+        pytest.param(
+            {"core": {"remaining": 12, "reset": 1_000_120}}, None, id="none-spent"
+        ),
+    ),
+)
+def test_rate_limit_wait_reads_the_latest_reset(resources, wait):
+    """The wait runs to the latest reset among the resources with no request left."""
+    with (
+        patch(
+            "repomatic.github.gh.run_gh_command",
+            return_value=json.dumps({"resources": resources}),
+        ) as mock,
+        patch("repomatic.github.gh.time", return_value=1_000_000),
+    ):
+        assert rate_limit_wait() == wait
+    assert mock.call_args.args[0] == ["api", "rate_limit"]
+
+
+def test_rate_limit_wait_is_none_when_the_read_fails():
+    """A read that fails names no reset time."""
+    with patch(
+        "repomatic.github.gh.run_gh_command",
+        side_effect=GhCommandError("HTTP 502: Bad Gateway"),
+    ):
+        assert rate_limit_wait() is None
 
 
 def test_failure_message_omits_status_when_no_incident():

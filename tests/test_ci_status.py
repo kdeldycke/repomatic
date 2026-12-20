@@ -30,6 +30,7 @@ from click.testing import CliRunner
 from repomatic.cli.main import repomatic
 from repomatic.github.ci_status import (
     FAILED_POLL_LIMIT,
+    RATE_LIMIT_RETRY_SECONDS,
     STABLE_GLYPH,
     TIP_RUN_GRACE_SECONDS,
     UNSTABLE_GLYPH,
@@ -534,6 +535,12 @@ BAD_GATEWAY = (
 )
 """What `gh run view` prints while GitHub cannot serve the jobs of one run."""
 
+RATE_LIMITED = (
+    "HTTP 403: API rate limit exceeded for user ID 1."
+    " (https://api.github.com/repos/kiwi/orchard/actions/runs/42)"
+)
+"""What `gh` prints once the token spent its hourly quota."""
+
 GREEN_JOB = {
     "name": "✅ ubuntu-26.04 / py3.10",
     "status": "completed",
@@ -793,6 +800,20 @@ def test_read_ci_status_reads_on_past_a_run_it_cannot_read():
         status = read_ci_status(["tests.yaml", "lint.yaml"], "main")
     assert [run.run_id for run in status.runs] == [40]
     assert status.unreadable == {"tests.yaml": BAD_GATEWAY}
+
+
+def test_read_ci_status_ends_on_a_rate_limit():
+    """A rate limit refuses every call alike, so it ends the read of every run."""
+    runs_by_sha = {TIP_SHA: [_run_entry(42, "tests.yaml"), _run_entry(40, "lint.yaml")]}
+    details = {42: GhCommandError(RATE_LIMITED), 40: _detail(TIP_SHA, GREEN_JOB)}
+    with (
+        patch(
+            "repomatic.github.gh.run_gh_command",
+            side_effect=_gh([TIP_SHA], runs_by_sha, details=details),
+        ),
+        pytest.raises(GhCommandError, match="rate limit exceeded"),
+    ):
+        read_ci_status(["tests.yaml", "lint.yaml"], "main")
 
 
 def test_read_ci_status_skips_a_workflow_github_does_not_know():
@@ -1665,11 +1686,6 @@ GATEWAY_TIMEOUT = (
     (
         pytest.param(GATEWAY_TIMEOUT, id="server-error"),
         pytest.param(
-            "HTTP 403: API rate limit exceeded for 192.0.2.1."
-            " (https://api.github.com/repos/kiwi/orchard/actions/runs/1)",
-            id="rate-limit",
-        ),
-        pytest.param(
             "stream error: stream ID 5; CANCEL; received from peer",
             id="stream-cancelled",
         ),
@@ -1772,6 +1788,70 @@ def test_watch_counts_only_the_failed_polls_in_a_row():
         )
     assert mock.call_count == len(polls)
     assert [status.settled for status, _changed in seen] == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("reset_wait", "pause"),
+    (
+        pytest.param(600.0, 600, id="primary-limit"),
+        pytest.param(None, RATE_LIMIT_RETRY_SECONDS, id="secondary-limit"),
+        pytest.param(5.0, 30, id="reset-within-the-interval"),
+        pytest.param(0.0, 30, id="reset-passed"),
+    ),
+)
+def test_watch_waits_out_a_rate_limit(reset_wait, pause, caplog):
+    """A rate limit never ends the watch: it polls again once GitHub lifts it."""
+    limited = [GhCommandError(RATE_LIMITED) for _ in range(FAILED_POLL_LIMIT + 1)]
+    slept: list[float] = []
+    with (
+        patch(
+            "repomatic.github.ci_status.read_ci_status",
+            side_effect=[*limited, _status(_tests_run("success"))],
+        ) as mock,
+        patch("repomatic.github.ci_status.rate_limit_wait", return_value=reset_wait),
+        caplog.at_level("WARNING"),
+    ):
+        seen = list(
+            watch_ci_status(
+                ["tests.yaml"],
+                "main",
+                state=WatchState(),
+                interval=30,
+                sleep=slept.append,
+            )
+        )
+    assert mock.call_count == FAILED_POLL_LIMIT + 2
+    assert slept == [pause] * (FAILED_POLL_LIMIT + 1)
+    assert [status.settled for status, _changed in seen] == [True]
+    assert f"polling again in {pause} seconds" in caplog.text
+    assert "failed polls in a row" not in caplog.text
+
+
+def test_watch_waits_out_a_rate_limit_no_longer_than_the_timeout():
+    """A rate limit that outlasts the timeout ends the watch with its error."""
+    ticks = iter([0, 10, 70])
+    slept: list[float] = []
+    with (
+        patch(
+            "repomatic.github.ci_status.read_ci_status",
+            side_effect=[GhCommandError(RATE_LIMITED) for _ in range(2)],
+        ) as mock,
+        patch("repomatic.github.ci_status.rate_limit_wait", return_value=600.0),
+        pytest.raises(GhCommandError, match="rate limit exceeded"),
+    ):
+        list(
+            watch_ci_status(
+                ["tests.yaml"],
+                "main",
+                state=WatchState(),
+                interval=30,
+                timeout=60,
+                sleep=slept.append,
+                clock=lambda: next(ticks),
+            )
+        )
+    assert mock.call_count == 2
+    assert slept == [50]
 
 
 def test_watch_stops_reading_a_run_it_keeps_failing_to_read(caplog):

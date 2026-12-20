@@ -467,14 +467,14 @@ def prune_caches_cmd(
         " ends the wait only once the runs of the tip settled. With no run on the"
         f" tip after {TIP_RUN_GRACE_SECONDS // 60} minutes, the latest runs stand"
         " as they are. Each poll prints the runs whose verdict changed."
-        " A GitHub server error, a rate limit, a stream the server cancelled, a"
+        " A GitHub server error, a stream the server cancelled, a"
         " connection cut on its way to GitHub, like a reset, a network drop, a"
         " timeout or a proxy's Bad Gateway, or a gh call that timed out skips the"
         " poll it hits, and"
         f" {FAILED_POLL_LIMIT} failed polls in a row end the wait. A run that"
         " fails to read that way while the others read is read again on each"
         f" poll, and after {FAILED_POLL_LIMIT} failed polls in a row the wait"
-        " goes on without it."
+        " goes on without it. A rate limit pauses the wait until GitHub lifts it."
     ),
 )
 @option(
