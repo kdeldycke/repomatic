@@ -141,7 +141,7 @@ CI_JOBS: dict[str, CiJob] = {
     # It rewrites this package's own source, so it runs in a workflow
     # `repomatic init` never materializes downstream.
     "sync-tool-versions": CiJob(
-        ("repomatic/tooling/registry.py", "repomatic/data/jactionlint-matcher.json"),
+        ("repomatic/tooling/registry.py", "repomatic/data/arbitre-matcher.json"),
         ("--release-notes",),
         workflow="self-maintenance.yaml",
         job="sync-tool-versions",
@@ -830,12 +830,12 @@ MATCHER_TOOLS = sorted(
     (
         pytest.param(("ruff", "0.14.0", "0.15.0"), {}, {}, 0, 0, id="pypi-tool"),
         pytest.param(
-            ("jactionlint", "2.5.0", "2.6.0"),
-            {"jactionlint": "2.6.0"},
-            {"jactionlint": "2.6.0"},
+            ("arbitre", "3.0.0", "3.1.0"),
+            {"arbitre": "3.1.0"},
+            {"arbitre": "3.1.0"},
             1,
             1,
-            id="jactionlint",
+            id="arbitre",
         ),
     ),
 )

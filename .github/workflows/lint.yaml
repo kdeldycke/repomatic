@@ -295,17 +295,17 @@ jobs:
         with:
           path: ~/.cache/repomatic/bin
           key: >-
-            repomatic-${{ runner.os }}-${{ runner.arch }}-jactionlint-${{
-            fromJSON(needs.metadata.outputs.metadata).tool_versions.jactionlint }}-shellcheck-${{
+            repomatic-${{ runner.os }}-${{ runner.arch }}-arbitre-${{
+            fromJSON(needs.metadata.outputs.metadata).tool_versions.arbitre }}-shellcheck-${{
             fromJSON(needs.metadata.outputs.metadata).tool_versions.shellcheck }}
           restore-keys: |
-            repomatic-${{ runner.os }}-${{ runner.arch }}-jactionlint-
-      - name: Run jactionlint
+            repomatic-${{ runner.os }}-${{ runner.arch }}-arbitre-
+      - name: Run arbitre
         # The tool runner puts the pinned shellcheck on PATH for the `run:`
-        # scripts, and registers jactionlint's problem matcher for the run. See
+        # scripts, and registers arbitre's problem matcher for the run. See
         # `ToolSpec.path_tools` and `ToolSpec.problem_matcher` in
         # repomatic/tooling/registry.py.
-        run: uv --no-progress run --frozen -- repomatic run jactionlint
+        run: uv --no-progress run --frozen -- repomatic run arbitre
 
   lint-workflow-security:
     name: 🔒 Lint workflow security

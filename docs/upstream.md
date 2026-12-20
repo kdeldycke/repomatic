@@ -180,7 +180,7 @@ The reusable workflows work around a set of GitHub Actions limitations. The [Git
 
 - [`biome#9239`](https://github.com/biomejs/biome/discussions/9239) (discussion)
 - [`gitleaks#2066` - Support configuration from `pyproject.toml`](https://github.com/gitleaks/gitleaks/issues/2066)
-- [`jactionlint#381` - Support configuration in `[tool.jactionlint]` section of `pyproject.toml`](https://github.com/jdx/jactionlint/discussions/381) (discussion): [`actionlint#623`](https://github.com/rhysd/actionlint/issues/623) asked the same of `actionlint` earlier.
+- [`arbitre#381` - Support configuration in `[tool.jactionlint]` section of `pyproject.toml`](https://github.com/jdx/arbitre/discussions/381) (discussion): [`actionlint#623`](https://github.com/rhysd/actionlint/issues/623) asked the same of `actionlint` earlier.
 - [`zizmor#322`](https://github.com/orgs/zizmorcore/discussions/322#discussioncomment-15919620) (discussion comment)
 - [`mdformat#432` - Option to specify path to configuration file](https://github.com/hukkin/mdformat/issues/432) and [`mdformat#562` - Add `--config` option to specify explicit configuration file path](https://github.com/hukkin/mdformat/issues/562): `mdformat` finds its configuration only by discovery, so repomatic writes a temporary `.mdformat.toml` for the run and deletes it after.
 
@@ -202,7 +202,7 @@ repomatic post-processes the output of `mdformat` to undo two `mdformat-myst` re
 
 ### Workflow linting
 
-- [`actionlint#711` - Support the new `$/` self-repository `uses:` syntax](https://github.com/rhysd/actionlint/issues/711) / [`actionlint#732`](https://github.com/rhysd/actionlint/pull/732): unreleased, as rhysd/actionlint stopped shipping releases. The [jdx/jactionlint](https://github.com/jdx/jactionlint) fork repomatic now runs accepts `$/`.
+- [`actionlint#711` - Support the new `$/` self-repository `uses:` syntax](https://github.com/rhysd/actionlint/issues/711) / [`actionlint#732`](https://github.com/rhysd/actionlint/pull/732): unreleased, as rhysd/actionlint stopped shipping releases. The [jdx/arbitre](https://github.com/jdx/arbitre) fork repomatic now runs accepts `$/`.
 
 ### Nuitka binary builds
 

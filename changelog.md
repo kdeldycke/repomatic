@@ -10,7 +10,7 @@
 - **Breaking:** Rename `site.cloudflare-project` to `site.cloudflare-worker`, and `cloudflare-r2 --project` to `--worker`.
 - **Breaking:** Remove `site.cloudflare-compatibility-date`, `site.cloudflare-placement`, the `cloudflare-config-drift` job and the `wrangler-toml` check of `lint-repo`.
 - **Breaking:** The deploy token now needs the *Individual Workers Editor* role on the site's Worker, in place of *Cloudflare Pages → Edit*.
-- **Breaking:** Replace actionlint with [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.jactionlint]`, and set `profile = "correctness"` there to keep the checks of actionlint.
+- **Breaking:** Replace actionlint with [arbitre](https://github.com/jdx/arbitre) `3.1.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.arbitre]`, and set `profile = "correctness"` there to keep the checks of actionlint.
 - **Breaking:** `format-shell` now formats Zsh files, and the `shfmt_files` metadata key lists them. A job that passes `shfmt_files` to ShellCheck must leave out the `zsh_files`.
 - **Breaking:** Remove the `pr-body` command: `pr-sync --template` and `--template-file` render the same templates.
 - **Breaking:** Remove the `issue` command, which no workflow calls.

@@ -715,7 +715,7 @@ def test_run_tool_npm_runs_the_installed_executable(
 def test_problem_matcher_reads_the_output_of_its_tool(spec):
     """A bundled matcher is a valid matcher file, keyed on a named owner.
 
-    The line format jactionlint keeps from actionlint, with and without the
+    The line format arbitre keeps from actionlint, with and without the
     color codes of its `--color` flag, is what the pattern has to read.
     """
     matchers = json.loads(get_data_content(spec.problem_matcher))["problemMatcher"]
@@ -750,7 +750,7 @@ def test_run_tool_wraps_the_run_in_its_problem_matcher(
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("RUNNER_TEMP", str(tmp_path))
     monkeypatch.setattr("repomatic.tooling.runner.is_github_ci", lambda: in_ci)
-    mock_install_binary.return_value = tmp_path / "jactionlint"
+    mock_install_binary.return_value = tmp_path / "arbitre"
     events: list[str] = []
     monkeypatch.setattr(
         "repomatic.tooling.runner.add_problem_matcher",
@@ -767,20 +767,20 @@ def test_run_tool_wraps_the_run_in_its_problem_matcher(
 
     mock_run.side_effect = run
 
-    assert run_tool("jactionlint") == 0
+    assert run_tool("arbitre") == 0
 
-    matcher = TOOL_REGISTRY["jactionlint"].problem_matcher
+    matcher = TOOL_REGISTRY["arbitre"].problem_matcher
     if in_ci:
-        assert events == [f"add {matcher}", "run", "remove jactionlint"]
+        assert events == [f"add {matcher}", "run", "remove arbitre"]
         written = (tmp_path / matcher).read_text(encoding="UTF-8")
         assert written == get_data_content(matcher)
     else:
         assert events == ["run"]
 
 
-def test_jactionlint_lints_run_scripts_with_the_pinned_shellcheck():
-    """jactionlint finds shellcheck on PATH, so the registry puts its own there."""
-    assert TOOL_REGISTRY["jactionlint"].path_tools == ("shellcheck",)
+def test_arbitre_lints_run_scripts_with_the_pinned_shellcheck():
+    """arbitre finds shellcheck on PATH, so the registry puts its own there."""
+    assert TOOL_REGISTRY["arbitre"].path_tools == ("shellcheck",)
     assert TOOL_REGISTRY["shellcheck"].binary is not None
 
 
@@ -1277,12 +1277,12 @@ def test_run_tool_binary_default_flags(
 ):
     """Binary tools include default_flags in the command."""
     monkeypatch.chdir(tmp_path)
-    bin_path = tmp_path / "jactionlint"
+    bin_path = tmp_path / "arbitre"
     bin_path.touch()
     mock_install_binary.return_value = bin_path
     mock_run.return_value = MagicMock(returncode=0)
 
-    run_tool("jactionlint")
+    run_tool("arbitre")
 
     cmd = mock_run.call_args[0][0]
     assert "--color" in cmd
