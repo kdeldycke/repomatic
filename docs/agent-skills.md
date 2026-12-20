@@ -45,7 +45,7 @@ assert result.exit_code == 0
 | Maintenance | [`/translation-sync`](https://github.com/kdeldycke/repomatic/blob/main/.claude/skills/translation-sync/SKILL.md)             | Detect stale translations and draft updates (awesome-list only)                                     |
 | Maintenance | [`/upstream-audit`](https://github.com/kdeldycke/repomatic/blob/main/.claude/skills/upstream-audit/SKILL.md)                 | Create or update an upstream contributions page tracking the project's relationship with its deps   |
 | Release     | [`/av-false-positive`](https://github.com/kdeldycke/repomatic/blob/main/.claude/skills/av-false-positive/SKILL.md)           | Scan a release on VirusTotal and generate false positive submission instructions                    |
-| Release     | [`/repomatic-changelog`](https://github.com/kdeldycke/repomatic/blob/main/.claude/skills/repomatic-changelog/SKILL.md)       | Draft, validate, consolidate, and fix changelog entries                                             |
+| Release     | [`/repomatic-changelog`](https://github.com/kdeldycke/repomatic/blob/main/.claude/skills/repomatic-changelog/SKILL.md)       | Draft, validate, consolidate, fix and archive changelog entries                                     |
 | Release     | [`/repomatic-ship`](https://github.com/kdeldycke/repomatic/blob/main/.claude/skills/repomatic-ship/SKILL.md)                 | Orchestrate release prep: reconcile, commit, push, and babysit CI to a ready-to-merge release PR    |
 
 ## Recommended workflow
