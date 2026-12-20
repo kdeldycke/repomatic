@@ -51,12 +51,12 @@ Every third-party GitHub Action executes with access to `GITHUB_TOKEN` and repos
 | `taiki-e/install-action`                 | Direct `curl` + checksum    | Direct binary + SHA-256 |
 | `softprops/action-gh-release`            | `repomatic create-release`  | Internal CLI            |
 | `actions/github-script`                  | `repomatic run gh`          | Direct binary + SHA-256 |
-| `crazy-max/ghaction-dump-context`        | Bash + runner built-ins     | Runner built-in         |
 | `actions-rust-lang/setup-rust-toolchain` | Runner built-in Rust        | Runner built-in         |
 | `actions/setup-python`                   | `astral-sh/setup-uv`        | Consolidated            |
 | `peaceiris/actions-gh-pages`             | `actions/deploy-pages`      | First-party replacement |
 | `codecov/codecov-action`                 | None (integration dropped)  | Removed entirely        |
 | `codecov/test-results-action`            | None (feature dropped)      | Removed entirely        |
+| `crazy-max/ghaction-dump-context`        | None (workflow dropped)     | Removed entirely        |
 | `GitHubSecurityLab/actions-permissions`  | Explicit `permissions:` key | Removed entirely        |
 
 The only remaining third-party action (1 of 8 total) is `astral-sh/setup-uv`, which installs the toolchain every other job runs through.

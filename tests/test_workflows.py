@@ -487,9 +487,8 @@ def test_exemption_list_matches_what_is_on_disk() -> None:
 
     The exemption set states an intention; `WORKFLOWS_WITHOUT_CONCURRENCY_BLOCK`
     reads the files. Without this tie, a workflow could sit in the exempt list
-    while carrying a block, which is how `debug.yaml` went unchecked: the
-    parametrized tests skip it, and the test that should have noticed asserted
-    only that its YAML parsed.
+    while carrying a block, and nothing would check that block: the
+    parametrized tests skip every exempt workflow.
     """
     exempt_with_a_block = WORKFLOWS_WITHOUT_CONCURRENCY.intersection(
         WORKFLOWS_WITH_CONCURRENCY_BLOCK
@@ -1951,8 +1950,6 @@ WORKFLOWS_WITHOUT_SYMLINKS = (
         # repomatic's own release entry; downstreams get a generated release.yaml
         # (assembled from the bundled release.yaml), so the entry isn't bundled.
         "release.yaml",
-        # Dumps the runners of this repository only, so `init` ships no copy.
-        "debug.yaml",
     ))
     | _UNBUNDLED_ENGINE_LANES
     # Self-maintenance workflows patch this repo's own source and are invisible

@@ -322,10 +322,9 @@ def check_path_filter_matches(ctx: LintContext) -> list[CheckResult]:
     and its own file never tests a change. A filter whose entries all miss is
     caught the same way.
 
-    A filter whose every entry names the workflow file itself, like the one of
-    `debug.yaml`, means to start on that file alone, and passes. An entry that
-    starts with `!` only removes files, so a filter with no other entry is
-    left out.
+    A filter whose every entry names the workflow file itself means to start
+    on that file alone, and passes. An entry that starts with `!` only removes
+    files, so a filter with no other entry is left out.
 
     Fatal, like {func}`~repomatic.lint_repo.site.check_cloudflare_redirects`: the
     trigger is already dead for every change but one, and GitHub reports

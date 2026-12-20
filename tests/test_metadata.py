@@ -2112,7 +2112,7 @@ setup-guide = false
 uv-lock.sync = false
 workflow.source-paths = ["extra_platforms"]
 workflow.sync = false
-exclude = ["skills", "workflows/debug.yaml", "workflows/autolock.yaml"]
+exclude = ["skills", "workflows/cancel-runs.yaml", "workflows/autolock.yaml"]
 include = ["labels"]
 
 [[tool.repomatic.labels.extra]]
@@ -2199,7 +2199,7 @@ click-version = ["released", "stable", "main"]
     assert metadata.config.workflow.sync is False
     assert metadata.config.exclude == [
         "skills",
-        "workflows/debug.yaml",
+        "workflows/cancel-runs.yaml",
         "workflows/autolock.yaml",
     ]
     assert metadata.config.include == ["labels"]

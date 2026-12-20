@@ -16,7 +16,7 @@
 - **Breaking:** Remove the `issue` command, which no workflow calls.
 - **Breaking:** Remove `labels.extra-files`. Commit a label file of several profiles under `extra-labels/` instead.
 - **Breaking:** Remove ten `show-metadata` keys that no workflow reads: `active_autodoc`, `cloudflare_project`, `gitignore_exists`, `project_description`, `pyproject_files`, `released_version`, `runner_arch`, `uses_myst`, `workflow_files` and `yaml_files`.
-- **Breaking:** Remove `debug.sync`: `repomatic init` no longer ships `debug.yaml`, and deletes an unmodified copy. Drop a `workflows/debug.yaml` entry from `[tool.repomatic] exclude`, which `init` now rejects.
+- **Breaking:** Remove the `debug.yaml` workflow and `debug.sync`: `repomatic init` deletes an unmodified downstream copy. Drop a `workflows/debug.yaml` entry from `[tool.repomatic] exclude`, which `init` now rejects.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
 - Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.mypy]`.
 - Remove the `superseded-local-excludes` check of `lint-repo`, which no repository trips any more.

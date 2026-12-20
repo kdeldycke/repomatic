@@ -4148,7 +4148,7 @@ def test_every_path_filter_here_names_its_own_workflow():
     These filters are the canonical ones that `repomatic init` copies
     downstream, so an edit to a synced workflow always starts a run of it.
     `path-filter-matches` reads such a filter past that entry, and passes a
-    filter that names nothing else, like the one of `debug.yaml`.
+    filter that names nothing else.
     """
     filters = path_filters(load_workflows(PROJECT_ROOT / WORKFLOW_DIR))
     assert filters

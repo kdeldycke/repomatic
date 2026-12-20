@@ -194,7 +194,7 @@ class FileEntry:
     """`[tool.repomatic]` key that gates this entry.
 
     Resolved by {meth}`~repomatic.config.Config.is_enabled`, so it names a key
-    the user writes, like `debug.sync`. A key that names no field raises.
+    the user writes, like `dep-sources.sync`. A key that names no field raises.
     """
 
     reusable: bool = True
@@ -1083,9 +1083,7 @@ REMOVED_ASSETS: tuple[RemovedAsset, ...] = (
         owned_dir=_skill_dir("repomatic-audit"),
         successor="folded into repomatic-upgrade",
     ),
-    _removed_workflow(
-        "debug.yaml", "9.0.0", successor="it runs in the repomatic repository only"
-    ),
+    _removed_workflow("debug.yaml", "9.0.0"),
 )
 """Tombstones for assets repomatic has dropped (see {class}`RemovedAsset`).
 
