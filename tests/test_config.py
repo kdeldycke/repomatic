@@ -53,12 +53,11 @@ def test_default_locations_target_claude_code():
         # A key of a nested table.
         pytest.param("metrics.sync", {"metrics": {"sync": True}}, True, id="nested"),
         # A flat field whose dotted path is only metadata.
-        pytest.param("debug.sync", {"debug": {"sync": True}}, True, id="flat-dotted"),
         pytest.param(
             "notification.unsubscribe",
             {"notification": {"unsubscribe": True}},
             True,
-            id="flat-dotted-other-table",
+            id="flat-dotted",
         ),
         # A flat field named after itself.
         pytest.param("setup-guide", {"setup-guide": False}, False, id="flat"),

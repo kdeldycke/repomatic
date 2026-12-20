@@ -1951,6 +1951,8 @@ WORKFLOWS_WITHOUT_SYMLINKS = (
         # repomatic's own release entry; downstreams get a generated release.yaml
         # (assembled from the bundled release.yaml), so the entry isn't bundled.
         "release.yaml",
+        # Dumps the runners of this repository only, so `init` ships no copy.
+        "debug.yaml",
     ))
     | _UNBUNDLED_ENGINE_LANES
     # Self-maintenance workflows patch this repo's own source and are invisible

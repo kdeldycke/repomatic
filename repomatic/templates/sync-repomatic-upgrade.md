@@ -13,7 +13,6 @@ labels: [🤖 ci, 🔗 dependencies]
 Relevant [`[tool.repomatic]`](https://repomatic.net/configuration) options:
 
 - [`awesome-template.sync`](https://repomatic.net/configuration#awesome-template-sync)
-- [`debug.sync`](https://repomatic.net/configuration#debug-sync)
 - [`exclude`](https://repomatic.net/configuration#exclude)
 - [`include`](https://repomatic.net/configuration#include)
 - [`minimum-release-age`](https://repomatic.net/configuration#minimum-release-age)

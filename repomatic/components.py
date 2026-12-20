@@ -846,11 +846,6 @@ COMPONENTS: tuple[Component, ...] = (
             _workflow_entry("autolock.yaml"),
             _workflow_entry("cancel-runs.yaml"),
             _workflow_entry("changelog.yaml", scope=RepoScope.PACKAGE_ONLY),
-            _workflow_entry(
-                "debug.yaml",
-                scope=RepoScope.PYTHON_ONLY,
-                config_key="debug.sync",
-            ),
             _workflow_entry("docs.yaml"),
             _workflow_entry("labels.yaml"),
             _workflow_entry("lint.yaml"),
@@ -1087,6 +1082,9 @@ REMOVED_ASSETS: tuple[RemovedAsset, ...] = (
         ),
         owned_dir=_skill_dir("repomatic-audit"),
         successor="folded into repomatic-upgrade",
+    ),
+    _removed_workflow(
+        "debug.yaml", "9.0.0", successor="it runs in the repomatic repository only"
     ),
 )
 """Tombstones for assets repomatic has dropped (see {class}`RemovedAsset`).

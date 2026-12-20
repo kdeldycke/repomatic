@@ -10,7 +10,6 @@ labels: [🤖 ci]
 Relevant [`[tool.repomatic]`](https://repomatic.net/configuration) options:
 
 - [`awesome-template.sync`](https://repomatic.net/configuration#awesome-template-sync)
-- [`debug.sync`](https://repomatic.net/configuration#debug-sync)
 - [`exclude`](https://repomatic.net/configuration#exclude)
 - [`include`](https://repomatic.net/configuration#include)
 - [`lint-repo.declined`](https://repomatic.net/configuration#lint-repo-declined)

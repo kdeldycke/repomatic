@@ -4471,14 +4471,14 @@ def test_init_respects_exclude_workflow_files(
     write_project(
         tmp_path,
         monkeypatch,
-        'exclude = ["workflows/debug.yaml", "workflows/docs.yaml"]\n',
+        'exclude = ["workflows/labels.yaml", "workflows/docs.yaml"]\n',
     )
 
     result = run_init_here(tmp_path)
 
     created_set = set(result.created)
     # Excluded workflows should not be created.
-    assert ".github/workflows/debug.yaml" not in created_set
+    assert ".github/workflows/labels.yaml" not in created_set
     assert ".github/workflows/docs.yaml" not in created_set
 
     # Other workflows should still be created.
@@ -4683,7 +4683,6 @@ def test_bare_init_applies_scope_exclusion(
     # Scoped component and workflow files are scope-excluded in awesome repos.
     assert "changelog.md" not in created_set
     assert ".github/workflows/changelog.yaml" not in created_set
-    assert ".github/workflows/debug.yaml" not in created_set
     assert ".github/workflows/release.yaml" not in created_set
     # Non-scoped workflows are still created.
     assert ".github/workflows/lint.yaml" in created_set
@@ -4764,7 +4763,6 @@ def test_file_level_include_bypasses_scope(
     # changelog.yaml (PYTHON_ONLY) included via file-level include.
     assert ".github/workflows/changelog.yaml" in created_set
     # Other PYTHON_ONLY workflows remain scope-excluded.
-    assert ".github/workflows/debug.yaml" not in created_set
     assert ".github/workflows/release.yaml" not in created_set
 
 
@@ -4883,14 +4881,14 @@ def test_init_mixed_exclude(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         tmp_path,
         monkeypatch,
         'include = ["skills"]\n'
-        'exclude = ["workflows/debug.yaml", "skills/upstream-audit"]\n',
+        'exclude = ["workflows/labels.yaml", "skills/upstream-audit"]\n',
     )
 
     result = run_init_here(tmp_path)
 
     created_set = set(result.created)
     assert "labels.toml" not in created_set
-    assert ".github/workflows/debug.yaml" not in created_set
+    assert ".github/workflows/labels.yaml" not in created_set
     assert ".claude/skills/upstream-audit/SKILL.md" not in created_set
 
     # Non-excluded items should be created.
@@ -5721,9 +5719,9 @@ def test_init_held_at_floor_deletes_nothing(
     run_init_here(tmp_path, components=("workflows",), cooldown=False)
     orphan = tmp_path / _REMOVED_WORKFLOW
     orphan.write_text(_thin_caller(extra=extra), encoding="UTF-8")
-    # `debug.sync` is off by default, so the run reports this file as excluded.
-    excluded = tmp_path / ".github" / "workflows" / "debug.yaml"
-    excluded.write_text("name: Debug\n", encoding="UTF-8")
+    # `metrics.sync` is off by default, so the run reports this file as excluded.
+    excluded = tmp_path / ".github" / "workflows" / "metrics.yaml"
+    excluded.write_text("name: Metrics\n", encoding="UTF-8")
 
     pin_build(version="7.4.2", candidates=_CLOCK_ROBUST_CANDIDATES)
     cli_result = CliRunner().invoke(
@@ -6349,7 +6347,7 @@ def test_init_exclude_additive_to_defaults(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """Verify user exclude is additive to default exclusions."""
-    write_project(tmp_path, monkeypatch, 'exclude = ["workflows/debug.yaml"]\n')
+    write_project(tmp_path, monkeypatch, 'exclude = ["workflows/labels.yaml"]\n')
 
     result = run_init_here(tmp_path)
 
@@ -6361,10 +6359,10 @@ def test_init_exclude_additive_to_defaults(
     ):
         assert rel_path not in created_set
     # User exclude is additive.
-    assert ".github/workflows/debug.yaml" not in created_set
+    assert ".github/workflows/labels.yaml" not in created_set
     assert "labels" in result.excluded
     assert "skills" in result.excluded
-    assert "workflows/debug.yaml" in result.excluded
+    assert "workflows/labels.yaml" in result.excluded
 
 
 # --- Data file registry and exclude validation tests ---
@@ -6821,7 +6819,6 @@ def test_upgrade_record_lists_a_deleted_dependabot_config(git_tree: Path):
 @pytest.mark.parametrize(
     "entry",
     [
-        "workflows/debug.yaml",
         "workflows/tests.yaml",
         "workflows/autofix.yaml",
         "skills/upstream-audit",
@@ -6846,9 +6843,9 @@ def test_parse_component_entries_accepts_all_bare_components(component: str) -> 
 
 
 def test_parse_component_entries_bare_filename_without_component_fails() -> None:
-    """Bare filenames like 'debug.yaml' must fail — qualified form required."""
+    """Bare filenames like 'tests.yaml' must fail — qualified form required."""
     with pytest.raises(ValueError, match="Unknown entry"):
-        parse_component_entries(["debug.yaml"])
+        parse_component_entries(["tests.yaml"])
 
 
 def test_parse_component_entries_bare_skill_name_without_component_fails() -> None:

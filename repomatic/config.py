@@ -1018,19 +1018,6 @@ class Config:
     )
     """File path of the changelog, relative to the root of the repository."""
 
-    debug_sync: bool = field(
-        default=False,
-        metadata={CONFIG_PATH_METADATA_KEY: "debug.sync"},
-    )
-    """Whether the `debug.yaml` workflow is deployed to this project.
-
-    Opt-in: the workflow dumps the GitHub contexts and the runner's host probes
-    across every build target, which answers a question a maintainer asks while
-    chasing a runner difference and nothing else reads. Left on by default it
-    spends a monthly matrix of runners, the scarce macOS and Windows ones
-    included, producing logs nobody opens.
-    """
-
     dep_sources_sync: bool = field(
         default=True,
         metadata={CONFIG_PATH_METADATA_KEY: "dep-sources.sync"},
@@ -1650,7 +1637,7 @@ class Config:
         {func}`config_key_paths` resolves both, so a caller names the key the
         user writes and never the attribute that stores it.
 
-        :param key: A dotted `[tool.repomatic]` key, like `debug.sync`.
+        :param key: A dotted `[tool.repomatic]` key, like `dep-sources.sync`.
         :return: The truth value of the setting.
         :raises ValueError: When *key* names no field. A gate wired to a key
             that does not exist would otherwise read as a feature switched off.
@@ -1682,7 +1669,7 @@ def config_key_paths() -> dict[str, tuple[str, ...]]:
 
     Built once from the field metadata of {class}`Config`, recursing into the
     nested tables: `metrics.sync` maps to `("metrics", "sync")`, and the flat
-    `debug.sync` field to `("debug_sync",)`.
+    `dep-sources.sync` field to `("dep_sources_sync",)`.
 
     :return: The attribute path of each leaf key, keyed by the dotted key.
     """
