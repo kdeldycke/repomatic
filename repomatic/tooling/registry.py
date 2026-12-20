@@ -1349,53 +1349,53 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "3ffda97c1aaaf5bb7a5feb769a5ecd33abacc6bba2fd0ee78eefc97f73fdb823",
+        ): "d79702c12ec362865d8865a0ab4932797bb337bf3ab71377180bd7a174a0057e",
         (
             LINUX,
             X86_64,
-        ): "9a81ccc455f1705939cd3220f8b5bc77cd726e2ab81cb7e9e60ecf1b1421bfc6",
+        ): "c94c3ec02725db5bbeef2904990238f0321e8ba7c6a9f98b94f294719b0d3173",
         (
             MACOS,
             AARCH64,
-        ): "2021b7210f3c6325b815ad53b2dbc6a51cad3938780968b938e992039abe24a4",
+        ): "d8242c51befc5685867cf6d103455e67a54a3de203f2287887806a95352f3f2b",
         (
             MACOS,
             X86_64,
-        ): "9c30ff311ce77153e89357f8149fcdaf8241290269f727250a08a334e94d4fdc",
+        ): "5f0719892639cbc60736db80f904a17dfbe678ac8828400c2aa6f568cae2f8ed",
         (
             WINDOWS,
             AARCH64,
-        ): "af20f6408bd42ed3562188fbe47f836fd318f82e371c2ec585ed3f0553dd8fb2",
+        ): "ff540c335813319ad8e1b6f060b29aada0868199ba3f2d4ccc8a0f348289a186",
         (
             WINDOWS,
             X86_64,
-        ): "446814a3b7984c30b6dd97691ce5be77656f1971ca682d3d8c367d0ea09a95ff",
+        ): "e9d5bfdb7fbcad553b1b3633b2001c6bba7d0c231c59618aaca8e749d3b7eb07",
     },
     "gh": {
         (
             LINUX,
             AARCH64,
-        ): "b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024",
+        ): "2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f",
         (
             LINUX,
             X86_64,
-        ): "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d",
+        ): "3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270",
         (
             MACOS,
             AARCH64,
-        ): "629e8b6ea3d0e915091e65ef6477515c839885eba7c188383dc8773702c746d1",
+        ): "91e143fc21df77ec3130b7e68711f71075dd6aae330296f25fc8819a2f574fbe",
         (
             MACOS,
             X86_64,
-        ): "58e9120d5a62718d5e9f467478e58177fe27a5764c421181742bcd10d961a5ba",
+        ): "fdaeb8bc75e2af94ef5beb57723c9d7521e546070479dffa370f98de95f006be",
         (
             WINDOWS,
             AARCH64,
-        ): "b52787c41fe94a0b38b33c703e24214fc74b05181f9f64d3c628e720e6867396",
+        ): "1c5eb26bb083ac483871170dfeefb535803b69a327bbebee9b0baa0ca83b3a20",
         (
             WINDOWS,
             X86_64,
-        ): "13a7ffb0aee8d0a172a6749916dd6d7b6b5013d4c3b08ef0533c6be769f61425",
+        ): "c3614688f33174151507c695fecdcf6cb66455106a6c6bcd765d6b1ef71c2135",
     },
     "gitleaks": {
         (
@@ -1595,8 +1595,8 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 """
 
 VERSIONS: dict[str, str] = {
-    "biome": "2.6.10",
-    "gh": "2.106.1",
+    "biome": "2.6.11",
+    "gh": "2.107.0",
     "gitleaks": "8.30.1",
     "jactionlint": "2.7.1",
     "labelmaker": "0.6.5",
@@ -1698,7 +1698,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         ),
         default_paths="json_files",
         display_name="Biome",
-        version="2.6.10",
+        version="2.6.11",
         source_url="https://github.com/biomejs/biome",
         tag_pattern=r"^@biomejs/biome@(?P<version>.+)$",
         config_docs_url="https://biomejs.dev/reference/configuration/",
@@ -1771,7 +1771,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "bump-my-version": ToolSpec(
         name="bump-my-version",
-        version="1.8.7",
+        version="1.8.8",
         reads_pyproject=True,
         pyproject_table="bumpversion",
         source_url="https://github.com/callowayproject/bump-my-version",
@@ -1803,7 +1803,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "gh": ToolSpec(
         name="gh",
         display_name="GitHub CLI",
-        version="2.106.1",
+        version="2.107.0",
         source_url="https://github.com/cli/cli",
         cli_docs_url="https://cli.github.com/manual/",
         binary=BinarySpec(
@@ -2233,7 +2233,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "nuitka": ToolSpec(
         name="nuitka",
         display_name="Nuitka",
-        version="4.4.1",
+        version="4.4.3",
         package="nuitka[onefile]",
         source_url="https://github.com/Nuitka/Nuitka",
         config_docs_url="https://nuitka.net/doc/user-manual.html",
@@ -2373,7 +2373,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "ruff": ToolSpec(
         name="ruff",
         display_name="Ruff",
-        version="0.17.6",
+        version="0.17.7",
         source_url="https://github.com/astral-sh/ruff",
         config_docs_url="https://docs.astral.sh/ruff/configuration/",
         cli_docs_url="https://docs.astral.sh/ruff/configuration/#command-line-interface",
@@ -2523,7 +2523,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     ),
     "ty": ToolSpec(
         name="ty",
-        version="1.2.0",
+        version="1.4.0",
         source_url="https://github.com/astral-sh/ty",
         config_docs_url="https://docs.astral.sh/ty/reference/configuration/",
         cli_docs_url="https://docs.astral.sh/ty/reference/cli/",
@@ -2685,7 +2685,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "wrangler": ToolSpec(
         name="wrangler",
         display_name="Wrangler",
-        version="4.171.0",
+        version="4.173.1",
         npm=NpmSpec(),
         source_url="https://github.com/cloudflare/workers-sdk",
         # The monorepo tags each package of it, like `wrangler@4.150.0`: the
