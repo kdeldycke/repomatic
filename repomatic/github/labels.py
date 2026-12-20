@@ -51,7 +51,6 @@ import yaml
 from wcmatch import glob
 
 from ..bundle import get_data_content
-from ..http import FetchError, get_bytes
 from ..tooling.binaries import ensure_binary
 from .event import get_event_subject
 from .gh import gh_env, gh_json, resolve_gh_token
@@ -468,19 +467,6 @@ EXTRA_LABELS_DIR = "extra-labels"
 """Directory of a repository holding its hand-written label definitions."""
 
 
-def extra_label_filename(url: str) -> str:
-    """The filename a `labels.extra-files` download is saved under.
-
-    Shared by the download of `repomatic init labels` and by
-    {func}`label_sources`, which keys a fetched definition the same way, so it
-    shadows a committed `extra-labels/` file of that name.
-
-    :param url: One `labels.extra-files` entry.
-    :return: The last segment of the URL path.
-    """
-    return PurePosixPath(url.strip()).name
-
-
 @dataclass(frozen=True)
 class LabelSource:
     """One labelmaker definition file, as `sync-labels` applies it."""
@@ -509,8 +495,8 @@ def label_sources(
 
     In apply order: the bundled `labels.toml` under the `default` profile (and
     the `awesome` one for an `awesome-*` repository), the hand-written files of
-    `extra-labels/` and the `labels.extra-files` downloads, then the inline
-    `[[tool.repomatic.labels.extra]]` definitions. Both {func}`apply_labels` and
+    `extra-labels/`, then the inline `[[tool.repomatic.labels.extra]]`
+    definitions. Both {func}`apply_labels` and
     {func}`declared_label_names` read this one list, so a label the sync
     creates is never reported as undeclared.
 
@@ -519,9 +505,6 @@ def label_sources(
     :param root: Repository root holding `extra-labels/`, the current
         directory when `None`.
     :yields: Each definition file.
-    :raises repomatic.http.FetchError: When a `labels.extra-files` URL cannot
-        be fetched. The list would otherwise come back short, and every label
-        only that file declares would be lost.
     """
     yield LabelSource(
         "labels.toml",
@@ -535,18 +518,6 @@ def label_sources(
         for label_file in sorted(extra_dir.iterdir()):
             if label_file.is_file():
                 texts[label_file.name] = label_file.read_text(encoding="UTF-8")
-    # Keyed by filename, so a download shadows a committed file of that name.
-    for entry in config.labels.extra_files:
-        url = entry.strip()
-        if not url:
-            continue
-        try:
-            body = get_bytes(url)
-        except FetchError as exc:
-            # The message gains the URL: the bare failure names no file.
-            msg = f"{url}: {exc}"
-            raise FetchError(msg, status=exc.status, body=exc.body) from exc
-        texts[extra_label_filename(url)] = body.decode("UTF-8", errors="replace")
     for filename, text in sorted(texts.items()):
         yield LabelSource(f"{EXTRA_LABELS_DIR}/{filename}", text)
 
@@ -653,10 +624,8 @@ def declared_label_names(
     :param root: Repository root holding `extra-labels/`, the current
         directory when `None`.
     :return: The declared label names.
-    :raises repomatic.http.FetchError: When a `labels.extra-files` URL cannot
-        be fetched.
-    :raises LabelConfigError: When an `extra-labels/` or `labels.extra-files`
-        definition cannot be read. The set would otherwise come back short.
+    :raises LabelConfigError: When an `extra-labels/` definition cannot be
+        read. The set would otherwise come back short.
     """
     names: set[str] = set()
     for source in label_sources(config, is_awesome=is_awesome, root=root):
@@ -712,8 +681,7 @@ def apply_labels(
     :param is_awesome: Whether the repository is an `awesome-*` list.
     :param root: Repository root holding `extra-labels/`, the current directory
         when `None`.
-    :raises RuntimeError: When a labelmaker invocation fails, or when a
-        `labels.extra-files` URL cannot be fetched.
+    :raises RuntimeError: When a labelmaker invocation fails.
     """
     sources = list(label_sources(config, is_awesome=is_awesome, root=root))
     lm = ensure_binary("labelmaker", token=resolve_gh_token())

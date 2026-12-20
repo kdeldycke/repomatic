@@ -363,15 +363,7 @@ class LabelsConfig:
     committing.
 
     For label sets that need multiple profiles, commit a hand-written file
-    under `extra-labels/` or download one via `extra-files` instead.
-    """
-
-    extra_files: list[str] = field(default_factory=list)
-    """URLs of additional label definition files (JSON, JSON5, TOML, or YAML).
-
-    Each URL is downloaded into `extra-labels/` and applied separately by
-    `labelmaker`. For inline definitions that need no external file, use
-    `extra` instead.
+    under `extra-labels/` instead.
     """
 
     file_rules: dict[str, list[str]] = field(default_factory=dict)

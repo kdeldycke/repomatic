@@ -176,7 +176,6 @@ def test_load_repomatic_config_defaults(tmp_path, monkeypatch):
     assert config.dependency_graph.level is None
     assert config.nuitka_enabled is True
     assert config.nuitka_entry_points == []
-    assert config.labels.extra_files == []
     assert config.pypi_package_history == []
     assert config.setup_guide is True
     assert config.workflow.sync is True

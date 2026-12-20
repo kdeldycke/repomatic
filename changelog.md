@@ -14,6 +14,7 @@
 - **Breaking:** `format-shell` now formats Zsh files, and the `shfmt_files` metadata key lists them. A job that passes `shfmt_files` to ShellCheck must leave out the `zsh_files`.
 - **Breaking:** Remove the `pr-body` command: `pr-sync --template` and `--template-file` render the same templates.
 - **Breaking:** Remove the `issue` command, which no workflow calls.
+- **Breaking:** Remove `labels.extra-files`. Commit a label file of several profiles under `extra-labels/` instead.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
 - Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.mypy]`.
 - Remove the `superseded-local-excludes` check of `lint-repo`, which no repository trips any more.

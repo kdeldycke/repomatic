@@ -43,7 +43,6 @@ from repomatic.components import COMPONENTS, SyncMode, ToolConfigComponent
 from repomatic.config import (
     Config,
     GitignoreConfig,
-    LabelsConfig,
     LintRepoConfig,
     SyncRunnerImagesConfig,
     WorkflowConfig,
@@ -67,7 +66,6 @@ from repomatic.github.workflow_sync import (
     generate_workflow_header,
 )
 from repomatic.gitignore import any_depth_rule, parse_rules
-from repomatic.http import FetchError, get_bytes
 from repomatic.lint_repo.context import (
     LintContext,
     _resolve_declared_labels,
@@ -5566,19 +5564,6 @@ def test_undeclared_labels_is_advisory():
     assert _roster_check("undeclared-labels").fatal is False
 
 
-def test_declared_labels_are_read_only_when_a_check_asks():
-    """Building a context fetches no label definition.
-
-    A `labels.extra-files` URL is downloaded to know the declared set, which
-    only the undeclared-labels check needs, and only with a repository.
-    """
-    config = Config(labels=LabelsConfig(extra_files=["https://example.com/a.toml"]))
-    with patch("repomatic.github.labels.get_bytes") as fetch:
-        ctx = LintContext.from_project(config)
-        assert not _roster_check("undeclared-labels").applies(ctx)
-    fetch.assert_not_called()
-
-
 def test_declared_label_names_reads_the_bundled_profiles():
     """The default profile is always read, the awesome one only for a list."""
     config = Config()
@@ -5694,70 +5679,29 @@ def test_declared_label_names_reads_a_yaml_extra_labels_file(tmp_path):
     assert "🐛 bug" in names
 
 
-REMOTE_LABELS_URL = "https://example.com/orchard/citrus.toml"
-"""A `labels.extra-files` entry, served through a mocked `get_bytes`."""
-
-
-def test_declared_label_names_fetches_remote_extra_files():
-    """A `labels.extra-files` definition counts without a staged export.
-
-    `lint-repo` stages nothing, so the declared set reads the file from its URL.
-    Otherwise every label only that file declares would read as an orphan.
-    """
-    remote = serialize_inline_labels([{"name": "🍋 lemon", "color": "fff44f"}])
-    config = Config(labels=LabelsConfig(extra_files=[REMOTE_LABELS_URL]))
-    with patch(
-        "repomatic.github.labels.get_bytes", return_value=remote.encode("UTF-8")
-    ) as mock_fetch:
-        names = declared_label_names(config, is_awesome=False)
-    mock_fetch.assert_called_once_with(REMOTE_LABELS_URL)
-    assert "🍋 lemon" in names
-    assert "🐛 bug" in names
-
-
-@pytest.mark.parametrize(
-    ("url", "fetch", "error"),
-    [
-        pytest.param(
-            REMOTE_LABELS_URL,
-            {"side_effect": FetchError("HTTP Error 404: Not Found")},
-            FetchError,
-            id="unreachable",
-        ),
-        # A malformed URL fails before any request, and still as a `FetchError`.
-        pytest.param(
-            "orchard/citrus.toml",
-            {"wraps": get_bytes},
-            FetchError,
-            id="malformed",
-        ),
-        # JSON5 syntax, which `labelmaker` reads and this module has no parser for.
-        pytest.param(
-            "https://example.com/orchard/citrus.json5",
-            {"return_value": b'{profiles: {default: {labels: [{name: "lime"},]}}}'},
-            LabelConfigError,
-            id="unreadable",
-        ),
-    ],
-)
-def test_undeclared_labels_skips_on_an_unusable_extra_file(url, fetch, error):
-    """A definition that cannot be fetched or read leaves the check skipped.
+def test_undeclared_labels_skips_on_an_unreadable_label_file(tmp_path, monkeypatch):
+    """A definition that cannot be read leaves the check skipped.
 
     A short declared set would call every label of that file an orphan. The set
     resolves to unknown instead, and the check reports skipped without reading
     the repository's labels.
     """
-    config = Config(labels=LabelsConfig(extra_files=[url]))
-    with patch("repomatic.github.labels.get_bytes", **fetch):
-        with pytest.raises(error, match="citrus"):
-            declared_label_names(config, is_awesome=False)
-        assert _resolve_declared_labels(config, is_awesome=False) is None
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "extra-labels").mkdir()
+    # JSON5 syntax, which `labelmaker` reads and this module has no parser for.
+    (tmp_path / "extra-labels" / "citrus.json5").write_text(
+        '{profiles: {default: {labels: [{name: "lime"},]}}}', encoding="UTF-8"
+    )
+    config = Config()
+    with pytest.raises(LabelConfigError, match="citrus"):
+        declared_label_names(config, is_awesome=False)
+    assert _resolve_declared_labels(config, is_awesome=False) is None
 
-        check = _roster_check("undeclared-labels")
-        ctx = LintContext(repo="owner/repo", config=config)
-        assert check.applies(ctx)
-        with patch("repomatic.lint_repo.repo.gh_json") as mock_gh:
-            (result,) = check.results(ctx)
+    check = _roster_check("undeclared-labels")
+    ctx = LintContext(repo="owner/repo", config=config)
+    assert check.applies(ctx)
+    with patch("repomatic.lint_repo.repo.gh_json") as mock_gh:
+        (result,) = check.results(ctx)
     mock_gh.assert_not_called()
     assert result.passed is None
     assert "skipped" in result.message

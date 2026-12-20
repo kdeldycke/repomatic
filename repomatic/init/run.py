@@ -57,7 +57,6 @@ from ..components import (
 from ..file_ops import normalize_text, unlink_with_empty_parents, write_if_changed
 from ..git_ops import git_dir_path, read_work_tree
 from ..github.dependabot import DependabotConfig
-from ..github.labels import extra_label_filename
 from ..github.urls import repo_name
 from ..github.workflow_files import WORKFLOW_DIR, parse_workflow_texts
 from ..github.workflow_sync import (
@@ -65,7 +64,6 @@ from ..github.workflow_sync import (
     generate_workflow_header,
     render_thin_caller_for_target,
 )
-from ..http import get_bytes
 from ..lint_repo.context import LintContext
 from ..lint_repo.pins import check_registry_pin_cooldown
 from ..lint_repo.tool_config import DEPENDABOT_DECLINED_PATH
@@ -1305,39 +1303,6 @@ def _write_bundled_files(
         run.write(target, content)
 
 
-def _write_labels(
-    run: _InitRun,
-    comp: Component,
-    include: frozenset[str] | None,
-    exclude: frozenset[str],
-) -> None:
-    """Export the label definitions, then the extra label files of the config.
-
-    The extra files come from `labels.extra-files` URLs, downloaded to an
-    `extra-labels/` subdirectory. Fetched through the shared
-    {func}`~repomatic.http.get_bytes` seam, so the download carries the standard
-    timeout, `User-Agent` and truncation retry. These URLs come from a
-    downstream repository's own config and are reached on every labels sync, so
-    an unresponsive host has to fail the step rather than hang the job.
-    """
-    _write_bundled_files(run, comp, include, exclude)
-    urls = [url.strip() for url in run.config.labels.extra_files if url.strip()]
-    if not urls:
-        logging.debug("No labels.extra-files configured.")
-        return
-    target_dir = run.output_dir / "extra-labels"
-    target_dir.mkdir(exist_ok=True)
-    for url in urls:
-        target = target_dir / extra_label_filename(url)
-        logging.info(f"Downloading {url} -> {run.label(target)}")
-        data = get_bytes(url)
-        existed = target.exists()
-        if existed and target.read_bytes() == data:
-            continue
-        target.write_bytes(data)
-        run.result.record(run.label(target), existed=existed)
-
-
 def _copy_template_tree(
     root: Traversable,
     dest: Path,
@@ -1550,13 +1515,12 @@ def _write_tool_configs(
 
 _WRITERS_BY_NAME: dict[str, _Writer] = {
     "changelog": _write_changelog,
-    "labels": _write_labels,
     "plugin": _write_plugin_settings,
 }
 """Writers of the components that need their own, keyed by component name.
 
 Each generated component is produced by code of its own, so its name picks the
-producer. `labels` adds the extra label files of the config to its bundled one.
+producer.
 """
 
 _WRITERS_BY_KIND: dict[type[Component], _Writer] = {

@@ -54,8 +54,6 @@ gitignore.extra-content = '''
 
 exclude = ["skills", "workflows/autolock.yaml", "ty"]
 
-labels.extra-files = ["https://example.com/my-labels.toml"]
-
 nuitka.dev-targets = ["linux-arm64", "windows-x64"]
 nuitka.enabled = false
 nuitka.entry-points = ["mpm"]
@@ -94,7 +92,7 @@ The file is therefore staged only when the component is named explicitly:
 $ repomatic init labels
 ```
 
-A bare `repomatic init` leaves it out, and listing `labels` in `include` does not change that: the override is refused with a warning rather than silently honored. Everything downstream repositories customize (`labels.extra`, `labels.file-rules`, `labels.content-rules`, `labels.extra-files`) is read straight from `pyproject.toml`, so no generated label file needs committing. A `.github/labeller-*.yaml` left over from the era when the labeller ran as a GitHub Action is dead weight: nothing reads it any more, delete it.
+A bare `repomatic init` leaves it out, and listing `labels` in `include` does not change that: the override is refused with a warning rather than silently honored. Everything downstream repositories customize (`labels.extra`, `labels.file-rules`, `labels.content-rules`) is read straight from `pyproject.toml`, so no generated label file needs committing. A `.github/labeller-*.yaml` left over from the era when the labeller ran as a GitHub Action is dead weight: nothing reads it any more, delete it.
 
 ### Diverging from a managed file
 

@@ -2965,27 +2965,6 @@ def test_init_only_labels(tmp_path: Path):
     assert "changelog.md" not in created_set
 
 
-def test_init_labels_downloads_the_extra_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """A `labels.extra-files` URL lands in `extra-labels/`, and a re-run is a no-op."""
-    write_project(
-        tmp_path,
-        monkeypatch,
-        'labels.extra-files = ["https://example.com/orchard/shared.toml"]\n',
-    )
-    definitions = b'[[profiles.default.labels]]\nname = "papaya"\n'
-    monkeypatch.setattr("repomatic.init.run.get_bytes", lambda url: definitions)
-
-    first = run_init_here(tmp_path, components=("labels",))
-    assert first.created == ["labels.toml", "extra-labels/shared.toml"]
-    assert (tmp_path / "extra-labels" / "shared.toml").read_bytes() == definitions
-
-    second = run_init_here(tmp_path, components=("labels",))
-    assert second.created == []
-    assert second.updated == []
-
-
 def test_init_only_skills(tmp_path: Path):
     """Verify only skill files are created.
 

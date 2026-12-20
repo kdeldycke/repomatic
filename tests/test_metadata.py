@@ -1987,7 +1987,6 @@ def test_repomatic_config_defaults(tmp_path, monkeypatch):
     assert metadata.config.dependency_graph.update is True
     assert metadata.config.labels.content_rules == {}
     assert metadata.config.labels.extra == []
-    assert metadata.config.labels.extra_files == []
     assert metadata.config.labels.file_rules == {}
     assert metadata.config.pypi_package_history == []
     assert metadata.config.notification_unsubscribe is False
@@ -2129,7 +2128,6 @@ dependency-graph.no-extras = ["xml"]
 dependency-graph.level = 2
 nuitka.dev-targets = ["macos-arm64", "windows-x64"]
 nuitka.unstable-targets = ["linux-arm64", "windows-x64"]
-labels.extra-files = ["https://example.com/labels.toml"]
 pypi-package-history = ["old-name", "older-name"]
 notification.unsubscribe = true
 awesome-template.sync = false
@@ -2205,9 +2203,6 @@ click-version = ["released", "stable", "main"]
             "color": "#bfdadc",
             "description": "homebrew",
         },
-    ]
-    assert metadata.config.labels.extra_files == [
-        "https://example.com/labels.toml",
     ]
     # Label keys carry emojis, spaces and colons: they must reach the config
     # verbatim, shielded from the loader's key normalization.

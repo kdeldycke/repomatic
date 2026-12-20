@@ -843,23 +843,6 @@ def test_apply_labels_applies_committed_extra_labels(
     assert staged["hand-written.toml"] == "# Kiwi.\n"
 
 
-def test_download_shadows_committed_file_of_same_name(tmp_path):
-    """A `labels.extra-files` download wins over a committed file of that name."""
-    (tmp_path / "extra-labels").mkdir()
-    (tmp_path / "extra-labels" / "shared.toml").write_text(
-        "# Committed.\n", encoding="UTF-8"
-    )
-    config = _make_config(extra_files=["https://example.com/fruits/shared.toml"])
-
-    with patch("repomatic.github.labels.get_bytes", return_value=b"# Downloaded.\n"):
-        sources = list(label_sources(config, is_awesome=False, root=tmp_path))
-
-    extra = [source for source in sources if source.path.startswith("extra-labels/")]
-    assert [(source.path, source.text) for source in extra] == [
-        ("extra-labels/shared.toml", "# Downloaded.\n")
-    ]
-
-
 def test_inline_definitions_come_last(tmp_path):
     """The inline definitions are applied after every file."""
     config = _make_config(extra=[{"name": "🍋 citrus", "color": "fef2c0"}])

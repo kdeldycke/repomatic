@@ -44,7 +44,6 @@ from ..github.labels import LabelConfigError, declared_label_names
 from ..github.token import check_all_pat_permissions, check_pat_repository_scope
 from ..github.urls import split_slug
 from ..github.workflow_files import parse_workflow_texts, read_workflow_texts
-from ..http import FetchError
 from ..metadata.core import Metadata
 from ..pyproject import get_project_name
 from ..upstream import is_awesome_repo
@@ -100,19 +99,18 @@ def _resolve_declared_labels(
 ) -> frozenset[str] | None:
     """Every label name the configured sources declare, or `None` if unknown.
 
-    A label definition that cannot be fetched or read leaves the set unknown
-    rather than short, so
+    A label definition that cannot be read leaves the set unknown rather than
+    short, so
     {func}`~repomatic.lint_repo.repo.check_undeclared_labels` reports skipped
     instead of calling that file's labels orphans.
 
     :param config: The resolved `[tool.repomatic]` configuration.
     :param is_awesome: Whether the repository is an `awesome-*` list.
-    :return: The declared names, or `None` when a definition is unreachable
-        or unreadable.
+    :return: The declared names, or `None` when a definition is unreadable.
     """
     try:
         return frozenset(declared_label_names(config, is_awesome=is_awesome))
-    except (FetchError, LabelConfigError) as exc:
+    except LabelConfigError as exc:
         logging.warning(f"Could not read every label definition: {exc}")
         return None
 
@@ -312,9 +310,8 @@ class LintContext:
         """Every label name the configured sources declare, per `sync-labels`.
 
         Read here rather than inside the check so the check reads its
-        expectation from the same place the sync writes it. Reading it fetches
-        the `labels.extra-files` definitions. `None` when a label definition
-        could not be fetched or read: the set is unknown rather than short, and
+        expectation from the same place the sync writes it. `None` when a label
+        definition could not be read: the set is unknown rather than short, and
         the check reports skipped.
         """
         return _resolve_declared_labels(self.config, is_awesome=self.is_awesome)
