@@ -125,7 +125,6 @@ from repomatic.lint_repo.site import (
     check_oversized_site_files,
     check_pages_redirect_preserved,
     check_sphinx_fragment_links,
-    check_stale_gh_pages_branch,
     check_title_octicons,
 )
 from repomatic.lint_repo.tool_config import (
@@ -2431,35 +2430,6 @@ def test_topics_unreadable_repository():
 def test_topics_empty_response():
     """Skip when no topics are set on the repo."""
     result = check_topics_subset_of_keywords(_topics_context([], ["python"]))
-    assert result.passed is None
-    assert "skipped" in result.message
-
-
-def test_stale_gh_pages_branch_absent_passes():
-    """A 404 is the desired state: the branch is gone."""
-    with patch("repomatic.lint_repo.site.run_gh_command") as mock_gh:
-        mock_gh.side_effect = GhCommandError("HTTP 404: Branch not found")
-        result = check_stale_gh_pages_branch(LintContext(repo="owner/repo"))
-    assert result.passed is True
-
-
-def test_stale_gh_pages_branch_present_fails():
-    """A readable branch is the stale leftover the check exists to flag."""
-    with patch("repomatic.lint_repo.site.run_gh_command") as mock_gh:
-        mock_gh.return_value = '{"name": "gh-pages"}'
-        result = check_stale_gh_pages_branch(LintContext(repo="owner/repo"))
-    assert result.passed is False
-    assert "gh-pages" in result.message
-
-
-def test_stale_gh_pages_branch_api_failure_skips():
-    """An unreadable API is a skip, never a pass.
-
-    An auth flap or a rate limit must not vouch for a branch nobody read.
-    """
-    with patch("repomatic.lint_repo.site.run_gh_command") as mock_gh:
-        mock_gh.side_effect = GhCommandError("HTTP 502: upstream error")
-        result = check_stale_gh_pages_branch(LintContext(repo="owner/repo"))
     assert result.passed is None
     assert "skipped" in result.message
 

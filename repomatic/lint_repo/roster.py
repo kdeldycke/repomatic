@@ -78,7 +78,6 @@ from .site import (
     check_pages_deployment_source,
     check_pages_redirect_preserved,
     check_sphinx_fragment_links,
-    check_stale_gh_pages_branch,
     check_title_octicons,
 )
 from .tool_config import (
@@ -355,16 +354,6 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " no R2 bucket is declared"
         ),
         applies=lambda ctx: ctx.deploys_to("cloudflare-workers"),
-    ),
-    RepoCheck(
-        "stale-gh-pages-branch",
-        check_stale_gh_pages_branch,
-        summary="No leftover gh-pages branch in a Sphinx project",
-        description=(
-            "Warns when a Sphinx project still has a `gh-pages` branch. Pages deploys"
-            " through GitHub Actions, so the branch is no longer needed"
-        ),
-        applies=lambda ctx: bool(ctx.is_sphinx and ctx.repo),
     ),
     RepoCheck(
         # Needs no repository: the answer is in `docs/conf.py`, so a local run

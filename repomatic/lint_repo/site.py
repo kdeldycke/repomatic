@@ -51,7 +51,7 @@ from ..cloudflare.redirects import (
     sample_path,
     shadowed_statics,
 )
-from ..github.gh import GhCommandError, gh_json, run_gh_command
+from ..github.gh import gh_json
 from ..github.urls import split_slug
 from ..humanize import format_file_size
 from .settings import RepoSettingProbe
@@ -256,32 +256,6 @@ def check_pages_redirect_preserved(ctx: LintContext) -> CheckResult:
             f" follow whichever the custom domain names.",
         )
     return CheckResult(True, f"Legacy GitHub Pages URLs redirect to {host}.")
-
-
-def check_stale_gh_pages_branch(ctx: LintContext) -> CheckResult:
-    """Check for a leftover `gh-pages` branch after switching to GitHub Actions.
-
-    When Pages is deployed through GitHub Actions, the `gh-pages` branch is no
-    longer needed and should be deleted to avoid confusion.
-    """
-    try:
-        run_gh_command(["api", f"repos/{ctx.slug}/branches/gh-pages"])
-    except GhCommandError as exc:
-        # 404: branch doesn't exist. That's the desired state. Any other
-        # failure (network, auth, rate limit) means the branch could not be
-        # read at all, which is a skip, never a pass.
-        if exc.status == 404:
-            return CheckResult(True, "No stale gh-pages branch found.")
-        return CheckResult(
-            None, "Stale gh-pages branch check: skipped (could not query API)."
-        )
-
-    msg = (
-        "Stale `gh-pages` branch detected. Pages is deployed via GitHub"
-        " Actions, so this branch is no longer needed. Delete it with:"
-        f" `gh api --method DELETE repos/{ctx.slug}/git/refs/heads/gh-pages`"
-    )
-    return CheckResult(False, msg)
 
 
 def check_sphinx_fragment_links(ctx: LintContext) -> CheckResult:
