@@ -64,6 +64,7 @@
 - The bundled `sphinx-docs` agent now names `cloudflare-workers` for the `cloudflare` page, which a downstream links instead of carrying.
 - The bundled `sphinx-docs` agent now places a `## Requirements` and a `## Shell completion` section on the install page, and adds the Downloads badge once Pepy lists the package.
 - The bundled `sphinx-docs` agent now covers the edit link of a generated page, and the sidebar icons of the GitHub and Funding links.
+- The bundled `ruff.toml` now ignores `RUF201`, which ruff `0.17.8` turns on to rewrite the rule codes of a config as rule names.
 - The bundled `typos` config now accepts `unparseable`, a valid spelling of `unparsable`.
 - The bundled `typos` config no longer rewrites `Contents/MacOS`, the folder that holds the executable of a macOS app bundle.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.

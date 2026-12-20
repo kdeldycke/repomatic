@@ -34,6 +34,16 @@ from typing import NamedTuple
 import yaml
 from wcmatch import fnmatch
 
+# The fastest safe YAML loader this PyYAML build provides. `CSafeLoader` binds
+# libyaml and parses about ten times faster than the pure-Python `SafeLoader`.
+# Both resolve the same YAML 1.1 types, so a document reads the same through
+# either. A PyYAML built without libyaml lacks the C loader. Imported rather
+# than read with `getattr()`, so ruff's S506 sees a safe loader at each call.
+try:
+    from yaml import CSafeLoader as _YAML_LOADER
+except ImportError:
+    from yaml import SafeLoader as _YAML_LOADER
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     import pathlib
@@ -87,16 +97,6 @@ GitHub's is: an entry `tests/**` matches no file under `Tests/`. `DOTMATCH`
 lets `*` match a leading dot, as GitHub's `*` does. `EXTMATCH` reads the
 `?(...)` and `+(...)` groups that the translation writes.
 """
-
-_YAML_LOADER: Final = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-"""The fastest safe YAML loader this PyYAML build provides.
-
-`CSafeLoader` binds libyaml and parses about ten times faster than the
-pure-Python `SafeLoader`. Both resolve the same YAML 1.1 types, so a document
-reads the same through either. A PyYAML built without libyaml lacks the C
-loader, which is why the pure-Python one stays as the fallback.
-"""
-
 
 def github_yaml_paths(root: Path) -> list[Path]:
     """Every workflow and composite-action file under *root*.

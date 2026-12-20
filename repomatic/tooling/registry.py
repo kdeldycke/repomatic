@@ -480,10 +480,8 @@ class BinarySpec:
             if map_key == key_plat:
                 return value
             if isinstance(map_key, Group) and (
-                isinstance(key_plat, Platform)
-                and key_plat in map_key
-                or isinstance(key_plat, Group)
-                and (key_plat & map_key)
+                (isinstance(key_plat, Platform) and key_plat in map_key)
+                or (isinstance(key_plat, Group) and (key_plat & map_key))
             ):
                 group_hits.append((map_key, value))
 

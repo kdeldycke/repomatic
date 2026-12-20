@@ -375,7 +375,12 @@ lint.extend-select = [
 # LOG015: Root logger calls (logging.info(), etc.).
 #   The CLI configures the root logger via Click, so root logger calls are intentional.
 #   See: https://docs.astral.sh/ruff/rules/root-logger-call/
-lint.ignore = [ "D301", "D400", "ERA001", "LOG015" ]
+# RUF201: Rule codes in selectors.
+#   Every knob above names its rule by code, which is what a finding prints
+#   under `output-prefer-rule-codes`: a name would not match what a contributor
+#   copies from a CI annotation.
+#   See: https://docs.astral.sh/ruff/rules/rule-codes-in-selectors/
+lint.ignore = [ "D301", "D400", "ERA001", "LOG015", "RUF201" ]
 # The default pattern wants a year, which the header carries none of.
 lint.flake8-copyright.notice-rgx = "Copyright Kevin Deldycke <kevin@deldycke.com> and contributors\\."
 lint.isort.combine-as-imports = true

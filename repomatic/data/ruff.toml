@@ -65,7 +65,12 @@ lint.extend-select = [ "D205", "D209", "E501", "PLC0415", "PLW1514", "RUF100", "
 # LOG015: Root logger calls (logging.info(), etc.).
 #   The CLI configures the root logger via Click, so root logger calls are intentional.
 #   See: https://docs.astral.sh/ruff/rules/root-logger-call/
-lint.ignore = [ "D301", "D400", "ERA001", "LOG015" ]
+# RUF201: Rule codes in selectors.
+#   Every knob above names its rule by code, which is what a finding prints
+#   under `output-prefer-rule-codes`: a name would not match what a contributor
+#   copies from a CI annotation.
+#   See: https://docs.astral.sh/ruff/rules/rule-codes-in-selectors/
+lint.ignore = [ "D301", "D400", "ERA001", "LOG015", "RUF201" ]
 lint.isort.combine-as-imports = true
 # Allow rules to add `from __future__ import annotations` in cases where
 # this would simplify a fix or enable a new diagnostic.
