@@ -37,6 +37,9 @@ exclude = [
   # `x\.com` above: a bare `medium\.com` also swallows every Wayback snapshot
   # of a Medium article, which then stops being checked.
   "^https://(www\\.)?medium\\.com(/.*)?$",
+  # Medium also hosts the blogs of authors and publications on its subdomains,
+  # which answer a link checker with the same 403.
+  "^https://[a-z0-9-]+\\.medium\\.com(/.*)?$",
   # npmjs.com returns 403 to bots.
   "^https://www\\.npmjs\\.com/package/.*$",
   # crates.io answers 404 to a request that does not accept `text/html`.
