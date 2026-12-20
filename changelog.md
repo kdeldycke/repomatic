@@ -7,7 +7,7 @@
 
 - **Breaking:** Replace the `cloudflare-pages` site target with `cloudflare-workers`, which deploys the built site to a Cloudflare Worker with static assets. Move each site with the migration steps of the Cloudflare page.
 - **Breaking:** Rename `repomatic cloudflare-pages` to `repomatic cloudflare-workers`, which adds `--deploy` and drops `--apply`, `--check` and `--dump`.
-- **Breaking:** Rename `site.cloudflare-project` to `site.cloudflare-worker`, the `cloudflare_project` metadata key to `cloudflare_worker`, and `cloudflare-r2 --project` to `--worker`.
+- **Breaking:** Rename `site.cloudflare-project` to `site.cloudflare-worker`, and `cloudflare-r2 --project` to `--worker`.
 - **Breaking:** Remove `site.cloudflare-compatibility-date`, `site.cloudflare-placement`, the `cloudflare-config-drift` job and the `wrangler-toml` check of `lint-repo`.
 - **Breaking:** The deploy token now needs the *Individual Workers Editor* role on the site's Worker, in place of *Cloudflare Pages → Edit*.
 - **Breaking:** Replace actionlint with [jactionlint](https://github.com/jdx/jactionlint) `2.6.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.jactionlint]`, and set `profile = "correctness"` there to keep the checks of actionlint.
@@ -15,6 +15,7 @@
 - **Breaking:** Remove the `pr-body` command: `pr-sync --template` and `--template-file` render the same templates.
 - **Breaking:** Remove the `issue` command, which no workflow calls.
 - **Breaking:** Remove `labels.extra-files`. Commit a label file of several profiles under `extra-labels/` instead.
+- **Breaking:** Remove ten `show-metadata` keys that no workflow reads: `active_autodoc`, `cloudflare_project`, `gitignore_exists`, `project_description`, `pyproject_files`, `released_version`, `runner_arch`, `uses_myst`, `workflow_files` and `yaml_files`.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
 - Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.mypy]`.
 - Remove the `superseded-local-excludes` check of `lint-repo`, which no repository trips any more.

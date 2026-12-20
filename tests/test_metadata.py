@@ -478,7 +478,6 @@ expected: dict[str, Any] = {
     "workflows_changed": AnyBool(),
     "mailmap_exists": True,
     "blame_ignore_revs_exists": False,
-    "gitignore_exists": True,
     "python_files": _tracked_inventory("py", "pyi", "pyw", "pyx", "ipynb"),
     "json_files": _tracked_inventory(
         "json",
@@ -486,9 +485,6 @@ expected: dict[str, Any] = {
         names=(".code-workspace",),
         exclude=("package-lock.json",),
     ),
-    "yaml_files": _tracked_inventory("yaml", "yml"),
-    "pyproject_files": _tracked_inventory(names=("pyproject.toml",)),
-    "workflow_files": _tracked_inventory("yaml", "yml", subdir=".github/workflows/"),
     "doc_files": MARKDOWN_INVENTORY,
     "markdown_files": MARKDOWN_INVENTORY,
     "image_files": _tracked_inventory("jpeg", "jpg", "png", "webp", "avif"),
@@ -513,18 +509,9 @@ expected: dict[str, Any] = {
     "cli_scripts": StringList(["repomatic"]),
     "main_cli_script": "repomatic",
     "import_name": "repomatic",
-    "project_description": (
-        "🏭 Automate repository maintenance, releases, and CI/CD workflows"
-    ),
     "current_version": regex(r"[0-9\.]+(\.dev[0-9]+)?"),
-    # released_version is None during development, but contains a version string
-    # on release branches (e.g., "5.5.0" when a "[changelog] Release v5.5.0"
-    # commit exists).
-    "released_version": OptionalVersionString(regex(r"[0-9]+\.[0-9]+\.[0-9]+")),
     "is_sphinx": True,
     "builds_sphinx": True,
-    "active_autodoc": True,
-    "uses_myst": True,
     # new_commits_matrix is None when running outside GitHub Actions.
     # In CI, it contains a matrix dict with commit data.
     "new_commits_matrix": OptionalMatrix(),
@@ -733,17 +720,6 @@ expected: dict[str, Any] = {
             },
         ]),
     },
-    # Every runner the full matrix can land on, keyed by its `runs-on:` label.
-    # Sorted by label, which is why this does not follow the `os` axis order
-    # below.
-    "runner_arch": {
-        "macos-26": "aarch64",
-        "macos-26-intel": "x86_64",
-        "ubuntu-26.04": "x86_64",
-        "ubuntu-26.04-arm": "aarch64",
-        "windows-11-arm": "aarch64",
-        "windows-2025": "x86_64",
-    },
     # A flat job list instead of axes: the `full-include` row of this
     # repository's `[tool.repomatic] test-matrix` makes the full matrix name
     # every job. That row comes last: it is the lowest-versions cell.
@@ -834,14 +810,12 @@ expected: dict[str, Any] = {
     "tool_versions": {
         name: spec.version for name, spec in sorted(TOOL_REGISTRY.items())
     },
-    # This repository dogfoods its own Cloudflare Workers lane on repomatic.net,
-    # so it declares that target rather than the `github-pages` default, into a
-    # Worker named after the repository: `site.cloudflare-worker` is empty.
-    "cloudflare_worker": "repomatic",
     # This repository publishes `.html` pages, the `sphinx.builder` default.
     "sphinx_builder": "html",
     # This repository sets `sphinx.fail-on-warning`, off by default.
     "sphinx_fail_on_warning": True,
+    # This repository dogfoods its own Cloudflare Workers lane on repomatic.net,
+    # rather than the `github-pages` default.
     "site_deploy": "cloudflare-workers",
 }
 
@@ -897,18 +871,19 @@ def test_metadata_config_fields_are_sorted_config_fields():
 
 
 @pytest.mark.repo_maintenance
-@pytest.mark.parametrize("field_name", METADATA_CONFIG_FIELDS)
-def test_metadata_config_fields_are_read_by_a_workflow(field_name):
-    """A config field joins the metadata output only for a workflow to read.
+@pytest.mark.parametrize("key", sorted(all_metadata_keys()))
+def test_metadata_keys_are_read_by_a_workflow(key):
+    """A key joins the metadata output only for a workflow to read.
 
-    The subcommands read `[tool.repomatic]` themselves, so an allowed field no
-    workflow mentions is surface nobody consumes.
+    The subcommands read `[tool.repomatic]` and the repository themselves, so a
+    key no bundled workflow mentions is surface nobody consumes. Drop the key,
+    and keep the attribute behind it only when code reads it in-process.
     """
     workflows = sorted(WORKFLOWS_DIR.glob("*.y*ml"))
     assert workflows
     assert any(
-        field_name in workflow.read_text(encoding="UTF-8") for workflow in workflows
-    ), f"No workflow reads the {field_name} metadata key."
+        key in workflow.read_text(encoding="UTF-8") for workflow in workflows
+    ), f"No workflow reads the {key} metadata key."
 
 
 def test_file_group_keys_are_inventory_attributes():
@@ -974,15 +949,11 @@ def test_file_inventories_are_not_vacuous():
     """
     assert "repomatic/cli/main.py" in expected["python_files"]
     assert "tests/test_metadata.py" in expected["python_files"]
-    assert ".github/workflows/tests.yaml" in expected["workflow_files"]
-    assert ".github/workflows/autofix.yaml" in expected["yaml_files"]
-    assert expected["pyproject_files"] == ["pyproject.toml"]
     assert ".claude-plugin/marketplace.json" in expected["json_files"]
     assert "changelog.md" in MARKDOWN_INVENTORY
     assert "readme.md" in MARKDOWN_INVENTORY
     assert "docs/assets/icon.png" in expected["image_files"]
     # Symlink twins collapse onto their targets, like `glob_files` resolves.
-    assert "repomatic/data/autofix.yaml" not in expected["yaml_files"]
     assert "repomatic/data/agent-grunt-qa.md" not in MARKDOWN_INVENTORY
 
 

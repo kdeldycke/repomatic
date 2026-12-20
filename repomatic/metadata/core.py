@@ -94,15 +94,11 @@ if TYPE_CHECKING:
 
 FILE_GROUP_KEYS: Final[frozenset[str]] = frozenset((
     "doc_files",
-    "gitignore_exists",
     "image_files",
     "json_files",
     "markdown_files",
-    "pyproject_files",
     "python_files",
     "shfmt_files",
-    "workflow_files",
-    "yaml_files",
     "zsh_files",
 ))
 """Metadata keys read off {attr}`Metadata.files`, the attribute of the same name.
@@ -143,12 +139,8 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
     "blame_ignore_revs_exists": (
         "Whether a .git-blame-ignore-revs file exists in the repository."
     ),
-    "gitignore_exists": "Whether a .gitignore file exists in the repository.",
     "python_files": "List of Python files in the repository.",
     "json_files": "List of JSON files in the repository.",
-    "yaml_files": "List of YAML files in the repository.",
-    "pyproject_files": "List of pyproject.toml files in the repository.",
-    "workflow_files": "List of GitHub workflow files.",
     "doc_files": "List of documentation files.",
     "markdown_files": "List of Markdown files.",
     "image_files": "List of image files.",
@@ -168,13 +160,9 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
     "cli_scripts": "CLI script entry points from pyproject.toml.",
     "main_cli_script": "First CLI script entry point from pyproject.toml.",
     "import_name": "Top-level package the `python -m` invocation runs.",
-    "project_description": "Project description from pyproject.toml.",
     "current_version": "Current version from pyproject.toml.",
-    "released_version": "Version of the release commit, if any.",
     "is_sphinx": "Sphinx configuration file is present.",
     "builds_sphinx": "Python project with a Sphinx configuration to build.",
-    "active_autodoc": "Active Sphinx autodoc extensions detected.",
-    "uses_myst": "MyST-Parser is active in Sphinx configuration.",
     "new_commits_matrix": "Matrix of new commits with long and short SHA values.",
     "release_commits_matrix": (
         "Matrix of release commits with long and short SHA values."
@@ -190,16 +178,11 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
     "nuitka_matrix": (
         "Matrix for Nuitka compilation workflows, empty when the build is skipped."
     ),
-    "runner_arch": "Architecture of each runner image in the full test matrix.",
     "test_matrix": "Full test matrix for non-PR events.",
     "test_matrix_pr": "Reduced test matrix for pull requests.",
     "latest_stable_python": "Newest released Python version of the full test matrix.",
     "npm_min_release_age_days": "npm min-release-age cooldown, in whole days.",
     "tool_versions": "Pinned version of each `repomatic run` tool, by name.",
-    "cloudflare_worker": (
-        "Cloudflare Worker of the site: `site.cloudflare-worker`, else"
-        " the repository name."
-    ),
 }
 """One-liner descriptions for each metadata key produced by {meth}`Metadata.dump`."""
 
@@ -476,7 +459,6 @@ class Metadata(
 
         In this situation, the current version returned is the one from the most recent
         commit (the post-release bump), which represents the next development version.
-        Use `released_version` to get the version from the release commit.
 
         The commit matrix lists the new commits oldest first, so the most recent
         one is its last entry.
@@ -488,26 +470,6 @@ class Metadata(
                 version = details[-1].get("current_version")
         else:
             version = get_current_version()
-        return version
-
-    @cached_property
-    def released_version(self) -> str | None:
-        """Returns the version of the release commit.
-
-        During a release push event, this extracts the version from the
-        `[changelog] Release vX.Y.Z` commit, which is distinct from
-        `current_version` (the post-release bump version).
-
-        Returns `None` if no release commit is found in the current event.
-        """
-        version = None
-        if self.release_commits_matrix:
-            details = self.release_commits_matrix.include
-            if details:
-                # This script is only designed for at most 1 release in the list of new
-                # commits.
-                assert len(details) == 1
-                version = details[0].get("current_version")
         return version
 
     @cached_property

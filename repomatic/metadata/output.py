@@ -64,7 +64,7 @@ def format_github_value(value: Any) -> str:
     - `dict[str, str]` into a JSON object string
 
     A mapping serializes as a JSON object so a workflow can index it by key
-    (`fromJSON(...).runner_arch[matrix.os]`), which an array of pairs cannot
+    (`fromJSON(...).tool_versions.lychee`), which an array of pairs cannot
     do in a GitHub expression. Only a flat string-to-string mapping is
     accepted: a nested one is almost always a `Matrix` or a config
     dataclass, and the assertion below keeps it from serializing into a

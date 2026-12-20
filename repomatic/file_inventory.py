@@ -147,10 +147,6 @@ class FileInventory:
         """
 
     @cached_property
-    def gitignore_exists(self) -> bool:
-        return GITIGNORE_PATH.is_file()
-
-    @cached_property
     def exclude_path(self) -> Path | None:
         """Returns the path of the repository's exclude file, read off the disk.
 
