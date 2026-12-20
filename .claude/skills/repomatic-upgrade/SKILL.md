@@ -34,6 +34,8 @@ You bring a downstream repository in line with `kdeldycke/repomatic`, and you do
 
 **This skill is for downstream repos only.** If the context shows `CANONICAL_REPO`, tell the user this skill is not applicable.
 
+**Sync with the remote before you read the context.** Run `git fetch origin`. When `@{upstream}` is ahead of `HEAD`, run `git merge --ff-only '@{upstream}'`, then read `ADOPTED_PIN` again from the `uses:` refs of `.github/workflows/`. The context shows the tree before that update. A `sync-repomatic` pull request merged on GitHub but not pulled leaves the old pin there, and § Move the pin by hand would then redo that upgrade.
+
 ### Determine invocation method
 
 Use `uvx --exclude-newer '{window}' --exclude-newer-package repomatic=P0D --from 'repomatic==X.Y.Z' -- repomatic`, with `X.Y.Z` the `ADOPTED_PIN` the context shows. Read `{window}` from the workflow-level `UV_EXCLUDE_NEWER` of `.github/workflows/tests.yaml` or `release.yaml`, which `repomatic init` renders from `[tool.repomatic] minimum-release-age`. The pin keeps the tool registry (`ruff`, `typos`, `ty` versions) identical to what CI runs, and the cooldown gates the dependency tree while keeping a fresh release installable. References to `<cmd>` below resolve to it.
@@ -190,6 +192,7 @@ Header-only sync inherits the canonical `paths:` filter verbatim (after `repomat
 
 A file can match its reference and still fail. Read the latest runs on the default branch, the open autofix pull requests and the open bot issues:
 
+- Wait for the runs of the upgrade commit to end before you read them: `<cmd> ci-status --wait`. Its first Autofix run under the new release can open a pull request the release adds, like a `sync-gitignore` one.
 - A job that fails on every push is a finding, whatever its files look like.
 - A job cancelled with no newer push behind it can name a retiring runner image: read its annotations with `gh api repos/{owner}/{repo}/check-runs/{job_id}/annotations`, where GitHub states a brownout.
 - An autofix pull request that stays open across many pushes means a tool and the files it rewrites disagree.
