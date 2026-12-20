@@ -46,6 +46,7 @@
 - `repomatic run yamllint` with no argument now lints the YAML files that `.gitignore` keeps, instead of every YAML file below the current folder.
 - The release pull request of a first release now asks to review the root commit and its comparison with `main`.
 - `lint-deps` now names the `lint-deps.allow` exemption in the remedy it prints for a floor inside the cooldown.
+- The bundled awesome template's Chinese contribution guide now matches the English one on where the linter runs and on item order.
 - The bundled `repomatic-changelog` skill now reads the cycle from the freeze commit of a merged release whose tag does not exist yet.
 - The bundled `repomatic-changelog` skill gains an `archive` mode, which `repomatic-ship` runs on a major release to move the old major series to the changelog archive.
 - The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.
