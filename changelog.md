@@ -70,6 +70,7 @@
 - The bundled `typos` config now accepts `unparseable`, a valid spelling of `unparsable`.
 - The bundled `typos` config no longer rewrites `Contents/MacOS`, the folder that holds the executable of a macOS app bundle.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
+- `fix-long-lines` now carries the overflow of a comment line into the next line of its wrapped paragraph, as it does in a docstring.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
 - Fix `repomatic init` warning about local edits in a skill or agent copy that differs from the bundled one only by its CRLF line endings.
 - Fix `setup-guide` leaving the closed issue with the step marks of the last run that held it open.

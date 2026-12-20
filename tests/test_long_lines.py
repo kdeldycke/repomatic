@@ -181,11 +181,74 @@ def test_is_overlong_skips_what_e501_skips(line, overlong):
     ),
 )
 def test_comment_overflow_opens_a_line_below(source, limit, wrapped):
-    """The words past the limit open a new line: two comment lines never merge.
+    """Above a short comment line, the words past the limit open a new line.
 
     So a label, a task tag or an issue link that opens the next line keeps it.
     """
     assert wrap_source(source, limit) == (wrapped, 1)
+
+
+def test_comment_overflow_flows_down_a_wrapped_paragraph():
+    """Above a line that fills the limit, the words open it, as in a docstring."""
+    source = (
+        "# Apples ripen in the late summer\n"
+        "# sun, then the pears follow\n"
+        "# them in the rain.\nx = 1\n"
+    )
+    assert wrap_source(source, LIMIT) == (
+        (
+            "# Apples ripen in the late\n"
+            "# summer sun, then the pears\n"
+            "# follow them in the rain.\nx = 1\n"
+        ),
+        2,
+    )
+
+
+def test_comment_paragraph_wrapped_past_the_limit_flows_into_its_last_line():
+    """An overlong line under a filled line it goes on from is a wrapped line too."""
+    source = (
+        "# Apples ripen in the late summer\n"
+        "# sun, then the pears follow them\n"
+        "# in the rain.\nx = 1\n"
+    )
+    assert wrap_source(source, LIMIT) == (
+        (
+            "# Apples ripen in the late\n"
+            "# summer sun, then the pears\n"
+            "# follow them in the rain.\nx = 1\n"
+        ),
+        3,
+    )
+
+
+def test_comment_paragraph_ends_at_a_line_short_of_the_limit():
+    """The words flow into the last line of a paragraph, and never past it."""
+    source = (
+        "# The apples ripen in the late summer sun of\n"
+        "# the valley, then the pears follow them\n"
+        "# in the cold autumn rain, too.\n"
+        "# Plums: south.\nx = 1\n"
+    )
+    assert wrap_source(source, 40) == (
+        (
+            "# The apples ripen in the late summer\n"
+            "# sun of the valley, then the pears\n"
+            "# follow them in the cold autumn rain,\n"
+            "# too.\n"
+            "# Plums: south.\nx = 1\n"
+        ),
+        3,
+    )
+
+
+def test_filled_comment_line_with_a_task_tag_keeps_its_line():
+    """A task tag opens its line for a tool to read it, so no word moves into it."""
+    source = "# Apples ripen in the late summer\n# TODO: pick the ripe pears.\nx = 1\n"
+    assert wrap_source(source, LIMIT) == (
+        "# Apples ripen in the late\n# summer\n# TODO: pick the ripe pears.\nx = 1\n",
+        1,
+    )
 
 
 def test_comment_words_open_a_line_after_the_last_one():
@@ -773,7 +836,10 @@ def test_docstring_break_never_opens_a_merged_line_with_markup():
 
 
 def test_enumerator_inside_a_sentence_is_no_list_item():
-    """`500)` goes on with the sentence above: only `1)` could open a list there."""
+    """`500)` goes on with the sentence above: only `1)` could open a list there.
+
+    So the words of the line above open it, as the next line of the paragraph.
+    """
     source = (
         "# The hooks run at a priority of 400 (vs default\n"
         "# 500) so they run first, before the others.\nx = 1\n"
@@ -781,11 +847,10 @@ def test_enumerator_inside_a_sentence_is_no_list_item():
     wrapped, shortened = wrap_source(source, 40)
     assert wrapped == (
         "# The hooks run at a priority of 400 (vs\n"
-        "# default\n"
-        "# 500) so they run first, before the\n"
-        "# others.\nx = 1\n"
+        "# default 500) so they run first, before\n"
+        "# the others.\nx = 1\n"
     )
-    assert shortened == 2
+    assert shortened == 3
 
 
 def test_word_of_roman_letters_is_no_enumerator():

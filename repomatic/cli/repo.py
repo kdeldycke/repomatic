@@ -1005,9 +1005,10 @@ def fix_long_lines_cmd(line_length: int | None, paths: tuple[Path, ...]) -> None
 
     Ruff's formatter wraps code, and keeps the line breaks of comments and
     docstrings. This runs the pinned Ruff, and wraps each comment and docstring
-    line that E501 or W505 reports, to the limit of its message. In a comment,
-    the words past the limit open a new line below. In a docstring, they move
-    into the next line of the paragraph.
+    line that E501 or W505 reports, to the limit of its message. In a docstring,
+    the words past the limit move into the next line of the paragraph. In a
+    comment, they do so when that line fills most of the limit, like a line of a
+    wrapped paragraph, and open a new line below otherwise.
 
     \b
     Ruff then checks each changed file again. A comment block or a docstring

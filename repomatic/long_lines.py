@@ -34,12 +34,14 @@ no wrap, unless `--line-length` adds it.
 
 An overlong line keeps the words that fit, and the other words move down:
 
-- In a comment, they open a new line below, with the same indentation, hash marks
-  and list hang. The next comment line stays as it is, so two comment lines never
-  merge into one.
 - In a docstring, they open the next line of the paragraph, because reST and
   Markdown join the lines of a paragraph. That line can overflow in turn, so the
   push goes on down the paragraph, and its last line gets a new one below it.
+- In a comment, they do the same in a wrapped paragraph, whose lines fill
+  {data}`FULL_LINE` of the limit. A shorter comment line can be an item with no
+  marker, like a label or a return value: it stays as it is, and the words open a
+  new line above it, with the same indentation, hash marks and list hang. So does
+  a line that opens with a task tag.
 
 Ruff then checks each changed file again. A comment block or a docstring whose
 wrap gives a rule a new finding gets its old lines back, with a warning. So does a
@@ -121,6 +123,17 @@ TAB_SIZE = 4
 
 FIELD_HANG = 4
 """How far the next lines of a reST field indent past the field name."""
+
+FULL_LINE = 0.8
+"""The share of the limit that a line of a wrapped comment paragraph fills.
+
+A comment has no paragraph syntax: a run of comment lines is one wrapped
+paragraph, or a list of items with no marker. A wrapped line ends near the limit,
+where the next word did not fit, and an item ends where its text does. So the
+words of an overlong comment line move into the next comment line only when one
+of the two lines fills this share of the limit. An overlong line can be an item
+that is merely long, so it counts only below a line that fills this share too.
+"""
 
 RECHECK_PASSES = 5
 """The most times Ruff checks the written files again.
@@ -480,13 +493,19 @@ class _Line:
     marks, then spaces up to the column where their words start."""
 
     def continues(self, previous: _Line) -> bool:
-        """Tell whether this line goes on with the docstring paragraph of *previous*."""
+        """Tell whether this line goes on with the paragraph of *previous*.
+
+        A comment line that opens with a task tag starts a paragraph of its own:
+        a tool reads the tag only at the start of the comment.
+        """
         return (
             self.group is not None
-            and self.group[0] == "docstring"
             and self.group == previous.group
             and self.lead == previous.hang
             and self.hang == previous.hang
+            and not (
+                self.group[0] == "comment" and _opens_task(self.text[len(self.lead) :])
+            )
         )
 
 
@@ -805,12 +824,25 @@ def _break(line: _Line, limit: int, tab_size: int, rest: str) -> int | None:
     return None
 
 
-def _push_down(lines: list[_Line], row: int, limit: int, tab_size: int) -> int:
+def _push_down(
+    lines: list[_Line],
+    row: int,
+    limit: int,
+    tab_size: int,
+    filled: Collection[int] = (),
+    wrapped: Collection[int] = (),
+) -> int:
     """Shorten the line at *row*, and each line its words then overflow.
 
-    In a comment, the words open a new line below. In a docstring, they open the
-    next line of the paragraph, or a new line below the last one.
+    The words open the next line of the paragraph, or a new line below the last
+    one. In a comment, they open the next line only when it fills
+    {data}`FULL_LINE` of the limit, or when the line they leave is in *wrapped*.
 
+    :param filled: The rows of the source, from 0, of the comment lines that fill
+        {data}`FULL_LINE` of the limit.
+    :param wrapped: The rows of *filled* that are lines of a wrapped paragraph:
+        each one within the limit, and each overlong one that goes on from a row
+        of *filled* above it.
     :return: How many lines got shorter.
     """
     shortened = 0
@@ -818,6 +850,13 @@ def _push_down(lines: list[_Line], row: int, limit: int, tab_size: int) -> int:
         line = lines[row]
         following = lines[row + 1] if row + 1 < len(lines) else None
         merge = following is not None and following.continues(line)
+        if (
+            merge
+            and following is not None
+            and line.group is not None
+            and line.group[0] == "comment"
+        ):
+            merge = line.origin in wrapped or following.origin in filled
         rest = following.text[len(line.hang) :] if following and merge else ""
         cut = _break(line, limit, tab_size, rest)
         if cut is None:
@@ -999,12 +1038,30 @@ def _plan(
         if marked is not None:
             limits[marked] = min(row_limit, limits.get(marked, row_limit))
 
+    # Measured before any push, on the lines as the source holds them.
+    filled: set[int] = set()
+    wrapped: set[int] = set()
+    for row, line in enumerate(lines):
+        group = line.group
+        if group is None or group[0] != "comment" or group not in limits:
+            continue
+        width = line_width(line.text, tab_size)
+        if width < FULL_LINE * limits[group]:
+            continue
+        filled.add(row)
+        if width <= limits[group] or (
+            row - 1 in filled and line.continues(lines[row - 1])
+        ):
+            wrapped.add(row)
+
     shortened: Counter[tuple[str, int]] = Counter()
     # Bottom up: a push only ever inserts a line below the row it starts from.
     for row in reversed(range(len(lines))):
         marked = lines[row].group
         if marked is not None and marked in limits and row in reported:
-            shortened[marked] += _push_down(lines, row, limits[marked], tab_size)
+            shortened[marked] += _push_down(
+                lines, row, limits[marked], tab_size, filled, wrapped
+            )
 
     # A line that the wrap adds belongs to the block of the line above it.
     owners = {row: key for key, (a, b) in spans.items() for row in range(a, b + 1)}
