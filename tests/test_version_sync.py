@@ -620,6 +620,48 @@ def test_find_workflow_literals_ignores_unpinned_npm(command):
 
 
 @pytest.mark.parametrize(
+    "command",
+    (
+        pytest.param("npm install apricot@1.0.0 apricot-config@2.0.0", id="one-line"),
+        pytest.param(
+            (
+                "npm install --no-save\n"
+                "          apricot@1.0.0\n"
+                "          apricot-config@2.0.0"
+            ),
+            id="folded-lines",
+        ),
+        pytest.param(
+            "npm install apricot@1.0.0 --save-exact apricot-config@2.0.0",
+            id="flag-between",
+        ),
+    ),
+)
+def test_find_workflow_literals_every_package_of_an_npm_install(command):
+    """Each package of one `npm install` is a pin, the next step is not."""
+    content = (
+        f"          {command}\n      - name: Ripen\n        run: echo plum@3.0.0\n"
+    )
+    npm = [
+        (lit.package, lit.version)
+        for lit in vs.find_workflow_literals(content)
+        if lit.ecosystem == "npm"
+    ]
+    assert npm == [("apricot", "1.0.0"), ("apricot-config", "2.0.0")]
+
+
+def test_find_workflow_literals_npx_arguments_are_no_pins():
+    """`npx` runs its first package: the words after it are arguments of the tool."""
+    content = "          npx --yes pear@2.3.0 fig@1.0.0\n"
+    npm = [
+        (lit.package, lit.version)
+        for lit in vs.find_workflow_literals(content)
+        if lit.ecosystem == "npm"
+    ]
+    assert npm == [("pear", "2.3.0")]
+
+
+@pytest.mark.parametrize(
     ("command", "repo", "version"),
     (
         pytest.param(
@@ -728,6 +770,25 @@ def test_apply_workflow_literals_pin_after_a_quoted_argument():
     assert changes == [("papaya-cli", "11.2.8", "12.0.0")]
     assert new_content == content.replace(
         "'papaya-cli==11.2.8'", "'papaya-cli==12.0.0'"
+    )
+
+
+def test_apply_workflow_literals_moves_every_package_of_an_npm_install():
+    """The packages of one install move together, so their peer ranges agree."""
+    content = (
+        "          npm install --no-save\n"
+        "          apricot@17.0.0\n"
+        "          apricot-config@40.0.0\n"
+    )
+    new_content, changes = vs.apply_workflow_literals(
+        content, {("npm", "apricot"): "18.0.0", ("npm", "apricot-config"): "41.0.0"}
+    )
+    assert changes == [
+        ("apricot", "17.0.0", "18.0.0"),
+        ("apricot-config", "40.0.0", "41.0.0"),
+    ]
+    assert new_content == content.replace("@17.0.0", "@18.0.0").replace(
+        "@40.0.0", "@41.0.0"
     )
 
 

@@ -77,6 +77,7 @@
 - Fix the Dependabot step of `setup-guide`, which asked to turn off a version updates toggle that GitHub replaced with the `dependabot.yml` file.
 - Fix the copy button of the docs, which dropped the continuation line of a command.
 - Fix `sync-mailmap` writing all aliases of a contributor on one line, of which git maps only the first: it now writes one line per alias.
+- Fix `sync-workflow-pins` moving only the first package of an `npm install`, past the peer range that the next packages declare for it.
 - Fix `ci-status --wait` ending when a GitHub API call hits a connection reset, a network drop, a lost route, a failed DNS lookup, a timeout, an answer cut short or a proxy's `Bad Gateway`: it now polls again.
 - Fix `ci-status` failing with `HTTP 404` on a workflow file that the checkout holds but GitHub does not: it now skips that workflow.
 - Fix `fix-vulnerable-deps` bumping a package past its cooldown without fixing any of its advisories, like when uv keeps the vulnerable release for older Pythons.

@@ -113,10 +113,18 @@ The `slug/slug@<sha>` shape only matches `owner/repo` actions, so local
 # that nothing walked forward. Its flags sit between the command and the package
 # (`--yes`, `--quiet`), so they are skipped over rather than assumed absent, and
 # the leading `-` in the flag pattern keeps it from swallowing the package name.
+_NPM_PIN = r'"?(?P<package>@?[a-z0-9-]+(?:/[a-z0-9-]+)?)@(?P<version>[0-9][0-9.]*)"?'
 _NPM_LITERAL_RE = re.compile(
-    r"(?:npm\s+(?:install|i|add)|npx)\s+(?:-{1,2}[a-z-]+\s+)*"
-    r'"?(?P<package>@?[a-z0-9-]+(?:/[a-z0-9-]+)?)@(?P<version>[0-9][0-9.]*)"?'
+    r"(?P<command>npm\s+(?:install|i|add)|npx)\s+(?:-{1,2}[a-z-]+\s+)*" + _NPM_PIN
 )
+
+# The next package of the `npm install` command of a `_NPM_LITERAL_RE` match,
+# matched from where the package before it ends. One install names its packages
+# side by side, and a folded `run: >` block can put each on a line of its own:
+# `npm install --no-save apricot@1.0.0 apricot-config@2.0.0`. Read alone, the
+# first one moves past the peer range that the others declare for it. `npx` runs
+# its first package, so the words after it are arguments, never pins.
+_NPM_NEXT_LITERAL_RE = re.compile(r"\s+(?:-{1,2}[a-z-]+\s+)*" + _NPM_PIN)
 
 # Python pins in uv/uvx commands: `uvx 'papaya-cli==11.2.8'`,
 # `--with 'pkg[extra]==1.2.3'`.
@@ -832,6 +840,28 @@ def _pypi_literal_matches(content: str) -> list[re.Match[str]]:
     return matches
 
 
+def _npm_literal_matches(content: str) -> list[re.Match[str]]:
+    """Return the match of each npm pin of an `npm install` or `npx` command.
+
+    A `_NPM_LITERAL_RE` match stops at the first package of its command. After an
+    `npm install`, each package that follows is matched with
+    `_NPM_NEXT_LITERAL_RE`, from where the package before it ends. After `npx`,
+    the words are arguments of the tool it runs.
+
+    :param content: The workflow file text.
+    :return: The matches in the order of the text. No two of them overlap.
+    """
+    matches: list[re.Match[str]] = []
+    position = 0
+    while match := _NPM_LITERAL_RE.search(content, position):
+        installs = match.group("command") != "npx"
+        while match:
+            matches.append(match)
+            position = match.end()
+            match = _NPM_NEXT_LITERAL_RE.match(content, position) if installs else None
+    return matches
+
+
 def _substitute(
     content: str,
     matches: Iterable[re.Match[str]],
@@ -840,7 +870,7 @@ def _substitute(
     """Return *content* with each of *matches* set to its *replacement*.
 
     `re.sub` for a list of matches that no single pattern finds, like the
-    output of {func}`_pypi_literal_matches`.
+    output of {func}`_pypi_literal_matches` or {func}`_npm_literal_matches`.
 
     :param content: The text the matches come from.
     :param matches: Matches of *content* in the order of the text, with no two
@@ -871,7 +901,7 @@ def find_workflow_literals(
     """
     literals = [
         WorkflowLiteral(Ecosystem.NPM, m.group("package"), m.group("version"))
-        for m in _NPM_LITERAL_RE.finditer(content)
+        for m in _npm_literal_matches(content)
     ]
     literals.extend(
         WorkflowLiteral(
@@ -1039,7 +1069,9 @@ def apply_workflow_literals(
         return _splice_group(match, "tag", new_tag)
 
     content = _GH_RELEASE_LITERAL_RE.sub(replace_release_tag, content)
-    content = _NPM_LITERAL_RE.sub(replace(Ecosystem.NPM), content)
+    content = _substitute(
+        content, _npm_literal_matches(content), replace(Ecosystem.NPM)
+    )
     content = _substitute(
         content, _pypi_literal_matches(content), replace(Ecosystem.PYPI)
     )
