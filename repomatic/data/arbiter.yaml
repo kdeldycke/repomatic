@@ -1,12 +1,12 @@
-# Bundled default arbitre configuration for repomatic.
+# Bundled default arbiter configuration for repomatic.
 # Used as a fallback when no native .github/arbitre.yaml exists.
 #
-# That file, or a [tool.arbitre] table, REPLACES this one rather than
-# layering over it: restate `profile` there, or arbitre runs its `default`
+# That file, or a [tool.arbiter] table, REPLACES this one rather than
+# layering over it: restate `profile` there, or arbiter runs its `default`
 # profile.
 #
 # The `correctness` profile runs the checks of actionlint, plus the bug
-# detectors of arbitre. The `default` profile adds security and policy
+# detectors of arbiter. The `default` profile adds security and policy
 # rules, which overlap the audits zizmor already runs on the same files.
 # https://github.com/jdx/arbitre/blob/main/docs/config.md#profiles
 profile: correctness

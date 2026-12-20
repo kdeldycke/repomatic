@@ -830,12 +830,12 @@ MATCHER_TOOLS = sorted(
     (
         pytest.param(("ruff", "0.14.0", "0.15.0"), {}, {}, 0, 0, id="pypi-tool"),
         pytest.param(
-            ("arbitre", "3.0.0", "3.1.0"),
-            {"arbitre": "3.1.0"},
-            {"arbitre": "3.1.0"},
+            ("arbiter", "3.0.0", "3.1.0"),
+            {"arbiter": "3.1.0"},
+            {"arbiter": "3.1.0"},
             1,
             1,
-            id="arbitre",
+            id="arbiter",
         ),
     ),
 )

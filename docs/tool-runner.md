@@ -109,7 +109,7 @@ All tools that support `[tool.X]` sections in `pyproject.toml`, whether natively
 
 | Tool                                                                                | Customizes                          | Section                                                                                              | Support                                                                                                                                   |
 | :---------------------------------------------------------------------------------- | :---------------------------------- | :--------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------- |
-| [arbitre](https://github.com/jdx/arbitre)                                           | Workflow linting rules              | [`[tool.arbitre]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)       | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → YAML                                     |
+| [arbiter](https://github.com/jdx/arbitre)                                           | Workflow linting rules              | [`[tool.arbiter]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)       | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → YAML                                     |
 | [biome](https://biomejs.dev)                                                        | JSON/JS formatting and linting      | [`[tool.biome]`](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml)         | [repomatic bridge](https://kdeldycke.github.io/click-extra/config-formats.html#pyproject-toml) → JSON                                     |
 | [bump-my-version](https://callowayproject.github.io/bump-my-version/)               | Version bump patterns and files     | [`[tool.bumpversion]`](https://callowayproject.github.io/bump-my-version/reference/configuration/)   | Native                                                                                                                                    |
 | [coverage.py](https://coverage.readthedocs.io/en/latest/config.html)                | Code coverage reporting             | [`[tool.coverage.*]`](https://coverage.readthedocs.io/en/latest/config.html#configuration-reference) | Native                                                                                                                                    |
@@ -132,7 +132,7 @@ See [Click Extra's inventory of `pyproject.toml`-aware tools](https://kdeldycke.
 
 If the repo has no config at all, repomatic falls back to its own bundled defaults (stored in `repomatic/data/`). These provide sensible baseline rules so that tools produce useful results even without any project-specific configuration.
 
-Tools with bundled defaults: arbitre, mdformat, ruff, yamllint, zizmor.
+Tools with bundled defaults: arbiter, mdformat, ruff, yamllint, zizmor.
 
 ```{note}
 A tool with no flag to name its config file, like mdformat or shfmt, gets its translated or bundled config written into the working directory for the length of the run. Both tools look for their config from each file's own directory up, so that config reaches only the files below the working directory. Run them from the repository that holds the files: `repomatic run` warns about each target outside it. `--verify` is not affected, because it formats copies made inside the working directory.
@@ -211,7 +211,7 @@ $ repomatic run shfmt --version 3.14.0 --checksum abc123... -- .
 
 ## Binary caching
 
-`repomatic run` downloads platform-specific binaries (arbitre, biome, gitleaks, labelmaker, lychee, etc.) from GitHub Releases. To avoid re-downloading on every invocation, binaries are cached under a platform-appropriate user cache directory:
+`repomatic run` downloads platform-specific binaries (arbiter, biome, gitleaks, labelmaker, lychee, etc.) from GitHub Releases. To avoid re-downloading on every invocation, binaries are cached under a platform-appropriate user cache directory:
 
 | Platform | Default cache path                                          |
 | :------- | :---------------------------------------------------------- |

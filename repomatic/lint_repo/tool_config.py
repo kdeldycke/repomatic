@@ -357,7 +357,7 @@ class RetiredTool:
 
 RETIRED_TOOLS: Final[tuple[RetiredTool, ...]] = (
     RetiredTool(
-        "actionlint", release="9.0.0", successor="arbitre", reads_pyproject=False
+        "actionlint", release="9.0.0", successor="arbiter", reads_pyproject=False
     ),
     RetiredTool("mypy", release="8.6.0", successor="ty", reads_pyproject=True),
 )

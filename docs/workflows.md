@@ -558,7 +558,7 @@ None of these jobs read a label config committed to the repository. `labels.toml
 
 ### ⚡ Lint GitHub Actions (`lint-github-actions`)
 
-- Lints workflow files, composite actions and the Dependabot configuration using [`arbitre`](https://github.com/jdx/arbitre), and the shell scripts of their `run:` steps with [`shellcheck`](https://github.com/koalaman/shellcheck). `repomatic run arbitre` puts the pinned, checksum-verified shellcheck on `PATH`, and registers arbitre's problem matcher so each finding annotates the line it names
+- Lints workflow files, composite actions and the Dependabot configuration using [`arbiter`](https://github.com/jdx/arbitre), and the shell scripts of their `run:` steps with [`shellcheck`](https://github.com/koalaman/shellcheck). `repomatic run arbiter` puts the pinned, checksum-verified shellcheck on `PATH`, and registers arbiter's problem matcher so each finding annotates the line it names
 - **Requires**:
   - Workflow files (`.github/workflows/**/*.{yaml,yml}`) in the repository
   - A workflow file changed by the push or pull request (a manual run has no change to read, so any workflow file in the repository qualifies)
@@ -833,12 +833,12 @@ This workflow maintains repomatic's own package source and is the one file in `.
 ### 🔼 Sync tool versions (`sync-tool-versions`)
 
 - **Upstream-only**: rewrites `repomatic/tooling/registry.py`, which exists only in this repository; downstream repos receive updated tool versions when they sync against a new repomatic release
-- Bumps every tool in the `repomatic run` registry to its latest release past the [`minimum-release-age`](configuration.md#minimum-release-age) cooldown: GitHub Releases for binary tools (arbitre, Biome, gh, gitleaks, labelmaker, lychee, oxipng, ShellCheck, shfmt, typos), the npm registry for npm tools (awesome-lint, npm, Wrangler), PyPI for the rest (bump-my-version, mdformat, Nuitka, pyproject-fmt, ruff, ty, yamllint, zizmor)
+- Bumps every tool in the `repomatic run` registry to its latest release past the [`minimum-release-age`](configuration.md#minimum-release-age) cooldown: GitHub Releases for binary tools (arbiter, Biome, gh, gitleaks, labelmaker, lychee, oxipng, ShellCheck, shfmt, typos), the npm registry for npm tools (awesome-lint, npm, Wrangler), PyPI for the rest (bump-my-version, mdformat, Nuitka, pyproject-fmt, ruff, ty, yamllint, zizmor)
 - Bumps the packages pinned *alongside* a tool in its `uvx` environment too (mdformat's plugin set), which no other updater sees
 - Reviews the PEP 740 provenance of every file of each PyPI release it bumps a tool or package to, like `sync-uv-lock` does: a release with an unattested file, after a release attested on every file, keeps the previous pin. So does a release with no attested file, after one with some
 - Recomputes the SHA-256 checksums of the binary tools it bumps in the same pass, and downloads only their artifacts, so version bump and checksum land in one PR branch
-- Verifies each download against its upstream attestation before recording its checksum, with the pinned `gh`: SLSA build provenance for arbitre, Biome and gh, the immutable release attestation for shfmt and typos. A download that does not verify fails the job, and no pull request opens
-- Refreshes the bundled arbitre problem matcher from the tag of the arbitre it pins
+- Verifies each download against its upstream attestation before recording its checksum, with the pinned `gh`: SLSA build provenance for arbiter, Biome and gh, the immutable release attestation for shfmt and typos. A download that does not verify fails the job, and no pull request opens
+- Refreshes the bundled arbiter problem matcher from the tag of the arbiter it pins
 - Runs via `uv run` against the local editable source, rewriting `repomatic/tooling/registry.py` directly
 - **Runs on**: daily schedule and manual dispatch. Daily rather than weekly because the `minimum-release-age` cooldown already delays every adoption on its own, and a release becomes eligible on whatever weekday its cooldown expires
 - **Requires**:

@@ -271,7 +271,7 @@ A Dependabot entry answers the `superseded-dependabot-updates` check, which warn
 
 An ongoing sync has the mirror-image gap on the arrays it grafts. The graft appends every item the template does not carry and retires nothing, so an entry the template *replaced* or dropped stays in the section after the sync: remove it by hand.
 
-A tool that repomatic drops leaves its section behind in the same way: no sync removes a section, and no bundled job reads it any more. `lint-repo` reports `[tool.mypy]`, since ty replaced mypy, and `[tool.actionlint]`, since arbitre replaced actionlint. mypy reads its section itself, so `[tool.mypy]` stays live while a workflow job of the repository runs mypy: `lint-repo` then reports the section as skipped and names the job.
+A tool that repomatic drops leaves its section behind in the same way: no sync removes a section, and no bundled job reads it any more. `lint-repo` reports `[tool.mypy]`, since ty replaced mypy, and `[tool.actionlint]`, since arbiter replaced actionlint. mypy reads its section itself, so `[tool.mypy]` stays live while a workflow job of the repository runs mypy: `lint-repo` then reports the section as skipped and names the job.
 
 ## `[tool.X]` bridge and tool runner
 

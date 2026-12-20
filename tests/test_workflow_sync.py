@@ -252,7 +252,7 @@ def test_no_python_literals_in_yaml(filename: str) -> None:
     block-style YAML.
 
     Kept alongside the two linter passes below, which do not subsume it.
-    arbitre rejects a leaked literal only where the workflow schema
+    arbiter rejects a leaked literal only where the workflow schema
     constrains the value it landed in (a flow mapping under `schedule:`, which
     takes a list); the same leak inside a free-form value, a `paths:` entry or
     an input default, is well-formed YAML that both linters accept. This scans
@@ -310,7 +310,7 @@ def test_generated_caller_ends_with_one_newline(filename: str) -> None:
 PINNED_CALLER_SHA = "0" * 40
 """Placeholder commit SHA for the pinned `uses:` rendering.
 
-arbitre checks the *shape* of a `uses:` reference without resolving it, so a
+arbiter checks the *shape* of a `uses:` reference without resolving it, so a
 synthetic SHA exercises that branch with no network lookup and no tie to a
 commit that has to keep existing.
 """
@@ -324,7 +324,7 @@ def _materialize_thin_callers(root: Path) -> list[str]:
     two differ in the trailing comment on the `uses:` line, so linting one
     leaves the other's rendering unchecked.
 
-    Files land under a `.github/workflows/` path because arbitre keys part
+    Files land under a `.github/workflows/` path because arbiter keys part
     of its rule set on that location.
 
     :param root: Directory to build the workflow trees under.
@@ -378,7 +378,7 @@ def test_generated_callers_pass_yamllint(tmp_path: Path) -> None:
 
 @pytest.mark.once
 @pytest.mark.real_http
-def test_generated_callers_pass_arbitre(tmp_path: Path) -> None:
+def test_generated_callers_pass_arbiter(tmp_path: Path) -> None:
     """Generated thin callers must be workflows GitHub will actually accept.
 
     Companion to the yamllint pass, and the stronger half of the pair: it
@@ -389,12 +389,12 @@ def test_generated_callers_pass_arbitre(tmp_path: Path) -> None:
     each fails at startup on the runner. For a generated caller that means
     failing in someone else's repository.
 
-    Marked `once`: it downloads the pinned arbitre binary, so one runner
+    Marked `once`: it downloads the pinned arbiter binary, so one runner
     suffices.
     """
-    skip_unless_tool_runs("arbitre")
-    assert run_tool("arbitre", extra_args=_materialize_thin_callers(tmp_path)) == 0, (
-        "arbitre rejects generated thin-caller output; its diagnostics are "
+    skip_unless_tool_runs("arbiter")
+    assert run_tool("arbiter", extra_args=_materialize_thin_callers(tmp_path)) == 0, (
+        "arbiter rejects generated thin-caller output; its diagnostics are "
         "in the captured stdout above. Fix the renderers in "
         "repomatic/github/workflow_sync.py rather than any workflow in this "
         "repository: this output only ever lands in a downstream checkout."

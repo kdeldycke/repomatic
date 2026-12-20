@@ -60,8 +60,8 @@ labels nor the anchors directives generate at build time.
 ```
 
 ```{todo}
-Set `reads_pyproject=True` on the `arbitre` entry once `arbitre` reads
-`[tool.arbitre]` from `pyproject.toml`, as asked in
+Set `reads_pyproject=True` on the `arbiter` entry once `arbiter` reads
+`[tool.arbiter]` from `pyproject.toml`, as asked in
 [jdx/arbitre#381](https://github.com/jdx/arbitre/discussions/381). Then
 comment on [rhysd/actionlint#623](https://github.com/rhysd/actionlint/issues/623),
 the same request to `actionlint`, to say that the fork supports it. Delete this
@@ -1324,7 +1324,7 @@ def _fix_myst_directives(extra_args: Sequence[str]) -> None:
 # ---------------------------------------------------------------------------
 
 CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
-    "arbitre": {
+    "arbiter": {
         (
             LINUX,
             AARCH64,
@@ -1574,7 +1574,7 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 """
 
 VERSIONS: dict[str, str] = {
-    "arbitre": "3.1.0",
+    "arbiter": "3.1.0",
     "biome": "2.6.11",
     "gh": "2.107.0",
     "gitleaks": "8.30.1",
@@ -1658,12 +1658,12 @@ def typos_params(metadata: Metadata) -> list[str]:
 # ---------------------------------------------------------------------------
 
 TOOL_REGISTRY: dict[str, ToolSpec] = {
-    "arbitre": ToolSpec(
-        name="arbitre",
+    "arbiter": ToolSpec(
+        name="arbiter",
         # Pinned by hand before it clears the cooldown, on 2026-12-25: `3.0.0`
         # renamed jactionlint, and `3.1.0` fixes a regression of the rewrite.
         version="3.1.0",
-        # arbitre also reads the config files of jactionlint and actionlint,
+        # arbiter also reads the config files of jactionlint and actionlint,
         # after its own.
         native_config_files=(
             ".github/arbitre.yaml",
@@ -1675,15 +1675,15 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         ),
         config_flag="--config-file",
         native_format=NativeFormat.YAML,
-        default_config="arbitre.yaml",
+        default_config="arbiter.yaml",
         # The bare form of `--color` means "always": single-dash options, like
         # actionlint's `-color`, exit with status 2. A `NO_COLOR` environment
         # variable still turns the colors off.
         default_flags=("--color",),
-        # arbitre lints the `run:` scripts with the shellcheck it finds on
+        # arbiter lints the `run:` scripts with the shellcheck it finds on
         # PATH, and notes on stderr each one it skips when there is none.
         path_tools=("shellcheck",),
-        problem_matcher="arbitre-matcher.json",
+        problem_matcher="arbiter-matcher.json",
         problem_matcher_url=(
             "https://raw.githubusercontent.com/jdx/arbitre/refs/tags/v{version}"
             "/.github/arbitre-matcher.json"
@@ -1696,29 +1696,29 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
                 (
                     LINUX,
                     AARCH64,
-                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbitre_{version}_linux_arm64.tar.gz",
+                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbiter_{version}_linux_arm64.tar.gz",
                 (
                     LINUX,
                     X86_64,
-                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbitre_{version}_linux_amd64.tar.gz",
+                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbiter_{version}_linux_amd64.tar.gz",
                 (
                     MACOS,
                     AARCH64,
-                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbitre_{version}_darwin_arm64.tar.gz",
+                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbiter_{version}_darwin_arm64.tar.gz",
                 (
                     MACOS,
                     X86_64,
-                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbitre_{version}_darwin_amd64.tar.gz",
+                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbiter_{version}_darwin_amd64.tar.gz",
                 (
                     WINDOWS,
                     AARCH64,
-                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbitre_{version}_windows_arm64.zip",
+                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbiter_{version}_windows_arm64.zip",
                 (
                     WINDOWS,
                     X86_64,
-                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbitre_{version}_windows_amd64.zip",
+                ): "https://github.com/jdx/arbitre/releases/download/v{version}/arbiter_{version}_windows_amd64.zip",
             },
-            checksums=CHECKSUMS["arbitre"],
+            checksums=CHECKSUMS["arbiter"],
             attestation=Attestation.PROVENANCE,
             archive_format={
                 ALL_PLATFORMS: ArchiveFormat.TAR_GZ,
@@ -1729,17 +1729,17 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             **Try it:**
 
             ```shell-session
-            $ repomatic run arbitre
+            $ repomatic run arbiter
             ```
 
-            **Minimal `[tool.arbitre]`:**
+            **Minimal `[tool.arbiter]`:**
 
             ```toml
-            [tool.arbitre]
+            [tool.arbiter]
             profile = "correctness"
             ```
 
-            arbitre, called jactionlint before `3.0.0`, started as a fork of
+            arbiter, called jactionlint before `3.0.0`, started as a fork of
             [rhysd/actionlint](https://github.com/rhysd/actionlint), which stopped
             shipping releases. Beyond the workflows, it also lints composite actions,
             the Dependabot configuration and the Actions lock file. The bundled default
@@ -1747,14 +1747,14 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             `default` profile adds security and policy rules, which overlap the audits
             of zizmor.
 
-            The `[tool.arbitre]` section is bridged to a temporary YAML config, and
+            The `[tool.arbiter]` section is bridged to a temporary YAML config, and
             replaces the bundled default whole: a table that omits `profile` runs the
             `default` profile. So does a `.github/actionlint.yaml` written for
-            actionlint, which arbitre reads when it finds no config of its own.
+            actionlint, which arbiter reads when it finds no config of its own.
 
             The pinned ShellCheck goes on `PATH` for the run, which is what lints the
             shell scripts of the `run:` steps. In GitHub Actions, repomatic also
-            registers arbitre's problem matcher, so each finding annotates the line
+            registers arbiter's problem matcher, so each finding annotates the line
             it names.
             """),
     ),
@@ -2448,7 +2448,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
 
             ShellCheck lints shell scripts. With no arguments, it lints the files
             `shfmt` formats, less the Zsh files, which ShellCheck does not support.
-            repomatic also puts it on `PATH` for `repomatic run arbitre`,
+            repomatic also puts it on `PATH` for `repomatic run arbiter`,
             which lints the `run:` scripts of the workflows with it. It reads its own
             `.shellcheckrc` and the `# shellcheck` directives of each script, so there
             is no `[tool.shellcheck]` section.
