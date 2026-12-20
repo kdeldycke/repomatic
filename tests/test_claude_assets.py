@@ -75,6 +75,7 @@ from repomatic.bundle import get_data_content
 from repomatic.components import COMPONENTS_BY_NAME, SKILL_FILENAME
 from repomatic.config import Config
 from repomatic.frontmatter import split_frontmatter
+from repomatic.release.prepare_release import CHANGELOG_PAGE_PREFIX
 from repomatic.release.self_pin import cooldown_exemption
 from repomatic.upstream import UPSTREAM_PACKAGE
 
@@ -937,7 +938,9 @@ def repository_texts() -> list[tuple[str, str]]:
     files, so the list is the same in a checkout and in an unpacked source
     distribution. A build folder, a cache and a hidden directory are skipped.
     So is a symbolic link: the bundled workflows are links, and each one is
-    read where its target lives.
+    read where its target lives. So is a changelog page, like the archive in
+    `docs/`: each released section names a command or a section as it stood in
+    that release, and stays as it was written.
     """
     paths = [PROJECT_ROOT / name for name in REPOSITORY_FILES]
     for root in REPOSITORY_ROOTS:
@@ -954,7 +957,9 @@ def repository_texts() -> list[tuple[str, str]]:
             path.read_text(encoding="UTF-8"),
         )
         for path in sorted(paths)
-        if path.suffix in TEXT_SUFFIXES and not path.is_symlink()
+        if path.suffix in TEXT_SUFFIXES
+        and not path.is_symlink()
+        and not (path.suffix == ".md" and path.name.startswith(CHANGELOG_PAGE_PREFIX))
     ]
 
 
