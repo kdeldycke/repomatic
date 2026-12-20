@@ -881,9 +881,9 @@ def test_metadata_keys_are_read_by_a_workflow(key):
     """
     workflows = sorted(WORKFLOWS_DIR.glob("*.y*ml"))
     assert workflows
-    assert any(
-        key in workflow.read_text(encoding="UTF-8") for workflow in workflows
-    ), f"No workflow reads the {key} metadata key."
+    assert any(key in workflow.read_text(encoding="UTF-8") for workflow in workflows), (
+        f"No workflow reads the {key} metadata key."
+    )
 
 
 def test_file_group_keys_are_inventory_attributes():

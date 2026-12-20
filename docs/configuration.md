@@ -269,7 +269,7 @@ dependabot.updates.github-actions = "Dependabot groups the orchard action bumps.
 
 A Dependabot entry answers the `superseded-dependabot-updates` check, which warns while `.github/dependabot.yml` asks for an update that a repomatic job runs. The `sync-repomatic` job deletes such a file when it asks for nothing else, and any entry below `dependabot` keeps it.
 
-An ongoing sync has the mirror-image gap on the arrays it grafts. The graft appends every item the template does not carry and retires nothing, so an entry the template *replaced* rather than added comes back beside its own replacement on the next sync. `lint-repo` reports the pair it can recognise: a bare `[tool.lychee] exclude` pattern the bundle has since anchored. lychee matches those entries as substrings, so the stale bare form goes on excluding every domain ending in the same suffix, which is what the anchoring was written to stop. It also reports an entry the bundle dropped outright, once the release that dropped it is on record: the sync never retires such an entry either.
+An ongoing sync has the mirror-image gap on the arrays it grafts. The graft appends every item the template does not carry and retires nothing, so an entry the template *replaced* or dropped stays in the section after the sync: remove it by hand.
 
 A tool that repomatic drops leaves its section behind in the same way: no sync removes a section, and no bundled job reads it any more. `lint-repo` reports `[tool.mypy]`, since ty replaced mypy, and `[tool.actionlint]`, since jactionlint replaced actionlint. mypy reads its section itself, so `[tool.mypy]` stays live while a workflow job of the repository runs mypy: `lint-repo` then reports the section as skipped and names the job.
 

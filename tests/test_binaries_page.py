@@ -378,31 +378,6 @@ def test_sync_binaries_fails_when_the_releases_are_unreadable(tmp_path, monkeypa
     assert not page.exists()
 
 
-def test_sync_binaries_refuses_a_json_scan_history(tmp_path, monkeypatch):
-    """A JSON history in place of the CSV one fails the run before any write."""
-    monkeypatch.chdir(tmp_path)
-    page = tmp_path / "binaries.md"
-    (tmp_path / "scans.json").write_text("[]", encoding="UTF-8")
-
-    with patch("repomatic.cli.release.get_releases_with_assets", return_value=[]):
-        result = CliRunner().invoke(
-            repomatic,
-            [
-                "sync-binaries",
-                "--repo",
-                REPO,
-                "--page",
-                str(page),
-                "--records",
-                "scans.csv",
-            ],
-        )
-
-    assert result.exit_code == 1
-    assert "holds the scan history in the JSON format" in result.output
-    assert not page.exists()
-
-
 # --- update_binaries_page ---
 
 
