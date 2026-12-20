@@ -47,12 +47,7 @@ from ..github.workflow_files import (
 from ..github.workflow_sync import canonical_workflow, extract_trigger_info
 from ..matrix.axes import KNOWN_RUNNERS, UNSTABLE_PYTHON_VERSIONS
 from ..matrix.model import PYTHON_VERSION_AXIS
-from ..metadata.core import (
-    METADATA_SUBCOMMAND,
-    REMOVED_METADATA_ALIAS,
-    RENAMED_METADATA_OPTIONS,
-    unknown_metadata_keys,
-)
+from ..metadata.core import METADATA_SUBCOMMAND, unknown_metadata_keys
 from ..metadata.output import Dialect
 from ..templating import footer_opted_out
 from ..upstream import DEFAULT_REPO
@@ -1099,9 +1094,7 @@ def check_metadata_keys(ctx: LintContext) -> list[CheckResult]:
     `show-metadata` command answers a retired key with a `UsageError`. Since
     every other job in a test workflow reaches it through `needs:`, the whole
     run dies at the first job, on the next push, from a workflow file that
-    looks freshly synced. A step still calling the `metadata` alias, which
-    `8.0.0` removed, dies the same way, and so does one passing an option that
-    `8.0.0` renamed, like `--format`.
+    looks freshly synced.
 
     That is not hypothetical: `coverage_cells` went away with the Codecov
     integration and took a downstream test workflow down with it. Failing here
@@ -1115,31 +1108,6 @@ def check_metadata_keys(ctx: LintContext) -> list[CheckResult]:
     results: list[CheckResult] = []
     for request in unknown_metadata_keys(ctx.workflows, package):
         where = f"{request.path.name}:{request.job_id}"
-        if request.removed_alias:
-            results.append(
-                CheckResult(
-                    False,
-                    f"{where} calls `{package} {REMOVED_METADATA_ALIAS}`, which"
-                    f" `8.0.0` removed, so this job fails on its next run, and"
-                    f" every job gated on it through `needs:` with it. Call"
-                    f" `{command}` instead.",
-                )
-            )
-        if request.renamed_options:
-            names = ", ".join(
-                f"`{old}` as `{RENAMED_METADATA_OPTIONS[old]}`"
-                for old in request.renamed_options
-            )
-            results.append(
-                CheckResult(
-                    False,
-                    f"{where} passes `{command}` an option that `8.0.0`"
-                    f" renamed, so this job fails on its next run, and every job"
-                    f" gated on it through `needs:` with it. Spell {names}.",
-                )
-            )
-        if request.removed_alias:
-            continue
         if request.unknown:
             names = ", ".join(f"`{key}`" for key in request.unknown)
             results.append(
@@ -1152,7 +1120,7 @@ def check_metadata_keys(ctx: LintContext) -> list[CheckResult]:
                     f" for the current set.",
                 )
             )
-        elif not request.renamed_options:
+        else:
             count = len(request.keys)
             plural = "" if count == 1 else "s"
             results.append(

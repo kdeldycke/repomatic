@@ -42,12 +42,7 @@ from repomatic.config import config_key_paths, publish_config
 from repomatic.github.event import get_github_event
 from repomatic.github.token import PatPermissionResults
 from repomatic.github.workflow_sync import _canonical
-from repomatic.metadata.core import (
-    METADATA_SUBCOMMAND,
-    Metadata,
-    _metadata_invocations,
-    _positional_keys,
-)
+from repomatic.metadata.core import Metadata, _metadata_invocations, _positional_keys
 from repomatic.release.binary import MACHINE_IDS, BinaryFormat
 from repomatic.release.verify import SHT_GNU_VERNEED
 from repomatic.tooling.binaries import ensure_binary
@@ -262,9 +257,7 @@ def requested_metadata_keys(command: str, package: str) -> list[str]:
     """Positional keys a shell command passes to the `show-metadata` subcommand.
 
     Built on the reader `unknown_metadata_keys` runs in production, for the
-    tests that hold the workflows to the keys they request. A call of the
-    removed `metadata` alias requests nothing, since the command it names no
-    longer exists.
+    tests that hold the workflows to the keys they request.
 
     :param command: The step's `run:` script, folded or literal.
     :param package: Upstream package name (like `repomatic`).
@@ -272,8 +265,7 @@ def requested_metadata_keys(command: str, package: str) -> list[str]:
     """
     return [
         key
-        for subcommand, arguments in _metadata_invocations(command, package)
-        if subcommand == METADATA_SUBCOMMAND
+        for arguments in _metadata_invocations(command, package)
         for key in _positional_keys(arguments)
     ]
 

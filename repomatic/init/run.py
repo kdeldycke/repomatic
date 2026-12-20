@@ -69,13 +69,7 @@ from ..http import get_bytes
 from ..lint_repo.context import LintContext
 from ..lint_repo.pins import check_registry_pin_cooldown
 from ..lint_repo.tool_config import DEPENDABOT_DECLINED_PATH
-from ..metadata.core import (
-    METADATA_SUBCOMMAND,
-    REMOVED_METADATA_ALIAS,
-    RENAMED_METADATA_OPTIONS,
-    Metadata,
-    unknown_metadata_keys,
-)
+from ..metadata.core import METADATA_SUBCOMMAND, Metadata, unknown_metadata_keys
 from ..pyproject import (
     is_python_package,
     is_python_project,
@@ -1222,9 +1216,7 @@ def _check_metadata_keys(run: _InitRun, version: str) -> None:
     A workflow reaches the toolkit's metadata through a `run:` command naming
     the keys it wants, and an unknown key is a hard `UsageError`. So retiring a
     key breaks every downstream workflow still asking for it, at the first push
-    after the adoption, in the job every other job hangs off. A call of the
-    `metadata` alias, which `8.0.0` removed, breaks the same way, and is warned
-    about the same way. So does an option `8.0.0` renamed, like `--format`.
+    after the adoption, in the job every other job hangs off.
 
     Reads the workflows through
     {func}`~repomatic.metadata.core.unknown_metadata_keys`, the scan the
@@ -1260,32 +1252,11 @@ def _check_metadata_keys(run: _InitRun, version: str) -> None:
     command = f"{package} {METADATA_SUBCOMMAND}"
     release = version.removeprefix("v")
     unknown: dict[Path, set[str]] = {}
-    removed_alias: set[Path] = set()
-    renamed: dict[Path, set[str]] = {}
     workflows = parse_workflow_texts(run.workflow_texts())
     for request in unknown_metadata_keys(workflows, package):
         unknown.setdefault(request.path, set()).update(request.unknown)
-        if request.removed_alias:
-            removed_alias.add(request.path)
-        if request.renamed_options:
-            renamed.setdefault(request.path, set()).update(request.renamed_options)
     for target in sorted(unknown):
         label = run.label(target)
-        if target in removed_alias:
-            run.result.warn(
-                f"{label} calls `{package} {REMOVED_METADATA_ALIAS}`, an alias"
-                f" {package} `8.0.0` removed. The job will fail; call"
-                f" `{command}` instead."
-            )
-        if target in renamed:
-            names = ", ".join(
-                f"`{old}` as `{RENAMED_METADATA_OPTIONS[old]}`"
-                for old in sorted(renamed[target])
-            )
-            run.result.warn(
-                f"{label} passes `{command}` an option {package} `8.0.0`"
-                f" renamed. The job will fail; spell {names}."
-            )
         if unknown[target]:
             run.result.warn(
                 f"{label} asks `{command}` for"

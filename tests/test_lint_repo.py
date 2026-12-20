@@ -4750,20 +4750,15 @@ def _metadata_step(command):
         ),
         # Downstream spelling: the CLI comes from a pinned uvx environment.
         pytest.param(
-            "uvx --no-progress 'repomatic==7.11.0' show-metadata --format github-json"
+            "uvx --no-progress 'repomatic==8.6.0' show-metadata"
+            " --output-format github-json"
             ' --output "$GITHUB_OUTPUT" cli_scripts package_name',
             ["cli_scripts", "package_name"],
             id="uvx-pinned",
         ),
-        # The alias 8.0.0 removed requests nothing: the command it names is gone.
-        pytest.param(
-            "repomatic metadata --format github-json current_version",
-            [],
-            id="removed-alias",
-        ),
         # An option's value is never a key, whether attached or separate.
         pytest.param(
-            "repomatic show-metadata --format=json current_version",
+            "repomatic show-metadata --output-format=json current_version",
             ["current_version"],
             id="inline-option-value",
         ),
@@ -4824,62 +4819,6 @@ def test_metadata_keys_flags_a_retired_key():
     assert "show-metadata --list-keys" in failures[0].message
 
 
-@pytest.mark.parametrize(
-    "command",
-    (
-        pytest.param("repomatic metadata cli_scripts", id="with-keys"),
-        pytest.param("uvx 'repomatic==7.11.0' metadata", id="without-keys"),
-    ),
-)
-def test_metadata_keys_flags_the_removed_alias(command):
-    """A step calling the `metadata` alias fails the lint, naming `show-metadata`.
-
-    `8.0.0` removed the alias, so the call dies whatever keys it passes, and
-    even when it passes none.
-    """
-    ctx = _workflows(ci=_metadata_step(command))
-    (failure,) = [r for r in check_metadata_keys(ctx) if r.passed is False]
-    assert "`repomatic metadata`" in failure.message
-    assert "`repomatic show-metadata`" in failure.message
-
-
-@pytest.mark.parametrize(
-    "command",
-    (
-        pytest.param(
-            "uvx 'repomatic==8.0.0' show-metadata --format github-json test_matrix",
-            id="separate-value",
-        ),
-        pytest.param(
-            "uvx 'repomatic==8.0.0' show-metadata --format=json", id="inline-value"
-        ),
-    ),
-)
-def test_metadata_keys_flags_a_renamed_option(command):
-    """A step passing `--format` fails the lint, naming `--output-format`.
-
-    `8.0.0` renamed the option, so the call dies at its first job whatever keys
-    it asks for, and even when it asks for none.
-    """
-    ctx = _workflows(ci=_metadata_step(command))
-    results = check_metadata_keys(ctx)
-    (failure,) = [r for r in results if r.passed is False]
-    assert "`--format` as `--output-format`" in failure.message
-    # A step that fails is never also reported as passing.
-    assert all(r.passed is False for r in results)
-
-
-def test_metadata_keys_flags_a_renamed_option_beside_a_retired_key():
-    """Each fault of one step is reported, so one fix does not uncover another."""
-    ctx = _workflows(
-        ci=_metadata_step("repomatic show-metadata --format json coverage_cells")
-    )
-    messages = [r.message for r in check_metadata_keys(ctx) if r.passed is False]
-    assert len(messages) == 2
-    assert any("`--output-format`" in message for message in messages)
-    assert any("`coverage_cells`" in message for message in messages)
-
-
 def test_metadata_keys_accepts_current_keys():
     """Keys the command still answers raise nothing."""
     ctx = _workflows(
@@ -4900,8 +4839,6 @@ def test_metadata_value_options_match_the_command():
     `check_metadata_keys` cannot import the CLI to ask (see
     `METADATA_VALUE_OPTIONS`), so the list is pinned here instead: an option
     gaining a value would otherwise make the lint read that value as a key.
-    The list may hold more, since a workflow pinned to an older release still
-    spells that release's options.
     """
     declared = {
         opt
@@ -4910,7 +4847,7 @@ def test_metadata_value_options_match_the_command():
         for opt in (*param.opts, *param.secondary_opts)
         if opt.startswith("-")
     }
-    assert declared <= set(METADATA_VALUE_OPTIONS)
+    assert declared == set(METADATA_VALUE_OPTIONS)
 
 
 def test_metadata_keys_covers_every_workflow_of_this_repo():

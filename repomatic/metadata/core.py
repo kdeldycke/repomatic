@@ -239,7 +239,6 @@ def all_metadata_keys() -> frozenset[str]:
 
 
 METADATA_VALUE_OPTIONS: frozenset[str] = frozenset((
-    "--format",
     "-o",
     "--output",
     "--output-format",
@@ -248,9 +247,7 @@ METADATA_VALUE_OPTIONS: frozenset[str] = frozenset((
 """Options on the `show-metadata` command consuming the token that follows them.
 
 Needed by {func}`unknown_metadata_keys` to tell a positional key from an
-option's value while reading a workflow's `run:` line. `--format` is the
-spelling of releases before `8.0.0`, kept so that a workflow pinned to one of
-them still parses.
+option's value while reading a workflow's `run:` line.
 
 Listed here rather than derived, and pinned against the real command by
 repomatic's own test suite, so an option added later cannot quietly turn its
@@ -259,22 +256,6 @@ value into a token the lint reports as an unknown key.
 
 METADATA_SUBCOMMAND: Final[str] = "show-metadata"
 """The subcommand that prints the metadata keys a workflow asks for."""
-
-REMOVED_METADATA_ALIAS: Final[str] = "metadata"
-"""The alias of {data}`METADATA_SUBCOMMAND` that `8.0.0` removed.
-
-A workflow still calling it fails at its first job, so the readers below
-recognize it in order to report it.
-"""
-
-RENAMED_METADATA_OPTIONS: Final[dict[str, str]] = {"--format": "--output-format"}
-"""Options of {data}`METADATA_SUBCOMMAND` that `8.0.0` renamed, mapped to the new name.
-
-The command rejects the old spelling with a `UsageError`, so a workflow still
-passing one fails at its first job, like a call of the removed alias. Header-only
-sync never reads the job body holding the call, so the readers below recognize
-the old spelling in order to report it.
-"""
 
 _METADATA_KEY_TOKEN: Final = re.compile(r"^[a-z][a-z0-9_]*$")
 """Shape of a metadata key, used to tell one from a neighbouring shell token.
@@ -301,21 +282,17 @@ metadata keys.
 """
 
 
-def _metadata_invocations(
-    command: str, package: str
-) -> Iterator[tuple[str, list[str]]]:
-    """Yield each call of the metadata subcommand in a `run:` script.
+def _metadata_invocations(command: str, package: str) -> Iterator[list[str]]:
+    """Yield the arguments of each call of the metadata subcommand in a script.
 
     Handles both spellings in use, the upstream
     `uv run -- repomatic show-metadata …` and the downstream
     `uvx 'repomatic==1.2.3' show-metadata …`, by looking for the subcommand
-    after any token naming the package. The removed {data}`REMOVED_METADATA_ALIAS`
-    spelling is recognized too, so a caller can report it.
+    after any token naming the package.
 
     :param command: The step's `run:` script, folded or literal.
     :param package: Upstream package name (like `repomatic`).
-    :return: `(subcommand, arguments)` per call, the arguments stopping at the
-        first shell operator.
+    :return: The arguments of each call, stopping at the first shell operator.
     """
     # A literal block scalar holds a whole script: read it a line at a time so
     # a later command's words cannot be mistaken for this one's arguments.
@@ -329,13 +306,13 @@ def _metadata_invocations(
             continue
         seen_package = False
         for index, token in enumerate(tokens):
-            if seen_package and token in (METADATA_SUBCOMMAND, REMOVED_METADATA_ALIAS):
+            if seen_package and token == METADATA_SUBCOMMAND:
                 arguments: list[str] = []
                 for argument in tokens[index + 1 :]:
                     if argument in _SHELL_OPERATORS:
                         break
                     arguments.append(argument)
-                yield token, arguments
+                yield arguments
                 break
             if token == package or token.startswith(f"{package}=="):
                 seen_package = True
@@ -354,7 +331,7 @@ def _positional_keys(arguments: list[str]) -> list[str]:
             skip_next = False
             continue
         if token.startswith("-"):
-            # `--format=json` carries its value inline, consuming nothing.
+            # `--output-format=json` carries its value inline, consuming nothing.
             skip_next = "=" not in token and token in METADATA_VALUE_OPTIONS
             continue
         if _METADATA_KEY_TOKEN.match(token):
@@ -379,12 +356,6 @@ class MetadataRequest(NamedTuple):
     unknown: tuple[str, ...]
     """The requested keys this version does not emit, sorted."""
 
-    removed_alias: bool
-    """Whether the step calls the {data}`REMOVED_METADATA_ALIAS` spelling."""
-
-    renamed_options: tuple[str, ...] = ()
-    """The {data}`RENAMED_METADATA_OPTIONS` the step still passes, sorted."""
-
 
 def unknown_metadata_keys(
     workflows: Mapping[Path, Mapping[str, Any]], package: str
@@ -397,8 +368,7 @@ def unknown_metadata_keys(
     :param workflows: Parsed workflow documents, keyed by path.
     :param package: Upstream package name (like `repomatic`).
     :return: One entry per step that calls the metadata subcommand with keys,
-        or that calls the removed alias or passes a renamed option at all, in
-        workflow order. A step requesting only valid keys is listed with no
+        in workflow order. A step requesting only valid keys is listed with no
         unknown key.
     """
     valid = all_metadata_keys()
@@ -407,19 +377,12 @@ def unknown_metadata_keys(
         command = step.get("run")
         if not isinstance(command, str):
             continue
-        keys: list[str] = []
-        removed_alias = False
-        renamed: set[str] = set()
-        for subcommand, arguments in _metadata_invocations(command, package):
-            removed_alias |= subcommand == REMOVED_METADATA_ALIAS
-            keys.extend(_positional_keys(arguments))
-            # `--format=json` names the option before its inline value.
-            renamed.update(
-                name
-                for name in (argument.split("=", 1)[0] for argument in arguments)
-                if name in RENAMED_METADATA_OPTIONS
-            )
-        if not keys and not removed_alias and not renamed:
+        keys = [
+            key
+            for arguments in _metadata_invocations(command, package)
+            for key in _positional_keys(arguments)
+        ]
+        if not keys:
             continue
         requests.append(
             MetadataRequest(
@@ -427,8 +390,6 @@ def unknown_metadata_keys(
                 job_id=job_id,
                 keys=tuple(keys),
                 unknown=tuple(sorted(set(keys) - valid)),
-                removed_alias=removed_alias,
-                renamed_options=tuple(sorted(renamed)),
             )
         )
     return requests

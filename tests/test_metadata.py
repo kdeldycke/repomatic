@@ -2672,7 +2672,6 @@ def test_unknown_metadata_keys_reads_every_step():
                     "steps": [
                         {"run": "uvx 'repomatic==8.0.0' show-metadata package_name"},
                         {"run": "repomatic show-metadata harvest_yield is_bot"},
-                        {"run": "repomatic metadata"},
                         {"run": "echo show-metadata"},
                         {"uses": "actions/checkout"},
                     ]
@@ -2681,15 +2680,10 @@ def test_unknown_metadata_keys_reads_every_step():
         }
     }
     assert unknown_metadata_keys(workflows, "repomatic") == [
-        MetadataRequest(Path("ci.yaml"), "metadata", ("package_name",), (), False),
+        MetadataRequest(Path("ci.yaml"), "metadata", ("package_name",), ()),
         MetadataRequest(
-            Path("ci.yaml"),
-            "metadata",
-            ("harvest_yield", "is_bot"),
-            ("harvest_yield",),
-            False,
+            Path("ci.yaml"), "metadata", ("harvest_yield", "is_bot"), ("harvest_yield",)
         ),
-        MetadataRequest(Path("ci.yaml"), "metadata", (), (), True),
     ]
 
 
