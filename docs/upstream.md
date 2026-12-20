@@ -266,7 +266,7 @@ Pull requests and issues still pending upstream.
 
 - [`lychee#1772` - Suggest alternative frontend services from LibRedirect](https://github.com/lycheeverse/lychee/issues/1772)
 
-- [`mdformat#599` - Backslash escapes and entities are deleted from image `alt` text](https://github.com/hukkin/mdformat/issues/599): `markdown-it-py` `4.3.0` fixed the cause, so `repomatic run mdformat` keeps both characters once the cooldown admits that release. See [A known mdformat defect](tool-runner.md#a-known-mdformat-defect).
+- [`mdformat#599` - Backslash escapes and entities are deleted from image `alt` text](https://github.com/hukkin/mdformat/issues/599): `markdown-it-py` `4.3.0` fixed the cause, and `repomatic run mdformat` resolves that release and keeps both characters. The issue stays open: it does not say yet that `4.3.0` fixes it. See [A known mdformat defect](tool-runner.md#a-known-mdformat-defect).
 
 - [`mdformat#414` - Alt text wrapped in grave marks is deleted](https://github.com/hukkin/mdformat/issues/414): the `format-markdown` job deletes the code span from the alt text of every image it formats. `markdown-it-py` `4.3.0` keeps the span, but the renderer of mdformat still drops it. See [A known mdformat defect](tool-runner.md#a-known-mdformat-defect).
 
