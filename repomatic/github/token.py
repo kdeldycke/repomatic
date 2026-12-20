@@ -89,11 +89,12 @@ def _classify_pat_error(error: GhCommandError, missing_permission_msg: str) -> s
 
     Returns the canonical "missing permission" message only for an `HTTP 403`
     (the unambiguous signature of a token lacking the relevant scope). For any
-    other failure mode (401 from an auth incident, 5xx from GitHub, network
-    errors) the actual error is surfaced so operators see the real cause
-    instead of being misled toward PAT scopes that are already correct. A
+    other failure mode (401 from an auth incident, network errors) the actual
+    error is surfaced so operators see the real cause instead of being misled
+    toward PAT scopes that are already correct. A
     [githubstatus.com](https://www.githubstatus.com) annotation is appended
-    when an incident is active.
+    when an incident is active. A failure that may pass later, like a rate
+    limit or a 5xx, never gets here: {meth}`PatProbe.run` skips the probe.
 
     :param error: The failure raised by {func}`~repomatic.github.gh.run_gh_command`.
     :param missing_permission_msg: Message to return when the failure is
@@ -110,8 +111,8 @@ def _classify_pat_error(error: GhCommandError, missing_permission_msg: str) -> s
 class PatProbe(NamedTuple):
     """One fine-grained PAT permission probe.
 
-    A read-only API call whose `HTTP 403` unambiguously identifies the
-    missing fine-grained permission. Rows live in
+    A read-only API call whose `HTTP 403`, outside a rate limit, identifies
+    the missing fine-grained permission. Rows live in
     {data}`PAT_PERMISSION_PROBES`.
     """
 
@@ -142,8 +143,13 @@ class PatProbe(NamedTuple):
     def run(self, repo: str) -> CheckResult:
         """Run this probe against *repo*.
 
+        GitHub also answers `HTTP 403` to a call past its rate limit, which
+        says nothing of the token. So a failure that may pass later, like a
+        rate limit, a 5xx or a timeout, skips the probe instead of failing it.
+
         :param repo: Repository in `owner/repo` format.
-        :return: A passing result, or a failing one that names the cause.
+        :return: A passing result, a failing one that names the cause, or a
+            skipped one when the call may pass later.
         """
         try:
             run_gh_command(["api", self.endpoint.format(repo=repo), "--silent"])
@@ -151,6 +157,12 @@ class PatProbe(NamedTuple):
             if self.not_found and exc.status == 404:
                 return CheckResult(
                     False, with_status_annotation(self.not_found.format(repo=repo))
+                )
+            if exc.transient:
+                return CheckResult(
+                    None,
+                    f"{self.name}: probe skipped, as the call may pass later:"
+                    f" {str(exc).strip()}",
                 )
             return CheckResult(
                 False,
@@ -228,11 +240,15 @@ class PatPermissionResults(UserDict[str, CheckResult]):
     """
 
     def failed(self) -> list[tuple[str, str]]:
-        """Return `(field, message)` pairs for each failed probe."""
+        """Return `(field, message)` pairs for each failed probe.
+
+        A skipped probe is not a failure: its answer said nothing of the
+        permission.
+        """
         return [
             (field, result.message)
             for field, result in self.items()
-            if not result.passed
+            if result.passed is False
         ]
 
 
@@ -299,7 +315,8 @@ def check_pat_repository_scope(repo: str) -> CheckResult:
     - **2xx**: the token covers that repository too. Fail, and name it.
     - **HTTP 403**: the token is refused there. The check passes once a probe
       was refused and none answered.
-    - **Anything else** (404, 5xx, network): indeterminate for that repository.
+    - **Anything else** (404, 5xx, a rate limit, network): indeterminate for
+      that repository. GitHub also answers a rate limit with a `403`.
 
     ```{note}
     Only a 2xx fails the check, so it never reports a token limited to this
@@ -364,7 +381,7 @@ def check_pat_repository_scope(repo: str) -> CheckResult:
         try:
             run_gh_command(["api", endpoint.format(repo=other), "--silent"])
         except GhCommandError as exc:
-            if exc.status == 403:
+            if exc.status == 403 and not exc.transient:
                 refused += 1
             continue
         msg = (

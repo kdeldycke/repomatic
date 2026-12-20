@@ -237,6 +237,28 @@ def test_pat_check_non_403_surfaces_raw_error():
         assert "Update the PAT" not in msg
 
 
+@pytest.mark.parametrize(
+    "stderr",
+    (
+        pytest.param(
+            "gh: API rate limit exceeded for user ID 7. (HTTP 403)", id="primary-limit"
+        ),
+        pytest.param(
+            "gh: You have exceeded a secondary rate limit. (HTTP 403)",
+            id="secondary-limit",
+        ),
+        pytest.param("Bad Gateway (HTTP 502)", id="server-error"),
+    ),
+)
+def test_pat_probe_skips_a_call_that_may_pass_later(stderr):
+    """A rate limit or a server error says nothing of the token: the probe skips."""
+    with patch("repomatic.github.token.run_gh_command") as mock_gh:
+        mock_gh.side_effect = GhCommandError(stderr)
+        passed, msg = PAT_PERMISSION_PROBES[2].run("owner/repo")
+    assert passed is None
+    assert "Update the PAT" not in msg
+
+
 def test_pat_check_annotates_with_github_status_incident():
     """An active githubstatus.com incident is appended to the failure message."""
     with (
@@ -286,6 +308,7 @@ def test_pat_permission_results_name_the_failed_fields():
         contents=CheckResult(True, "Contents: token has access"),
         issues=CheckResult(False, "Token lacks issues."),
         pull_requests=CheckResult(False, "Token lacks pull requests."),
+        vulnerability_alerts=CheckResult(None, "Dependabot alerts: probe skipped."),
     )
     assert results.failed() == [
         ("issues", "Token lacks issues."),
@@ -295,6 +318,9 @@ def test_pat_permission_results_name_the_failed_fields():
 
 REFUSED = "Resource not accessible by personal access token (HTTP 403)"
 """What `gh` reports when a token asks a repository it does not cover."""
+
+RATE_LIMITED = "gh: API rate limit exceeded for user ID 7. (HTTP 403)"
+"""What `gh` reports when GitHub refuses a call past the rate limit."""
 
 
 def _gh_api_stand_in(args: list[str], answers: Mapping[str, str | None]) -> str:
@@ -384,6 +410,12 @@ def test_pat_repository_scope_probes_an_endpoint_only_its_token_reads():
             None,
             "no probe got a clear answer",
             id="no-clear-answer",
+        ),
+        pytest.param(
+            {"orchard/apricot": None, "orchard/cherry": RATE_LIMITED},
+            None,
+            "no probe got a clear answer",
+            id="rate-limited",
         ),
         pytest.param(
             {"orchard/apricot": REFUSED, "orchard/cherry": None},
