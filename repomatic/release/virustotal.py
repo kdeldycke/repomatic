@@ -518,21 +518,10 @@ def load_scan_records(path: Path) -> list[ScanRecord]:
 
     :param path: Path to the CSV file.
     :return: The records, or an empty list when the file does not exist.
-    :raises ValueError: When the file exists but cannot be parsed, or when it
-        does not exist but a JSON history sits beside it. Loud on purpose: a
-        history must never be silently clobbered by the next
-        {func}`upsert_scan_records` write, and a JSON one is the store of a
-        release older than `7.13.0`, which nothing reads any more.
+    :raises ValueError: When the file exists but cannot be parsed. Loud on
+        purpose: a history must never be silently clobbered by the next
+        {func}`upsert_scan_records` write.
     """
-    legacy = path.with_suffix(".json")
-    if not path.exists() and legacy.exists():
-        msg = (
-            f"{legacy} holds the scan history in the JSON format of releases"
-            f" older than 7.13.0, and {path} does not exist. Convert it to CSV"
-            f" with the columns {', '.join(SCAN_HEADERS)}, or delete it to"
-            " start a new history."
-        )
-        raise ValueError(msg)
     return load_records(path, ScanRecord.from_row, "scan records file")
 
 

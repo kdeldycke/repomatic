@@ -211,21 +211,6 @@ def test_load_scan_records_missing_file(tmp_path):
     assert load_scan_records(tmp_path / "missing.csv") == []
 
 
-def test_load_scan_records_refuses_a_lone_json_history(tmp_path):
-    """A history only stored as JSON is reported, never silently replaced."""
-    (tmp_path / "scans.json").write_text("[]", encoding="UTF-8")
-    with pytest.raises(ValueError, match=r"7\.13\.0"):
-        load_scan_records(tmp_path / "scans.csv")
-
-
-def test_load_scan_records_ignores_json_beside_the_csv(tmp_path, sample_records):
-    """Once the CSV exists, a stale JSON beside it is inert."""
-    path = tmp_path / "scans.csv"
-    upsert_scan_records(path, sample_records)
-    (tmp_path / "scans.json").write_text("[]", encoding="UTF-8")
-    assert len(load_scan_records(path)) == len(sample_records)
-
-
 def test_load_scan_records_malformed(tmp_path):
     """A corrupt history file raises instead of being silently clobbered."""
     path = tmp_path / "scans.csv"
