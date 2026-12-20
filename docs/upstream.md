@@ -282,6 +282,8 @@ Pull requests and issues still pending upstream.
   When `sync-tool-versions` moves the `mdformat-web` pin past `0.2.0`, run the reproducer from [hukkin/mdformat-web#8](https://github.com/hukkin/mdformat-web/issues/8) through `repomatic run mdformat`. Then update this entry to match the result.
   ```
 
+- [`Nuitka#4235` - Every C file misses `ccache` after a Nuitka release change on Linux](https://github.com/Nuitka/Nuitka/issues/4235): the first Linux build of each target after the Nuitka pin moves misses every file. See [Compile caching](nuitka.md#compile-caching).
+
 - [`py-walk#11` - `py-walk` maintenance status](https://github.com/pacha/py-walk/issues/11): `sly`, the only dependency of `py-walk`, is retired, and `py-walk` has had no commit since 2024-10-26. repomatic reads its ignore files through `py-walk`: see [`repomatic.file_inventory`](repomatic.file_inventory.md).
 
 - [`py-walk#10` - fix: read the pattern file as UTF-8 instead of the locale encoding](https://github.com/pacha/py-walk/pull/10): `get_parser_from_file` decodes the pattern file with the locale encoding. repomatic reads its ignore files as UTF-8 itself, and parses them with `get_parser_from_text`: see [`repomatic.file_inventory`](repomatic.file_inventory.md).
