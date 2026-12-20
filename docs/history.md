@@ -29,3 +29,7 @@ The package was `gha-utils` on PyPI and `kdeldycke/workflows` on GitHub until th
 ## Back to where it started
 
 Dependency management came full circle. The Dependabot config from the third commit was [replaced by Renovate](https://github.com/kdeldycke/repomatic/commit/046eec2723864430dddac8a19452e8fcb0cac8bb) in `5.0.0` (January 2026), and `7.0.0` (July 2026) removed Renovate too, in favor of `sync-deps` and its sibling updaters running as ordinary CLI commands. After four and a half years, the third-party bot that shipped before the first release is gone, and the repository updates itself.
+
+## Skills, a plugin and a domain
+
+`5.13.0` (February 2026) bundled the first Claude Code skills: slash commands that wrap the CLI. `7.6.0` (August 2026) published the skills and agents as a Claude Code plugin. Nine days later, `7.13.0` moved the documentation to a domain of its own, [repomatic.net](https://repomatic.net), which `9.0.0` serves from a Cloudflare Worker.
