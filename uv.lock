@@ -969,7 +969,7 @@ docs = ">=3.14"
 [package.metadata]
 requires-dist = [
     { name = "click-extra", specifier = ">=10" },
-    { name = "extra-platforms", specifier = ">=14" },
+    { name = "extra-platforms", specifier = ">=15" },
     { name = "packaging", specifier = ">=20" },
     { name = "py-walk", specifier = ">=0.3.3" },
     { name = "pyproject-metadata", specifier = ">=0.9" },

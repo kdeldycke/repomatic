@@ -86,9 +86,9 @@ dependencies = [
   # below it, cache.py, cloudflare/api.py and release/binaries_page.py fail to
   # import.
   "click-extra>=10",
-  # extra-platforms 14.0 is the oldest release that click-extra 10.0, the floor
-  # above, accepts: no lower floor can install beside it.
-  "extra-platforms>=14",
+  # extra-platforms 15.0 adds machine_architecture(), which tooling/registry.py
+  # imports to pick the tool binary of the machine: below it, that import fails.
+  "extra-platforms>=15",
   # packaging 20 added the major and minor aliases of Version, which
   # metadata/project.py compares to decide whether a version bump is allowed.
   "packaging>=20",

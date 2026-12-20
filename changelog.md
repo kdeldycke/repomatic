@@ -20,6 +20,7 @@
 - Add the `repomatic-blame-ignore` skill, which writes the first `.git-blame-ignore-revs` of a repository.
 - Add `[tool.repomatic] site.path-prefix` and `cloudflare-workers --nest`, which serve a Cloudflare Workers site under a folder of its host through a route on its own Worker, its `_redirects` and `_headers` rules included.
 - Raise the `wcmatch` floor to `10.1`, the first release with the `fnmatch.compile()` that the `path-filter-*` checks of `lint-repo` call.
+- Raise the `extra-platforms` floor to `15.0`, the first release with the `machine_architecture()` that `repomatic run` reads to pick a tool binary.
 - `cloudflare-workers --deploy` now warns when it cannot read the expiry of its API token.
 - `repomatic init --delete-unmodified`, which the `sync-repomatic` job passes, now deletes a `dependabot.yml` that asks only for updates repomatic jobs run.
 - `repomatic init` now writes a new `[tool.*]` section at the place `pyproject-fmt` sorts it to, instead of after the last table.

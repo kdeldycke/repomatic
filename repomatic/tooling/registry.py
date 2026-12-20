@@ -80,7 +80,6 @@ from inspect import cleandoc
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote, urlsplit
 
-import extra_platforms
 import tomlrt
 import yaml
 from click_extra import ColumnSpec, TableFormat, render_table
@@ -94,8 +93,8 @@ from extra_platforms import (
     Architecture,
     Group,
     Platform,
-    current_architecture,
     current_platform,
+    machine_architecture,
 )
 from packaging.requirements import Requirement
 
@@ -284,20 +283,6 @@ member of `LINUX`, so it reaches a family-wide key through step 2.
 """
 
 
-def _machine_architecture() -> Architecture:
-    """The architecture a downloaded binary runs on: the one of the machine.
-
-    `extra-platforms` `15.0.0` makes `current_architecture()` describe the
-    interpreter, and adds `machine_architecture()`: an x64 Python emulated on
-    Windows for ARM must still fetch ARM64 tools. Older releases already read the
-    machine with `current_architecture()`.
-    """
-    detect: Callable[[], Architecture] = getattr(
-        extra_platforms, "machine_architecture", current_architecture
-    )
-    return detect()
-
-
 class ToolBackend(Enum):
     """How a registry tool is delivered and executed.
 
@@ -429,20 +414,16 @@ class BinarySpec:
     def resolve_platform(self) -> PlatformKey:
         """Match the current environment against registered platform keys.
 
-        Uses `current_platform()` and the architecture of the machine from
-        extra-platforms, inheriting its full detection heuristics.
-
-        ```{todo}
-        Import `machine_architecture` from `extra_platforms` and drop the
-        `_machine_architecture()` fallback once the `extra-platforms` floor in
-        `pyproject.toml` reaches `15.0.0`.
-        ```
+        Uses `current_platform()` and `machine_architecture()` from
+        extra-platforms, inheriting its full detection heuristics. The machine,
+        not the interpreter, decides: an x64 Python emulated on Windows for ARM
+        still fetches ARM64 tools.
 
         :return: The matching {data}`PlatformKey`.
         :raises UnsupportedPlatformError: If no key matches the current
             environment.
         """
-        arch = _machine_architecture()
+        arch = machine_architecture()
         plat = current_platform()
 
         # Pass 1: exact Platform match (highest priority).
