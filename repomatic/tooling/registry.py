@@ -990,6 +990,22 @@ class ToolSpec:
     disambiguation.
     """
 
+    findings_exit_code: int | None = None
+    """Exit code the tool returns when it finished and left findings it does not fix.
+
+    A fixer applies each fix it can, then exits non-zero on what is left for a
+    human, like an ambiguous typo with two suggestions. In a CI job, that exit
+    stops the job before a later step publishes the fixes of the run.
+    `repomatic run --no-fail-on-findings` reports a run that exits with this code
+    as a success, so the job can publish first and fail in a later step. See
+    {meth}`left_findings`.
+
+    Declare it only for a tool that keeps this code for its findings: a usage
+    error, a config error or a crash must exit with another code, which still
+    fails the run. `None` for a tool that shares one code between its findings
+    and its errors, like mdformat, shfmt and Biome, which exit `1` for both.
+    """
+
     binary: BinarySpec | None = None
     """Platform-specific binary download spec. When set, the tool is downloaded
     as a binary instead of installed via `uvx` or `uv run`.
@@ -1223,6 +1239,17 @@ class ToolSpec:
         """
         return bool(self.post_process) and any(
             flag in extra_args for flag in self.check_flags
+        )
+
+    def left_findings(self, exit_code: int) -> bool:
+        """Whether *exit_code* reports a finished run that left findings to fix by hand.
+
+        :param exit_code: The exit code of one run of the tool.
+        :return: `True` only for the {attr}`findings_exit_code` of a tool that
+            declares one.
+        """
+        return self.findings_exit_code is not None and (
+            exit_code == self.findings_exit_code
         )
 
 
@@ -2586,6 +2613,11 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         # the list for those paths too.
         default_flags=("--force-exclude", "--write-changes"),
         computed_params=typos_params,
+        # typos exits 2 when it leaves a typo it cannot fix, like an ambiguous
+        # suggestion, and 1 or a sysexits code on any error. Its source keeps 2
+        # apart on purpose
+        # (https://github.com/crate-ci/typos/blob/530a344fe896d73d3051f14d9985d10463c95fba/crates/typos-cli/src/bin/typos-cli/main.rs#L348-L358).
+        findings_exit_code=2,
         binary=BinarySpec(
             urls={
                 (
@@ -2936,6 +2968,15 @@ def tool_reference() -> str:
         if spec.ci_flags:
             ci_str = " ".join(f"`{f}`" for f in spec.ci_flags)
             lines.extend((f"**CI flags:** {ci_str}", ""))
+
+        if spec.findings_exit_code is not None:
+            lines.extend((
+                (
+                    f"**Findings exit code:** `{spec.findings_exit_code}`, which"
+                    " `--no-fail-on-findings` reports as a success"
+                ),
+                "",
+            ))
 
         if spec.default_config:
             data_url = (

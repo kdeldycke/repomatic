@@ -184,6 +184,14 @@ def test_tool_spec_integrity(name, spec):
             f"{name}: check_flags set without a post_process callback"
         )
 
+    # A findings code reports a run that left work for a human, so it is never
+    # the code of a clean run, nor the code that announces a rewrite.
+    if spec.findings_exit_code is not None:
+        assert spec.findings_exit_code != 0, f"{name}: findings_exit_code is 0"
+        assert spec.findings_exit_code != spec.rewrite_exit_code, (
+            f"{name}: findings_exit_code equals rewrite_exit_code"
+        )
+
     # computed_params must also produce long-form flags.
     if spec.computed_params:
         with patch.object(Metadata, "__init__", lambda self: None):
@@ -897,6 +905,17 @@ def test_tool_docs_name_the_table_each_tool_reads():
     reference = tool_reference()
     assert "`[tool.bumpversion]` in `pyproject.toml` (native)" in reference
     assert "`[tool.bump-my-version]` in `pyproject.toml`" not in reference
+
+
+@pytest.mark.parametrize(("name", "spec"), sorted(TOOL_REGISTRY.items()))
+def test_tool_docs_name_the_findings_exit_code(name, spec):
+    """A tool that keeps one exit code for its findings names it in its section."""
+    reference = tool_reference()
+    section = reference.split(f"### [{spec.label}]")[1].split("\n### ")[0]
+    declared = spec.findings_exit_code is not None
+    assert ("**Findings exit code:**" in section) is declared, name
+    if declared:
+        assert f"`{spec.findings_exit_code}`" in section, name
 
 
 @pytest.mark.parametrize(("name", "spec"), sorted(TOOL_REGISTRY.items()))
@@ -2793,6 +2812,24 @@ def test_check_bypasses_post_process():
     assert not ruff.check_bypasses_post_process(("format", "--check"))
 
 
+@pytest.mark.parametrize(
+    ("findings_exit_code", "exit_code", "expected"),
+    [
+        pytest.param(2, 2, True, id="findings"),
+        pytest.param(2, 0, False, id="clean"),
+        pytest.param(2, 1, False, id="error"),
+        pytest.param(2, 64, False, id="usage-error"),
+        pytest.param(None, 2, False, id="no-findings-code"),
+    ],
+)
+def test_left_findings_reads_only_the_declared_code(
+    findings_exit_code, exit_code, expected
+):
+    """Only the declared code reports findings; every other exit keeps its meaning."""
+    spec = ToolSpec(name="papaya", findings_exit_code=findings_exit_code)
+    assert spec.left_findings(exit_code) is expected
+
+
 @patch("repomatic.tooling.runner.subprocess.run")
 @patch("repomatic.tooling.binaries.install_binary")
 @patch("repomatic.tooling.runner.is_github_ci", return_value=False)
@@ -3677,6 +3714,109 @@ def test_run_verify_names_each_file_it_would_rewrite(
         skip_checksum=False,
         no_cache=False,
     )
+
+
+@pytest.mark.parametrize(
+    ("args", "tool_exit", "expected"),
+    [
+        # typos left a typo it cannot fix: the one exit the flag turns into 0.
+        pytest.param(("--no-fail-on-findings",), 2, 0, id="findings-deferred"),
+        pytest.param((), 2, 2, id="findings-fail-by-default"),
+        pytest.param(("--no-fail-on-findings",), 0, 0, id="clean"),
+        # Every other failure keeps its code, so the job stops before the sync.
+        pytest.param(("--no-fail-on-findings",), 1, 1, id="error"),
+        pytest.param(("--no-fail-on-findings",), 64, 64, id="usage-error"),
+        pytest.param(("--no-fail-on-findings",), 78, 78, id="config-error"),
+    ],
+)
+@patch("repomatic.cli.tools.run_tool")
+def test_run_no_fail_on_findings_exits_zero_on_findings_alone(
+    mock_run_tool, tmp_path, monkeypatch, args, tool_exit, expected
+):
+    """`--no-fail-on-findings` turns the findings code of typos, and no other, into 0.
+
+    The `fix-typos` job relies on it. A typo with two suggestions must not stop
+    the job before it syncs its pull request. A config error or a crash must,
+    since the tree it leaves would close a valid pull request. The flag never
+    reaches the tool.
+    """
+    monkeypatch.chdir(tmp_path)
+    mock_run_tool.return_value = tool_exit
+    result = CliRunner().invoke(repomatic, ["run", "typos", *args])
+    assert result.exit_code == expected, result.output
+    mock_run_tool.assert_called_once_with(
+        "typos",
+        extra_args=(),
+        version=None,
+        checksum=None,
+        skip_checksum=False,
+        no_cache=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        pytest.param(
+            ("mdformat", "--no-fail-on-findings"),
+            "keeps no exit code for its findings",
+            id="tool-without-findings-code",
+        ),
+        pytest.param(
+            ("typos", "--no-fail-on-findings", "--verify"),
+            "applies to a write run",
+            id="verify",
+        ),
+    ],
+)
+@patch("repomatic.cli.tools.verify_via_write_path")
+@patch("repomatic.cli.tools.run_tool")
+def test_run_refuses_no_fail_on_findings_it_cannot_honor(
+    mock_run_tool, mock_verify, tmp_path, monkeypatch, args, message
+):
+    """The flag is a usage error where no exit code can say "findings".
+
+    mdformat exits 1 both for a file it cannot format and for a broken config,
+    and `--verify` spends `2` on verdicts of its own. The refusal runs no tool.
+    """
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(repomatic, ["run", *args])
+    assert result.exit_code == 2, result.output
+    assert message in result.output
+    mock_run_tool.assert_not_called()
+    mock_verify.assert_not_called()
+
+
+@pytest.mark.real_http
+def test_typos_no_fail_on_findings_publishes_its_fixes(tmp_path, monkeypatch):
+    """A real typos run fixes what it can, and exits 0 on a typo it cannot fix.
+
+    A second run without the flag exits with the findings code the registry
+    declares, which holds that declaration to the binary it describes.
+    """
+    monkeypatch.chdir(tmp_path)
+    skip_unless_tool_runs("typos")
+    # Built at runtime, so neither typo appears as a literal here, where
+    # `fix-typos` would read it.
+    word = "across"
+    misspelling = word.replace("c", "cc", 1)
+    fixable = Path("orchard.md")
+    fixable.write_text(f"The fox ran {misspelling} the yard.\n", encoding="UTF-8")
+    # typos offers two corrections for this word, so it fixes neither.
+    ambiguous = Path("pantry.md")
+    content = f"The fox ran {'b' + 'a'} the river.\n"
+    ambiguous.write_text(content, encoding="UTF-8")
+
+    result = CliRunner().invoke(repomatic, ["run", "typos", "--no-fail-on-findings"])
+
+    assert result.exit_code == 0, result.output
+    assert fixable.read_text(encoding="UTF-8") == f"The fox ran {word} the yard.\n"
+    assert ambiguous.read_text(encoding="UTF-8") == content
+
+    result = CliRunner().invoke(repomatic, ["run", "typos"])
+
+    assert result.exit_code == TOOL_REGISTRY["typos"].findings_exit_code, result.output
+    assert ambiguous.read_text(encoding="UTF-8") == content
 
 
 @pytest.mark.parametrize(

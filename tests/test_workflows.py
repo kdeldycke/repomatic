@@ -1488,6 +1488,28 @@ def test_cloudflare_deploy_fails_after_publishing_a_dropped_file() -> None:
     )
 
 
+def test_fix_typos_syncs_before_it_fails_on_findings() -> None:
+    """A typo typos cannot fix must not strand the fixes of the run.
+
+    The first typos run passes `--no-fail-on-findings`, so its findings exit
+    lets the pull request sync, and a second run after the sync fails the job.
+    No step skips on a condition: the CLI decides which exit lets the sync run,
+    and every other failure still stops the job before it.
+    """
+    steps = load_workflow("autofix.yaml")["jobs"]["fix-typos"]["steps"]
+    runs = [step.get("run", "") for step in steps]
+    typos = [index for index, run in enumerate(runs) if "repomatic run typos" in run]
+    sync = next(
+        index for index, run in enumerate(runs) if "pr-sync --template fix-typos" in run
+    )
+    assert len(typos) == 2, runs
+    first, last = typos
+    assert first < sync < last
+    assert "--no-fail-on-findings" in runs[first]
+    assert "--no-fail-on-findings" not in runs[last]
+    assert not any("if" in steps[index] for index in (first, sync, last))
+
+
 def test_cloudflare_deploy_nests_the_tree_it_uploads() -> None:
     """The nest must reshape the directory `wrangler` uploads, before the upload.
 

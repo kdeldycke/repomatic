@@ -40,6 +40,7 @@
 - The `fix-vulnerable-deps` job now reads Dependabot alerts with the `vulnerability-alerts: read` scope of the workflow token, in place of `security-events: read`.
 - The `fix-vulnerable-deps` pull request now lists the advisories its upgrade leaves in a table of their own.
 - `fix-vulnerable-deps` now upgrades within the cooldown first, and bypasses it only for a package whose fix the cooldown holds back.
+- The `fix-typos` job now syncs its pull request before it fails on a typo it cannot fix, with the new `repomatic run --no-fail-on-findings` option.
 - The `update-docs` job now runs in every Sphinx project, so it refreshes the self-updating blocks of a project without autodoc too.
 - GitHub release notes now label the tag comparison `Full changes`, since that link shows the code diff and not the changelog.
 - The `title-octicons` check now gives `changelog.md` the `note` octicon, so a docs page titled with `diff` reports a mismatch.

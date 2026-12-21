@@ -98,6 +98,17 @@ if TYPE_CHECKING:
     ),
 )
 @option(
+    "--fail-on-findings/--no-fail-on-findings",
+    default=True,
+    help=(
+        "Exit with the code the tool returns when it finishes and leaves findings"
+        " it does not fix, like an ambiguous typo. --no-fail-on-findings exits 0"
+        " for that outcome alone, so a CI job can publish the fixes the tool"
+        " applied before a later step fails on the rest. Every other failure keeps"
+        " its code. Only for a tool that keeps one exit code for its findings."
+    ),
+)
+@option(
     "--version",
     "tool_version",
     default=None,
@@ -127,6 +138,7 @@ def run(
     extra_args: tuple[str, ...],
     list_tools: bool,
     verify: bool,
+    fail_on_findings: bool,
     tool_version: str | None,
     checksum: str | None,
     skip_checksum: bool,
@@ -152,6 +164,10 @@ def run(
         repomatic run mdformat --verify -- changelog.md
 
     \b
+    Fix what the tool can fix, and exit 0 on what it leaves to a human:
+        repomatic run typos --no-fail-on-findings
+
+    \b
     Override the pinned version:
         repomatic run shfmt --version 3.14.0 --skip-checksum -- .
 
@@ -169,6 +185,21 @@ def run(
 
     if tool_name is None:
         raise UsageError("Missing argument 'TOOL'. Use --list to see available tools.")
+
+    spec = TOOL_REGISTRY[tool_name]
+    if not fail_on_findings:
+        if verify:
+            msg = (
+                "--no-fail-on-findings applies to a write run: --verify reports"
+                " what the tool would rewrite, with exit codes of its own."
+            )
+            raise UsageError(msg)
+        if spec.findings_exit_code is None:
+            msg = (
+                f"{tool_name} keeps no exit code for its findings alone, so"
+                " --no-fail-on-findings cannot tell them from a failure."
+            )
+            raise UsageError(msg)
 
     try:
         if verify:
@@ -198,6 +229,12 @@ def run(
             )
     except ToolInstallError as exc:
         raise ClickException(str(exc)) from exc
+    if not fail_on_findings and spec.left_findings(exit_code):
+        logging.warning(
+            f"{tool_name} exited {exit_code}: it left findings it does not fix."
+            " Exiting 0, as --no-fail-on-findings asks."
+        )
+        exit_code = 0
     ctx.exit(exit_code)
 
 

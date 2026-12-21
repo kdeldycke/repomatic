@@ -297,6 +297,16 @@ It runs the write path against throwaway copies of the targets and diffs the res
 
 With no arguments after the tool name, `--verify` resolves the same defaults a bare `repomatic run <tool>` would, so `repomatic run mdformat --verify` checks every Markdown file in the repository.
 
+## Publishing fixes before failing on findings
+
+A fixer applies each fix it can, then exits non-zero on what it leaves for a human, like an ambiguous typo. In a CI job, that exit stops the job before a later step publishes the fixes. `--no-fail-on-findings` exits `0` for that outcome alone:
+
+```shell-session
+$ repomatic run typos --no-fail-on-findings
+```
+
+Every other failure, like a config error or a crash, keeps its exit code. The flag applies only to a tool that keeps one exit code for its findings, and the section of that tool in [Tool details](#tool-details) names the code. To still fail the job on the findings, run the tool again without the flag in a later step: the `fix-typos` job does so after it syncs its pull request.
+
 ## A known mdformat defect
 
 mdformat deletes the content of a backtick code span inside the alt-text of a Markdown image. It keeps the words around it and leaves a double space:

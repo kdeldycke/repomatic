@@ -385,7 +385,13 @@ jobs:
           restore-keys: |
             repomatic-${{ runner.os }}-${{ runner.arch }}-typos-
       - name: Fix typos
-        run: uv --no-progress run --frozen -- repomatic run typos
+        # typos exits 2 when it leaves a typo it cannot fix, like an ambiguous
+        # suggestion, after it wrote every fix it could. `--no-fail-on-findings`
+        # exits 0 for that outcome alone, so the sync below still publishes the
+        # fixes of this run, or closes a stale pull request. A config error or a
+        # crash still stops the job here. See `ToolSpec.findings_exit_code` in
+        # repomatic/tooling/registry.py.
+        run: uv --no-progress run --frozen -- repomatic run typos --no-fail-on-findings
       - name: Sync pull request
         env:
           # We need custom PAT with workflows permissions to fix typos in .github/workflows/*.yaml files.
@@ -393,6 +399,10 @@ jobs:
         run: >
           uv --no-progress run --frozen -- repomatic
           pr-sync --template fix-typos
+      - name: Fail on typos left to fix by hand
+        # pr-sync restores the checkout it started from, so this run reads the
+        # tree the first one read, and fails the job on the same typos.
+        run: uv --no-progress run --frozen -- repomatic run typos
   fix-vulnerable-deps:
     name: 🛡️ Fix vulnerable deps
     needs:
