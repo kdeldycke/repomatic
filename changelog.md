@@ -13,7 +13,6 @@
 - **Breaking:** Replace actionlint with [arbitre](https://github.com/jdx/arbitre) `3.1.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.arbitre]`, and set `profile = "correctness"` there to keep the checks of actionlint.
 - **Breaking:** `format-shell` now formats Zsh files, and the `shfmt_files` metadata key lists them. A job that passes `shfmt_files` to ShellCheck must leave out the `zsh_files`.
 - **Breaking:** Remove the `pr-body` command: `pr-sync --template` and `--template-file` render the same templates.
-- **Breaking:** Remove the `issue` command, which no workflow calls.
 - **Breaking:** Remove `labels.extra-files`. Commit a label file of several profiles under `extra-labels/` instead.
 - **Breaking:** Remove ten `show-metadata` keys that no workflow reads: `active_autodoc`, `cloudflare_project`, `gitignore_exists`, `project_description`, `pyproject_files`, `released_version`, `runner_arch`, `uses_myst`, `workflow_files` and `yaml_files`.
 - **Breaking:** Remove the `debug.yaml` workflow and `debug.sync`: `repomatic init` deletes an unmodified downstream copy. Drop a `workflows/debug.yaml` entry from `[tool.repomatic] exclude`, which `init` now rejects.
