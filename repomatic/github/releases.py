@@ -31,6 +31,15 @@ arguments and failure contract: {func}`edit_release_notes`, the shared
 ({mod}`repomatic.github.dev_release`) and the changelog-to-release-notes sync
 ({mod}`repomatic.github.release_sync`), {func}`create_release` behind the
 release draft, and {func}`upload_release_files` behind every asset upload.
+
+```{todo}
+Once {func}`repomatic.github.pr_body.temp_body_file` moves to a module below both
+`pr_body` and this one, pass the notes of {func}`create_release`,
+{func}`edit_release_notes` and {mod}`repomatic.github.dev_release` to `gh`
+through `--notes-file`. The helper cannot come from `pr_body`, which imports this
+module. An inline `--notes` body is one argument, which Linux caps at 128 KiB:
+see {data}`repomatic.github.outputs.MAX_STEP_OUTPUT_BYTES`.
+```
 """
 
 from __future__ import annotations

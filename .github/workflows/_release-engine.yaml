@@ -250,6 +250,8 @@ jobs:
           name: ${{ matrix.bin_name }}-${{ matrix.short_sha }}
           if-no-files-found: warn
           path: ${{ matrix.bin_name }}
+          # A onefile binary carries a compressed payload, which zlib cannot shrink.
+          compression-level: 0
       - name: Generate binary attestation
         id: attest-binary
         if: fromJSON(inputs.metadata).is_release_push

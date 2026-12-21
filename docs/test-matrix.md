@@ -258,6 +258,10 @@ Relative speed is workload-dependent, so the only authoritative numbers are your
 These figures are one project's, and they drift. Runner images are re-provisioned, new images appear and old ones are retired, and an outlier can be a transient stall rather than a property of the image. Some gaps are systematic, though: the 2-3x ARM-versus-x86 Linux ratio above shows up in every run. Per-job wall-clock also folds in checkout and setup, so isolate the test steps before attributing a gap to the image's compute. Treat all of this as a starting hypothesis, not a constant, and re-confirm against your own timings.
 ```
 
+```{todo}
+In `9.0.0`, measure the suite again with `repomatic job-timings --limit 10`, and with the test steps alone. Then rewrite the Linux and macOS bullets above, the caution below them, and the ARM ratio of the PR-slot decision in [§ Architecture speed is workload-dependent](#architecture-speed-is-workload-dependent). Ten runs of `tests.yaml` on `main` already contradict them. `ubuntu-26.04-arm` took a median of 1m15s a job, against 1m30s on `ubuntu-26.04`: a 1.2x lead, not 2-3x. `macos-26-intel` was the slowest runner, with a median of 3m51s and the slowest job at 9m23s, so macOS gates the matrix.
+```
+
 (architecture-speed-is-workload-dependent)=
 
 ### Architecture speed is workload-dependent

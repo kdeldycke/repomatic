@@ -66,12 +66,12 @@ Every job that occupies a runner declares `timeout-minutes`. GitHub offers no wo
 
 The caps are runaway backstops, not performance budgets. Each leaves headroom above the measured worst case of the jobs it covers, so ordinary growth does not trip one. The worst cases are the longest whole-job wall-clock among recent successful runs, measured on 2026-10-22. [`repomatic job-timings`](test-matrix.md#measuring-your-own) reads the same figure per runner image:
 
-| Cap        | Applies to                                                                                                          | Measured worst case                                                                                 |
-| :--------- | :------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------- |
-| 10 minutes | `test-binaries`'s per-target smoke test, gated to release commits                                                   | 4.9 min (`test-binaries` on `macos-26-intel`)                                                       |
-| 15 minutes | Bounded local work or a handful of API calls: linting, formatting, `metadata`, the sync jobs, label management      | 1.9 min (`format-markdown`)                                                                         |
-| 30 minutes | Jobs that provision a toolchain, iterate a matrix cell, poll an external service, or paginate a whole issue history | 12.1 min (`scan-virustotal`, measured with `vt-py`), 8.8 min (`tests` on `macos-26-intel` / py3.11) |
-| 45 minutes | `compile-binaries`, and `check-broken-links` whose crawl is paced by other people's servers                         | 32.0 min (`compile-binaries` on `macos-26-intel`), 22.4 min (the link crawl)                        |
+| Cap        | Applies to                                                                                                          | Measured worst case                                                                                      |
+| :--------- | :------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------- |
+| 10 minutes | `test-binaries`'s per-target smoke test, gated to release commits                                                   | 4.9 min (`test-binaries` on `macos-26-intel`)                                                            |
+| 15 minutes | Bounded local work or a handful of API calls: linting, formatting, `metadata`, the sync jobs, label management      | 1.9 min (`format-markdown`)                                                                              |
+| 30 minutes | Jobs that provision a toolchain, iterate a matrix cell, poll an external service, or paginate a whole issue history | 5.8 min (`scan-virustotal`, releases `8.0.0` to `8.6.0`), 8.8 min (`tests` on `macos-26-intel` / py3.11) |
+| 45 minutes | `compile-binaries`, and `check-broken-links` whose crawl is paced by other people's servers                         | 32.0 min (`compile-binaries` on `macos-26-intel`), 22.4 min (the link crawl)                             |
 
 Two jobs carry no cap, and cannot: `release.yaml`'s `build` and `release` delegate to a reusable workflow via `uses:`, where GitHub accepts only `name`, `uses`, `with`, `secrets`, `needs`, `if` and `permissions`. Their runtime is bounded by the caps on the jobs of the workflow they call.
 

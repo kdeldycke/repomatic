@@ -39,6 +39,7 @@ from repomatic.github.workflow_files import (
     parse_workflow_texts,
     path_filter_match,
     path_filters,
+    read_texts,
     read_workflow_texts,
     steps_of,
     workflow_paths,
@@ -110,6 +111,22 @@ def test_github_yaml_paths_covers_workflows_and_actions(tmp_path):
 def test_load_workflow(text, expected):
     """Only a mapping is a workflow; anything else reads as `None`."""
     assert load_workflow(text) == expected
+
+
+def test_read_texts_skips_a_file_it_cannot_read(tmp_path, caplog):
+    """A path that cannot be read is named in a warning, then left out."""
+    caplog.set_level(logging.WARNING)
+    apricot = _write(tmp_path / "apricot.yaml", "on: push\n")
+    # A directory under a file name raises an `OSError` on read.
+    banana = tmp_path / "banana.yaml"
+    banana.mkdir()
+    cherry = _write(tmp_path / "cherry.yaml", "on: pull_request\n")
+    texts = read_texts([cherry, banana, apricot])
+    assert list(texts.items()) == [
+        (cherry, "on: pull_request\n"),
+        (apricot, "on: push\n"),
+    ]
+    assert f"Could not read {banana}" in caplog.text
 
 
 def test_parse_workflow_texts_warns_about_a_broken_file(tmp_path, caplog):

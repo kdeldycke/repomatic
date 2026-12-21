@@ -203,3 +203,5 @@ jobs:
         with:
           name: release-asset-repomatic-claude-plugin.zip
           path: repomatic-claude-plugin.zip
+          # The zip is compressed already, so zlib would only spend time.
+          compression-level: 0

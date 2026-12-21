@@ -63,7 +63,7 @@ from ..github.releases import (
     resolve_tag_to_sha,
 )
 from ..github.urls import repo_name
-from ..github.workflow_files import github_yaml_paths
+from ..github.workflow_files import github_yaml_paths, read_texts
 from ..humanize import today_utc
 from ..markdown import sanitize_markdown_mentions
 from ..pypi import PYPI_PACKAGE_URL
@@ -144,13 +144,7 @@ def github_yaml_texts(root: Path) -> dict[Path, str]:
         {func}`~repomatic.github.workflow_files.github_yaml_paths` lists, keyed
         by path. A file that cannot be read is skipped.
     """
-    texts: dict[Path, str] = {}
-    for path in github_yaml_paths(root):
-        try:
-            texts[path] = path.read_text(encoding="UTF-8")
-        except OSError as error:
-            logging.warning(f"Could not read {path}: {error}")
-    return texts
+    return read_texts(github_yaml_paths(root))
 
 
 def highest_upstream_pin(texts: Iterable[str], repo: str) -> UpstreamRefPin | None:

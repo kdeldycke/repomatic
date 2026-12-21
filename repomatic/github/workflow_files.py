@@ -126,6 +126,22 @@ def workflow_paths(directory: Path = WORKFLOW_DIR) -> list[Path]:
     )
 
 
+def read_texts(paths: Iterable[Path]) -> dict[Path, str]:
+    """Read each of *paths*, skipping the files that cannot be read.
+
+    :param paths: The files to read.
+    :return: A mapping of path to file content, in the order of *paths*. A file
+        that cannot be read is logged as a warning and left out.
+    """
+    texts: dict[Path, str] = {}
+    for path in paths:
+        try:
+            texts[path] = path.read_text(encoding="UTF-8")
+        except OSError as error:
+            logging.warning(f"Could not read {path}: {error}")
+    return texts
+
+
 def read_workflow_texts(directory: Path = WORKFLOW_DIR) -> dict[Path, str]:
     """Read every workflow file in *directory*, skipping the unreadable ones.
 
@@ -137,13 +153,7 @@ def read_workflow_texts(directory: Path = WORKFLOW_DIR) -> dict[Path, str]:
     :param directory: Directory holding the workflow files.
     :return: A mapping of path to file content, in sorted path order.
     """
-    texts: dict[Path, str] = {}
-    for path in workflow_paths(directory):
-        try:
-            texts[path] = path.read_text(encoding="UTF-8")
-        except OSError as error:
-            logging.warning(f"Could not read {path}: {error}")
-    return texts
+    return read_texts(workflow_paths(directory))
 
 
 def load_workflow(text: str) -> dict[str, Any] | None:
