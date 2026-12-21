@@ -2790,6 +2790,58 @@ def test_every_package_install_is_pinned(path: Path) -> None:
     )
 
 
+# ---------------------------------------------------------------------------
+# Distro package installs
+# ---------------------------------------------------------------------------
+
+UBUNTU_APT_UPDATE = (
+    "sudo apt-get update"
+    " -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources"
+    " -o Dir::Etc::sourceparts=-"
+)
+"""The one form of `apt-get update` that a workflow step runs."""
+
+# Every `apt-get update` command of the workflows, with its continuation lines
+# joined and its spaces collapsed. Enumerated once so the parametrized test
+# covers each command, and the discovery test below fails on a dead walk.
+APT_UPDATES = [
+    (workflow_name, job_name, " ".join(line.split()))
+    for workflow_name, job_name, steps in iter_jobs_with_steps()
+    for step in steps
+    for line in step.get("run", "").replace("\\\n", " ").splitlines()
+    if "apt-get update" in line and not line.lstrip().startswith("#")
+]
+
+
+def test_apt_updates_discovered() -> None:
+    """The walk must find the `apt-get update` commands (guards a dead walk)."""
+    assert APT_UPDATES, "No `apt-get update` command found in the workflows."
+
+
+@pytest.mark.parametrize(
+    ("workflow_name", "job_name", "command"),
+    APT_UPDATES,
+    ids=[f"{workflow}:{job}" for workflow, job, _ in APT_UPDATES],
+)
+def test_apt_update_reads_only_the_ubuntu_archive(
+    workflow_name: str, job_name: str, command: str
+) -> None:
+    """Every `apt-get update` refreshes the Ubuntu archive and no other source.
+
+    The runner image ships third-party apt sources beside the Ubuntu archive,
+    like `packages.microsoft.com`. A bare `apt-get update` exits with an error
+    when one of them fails, for example on a `403 Forbidden` for its
+    `InRelease` file. The job then fails, although each package it installs
+    comes from the Ubuntu archive. The two options make apt read the
+    `ubuntu.sources` file alone: the `ubuntu-24.04` and later images keep the
+    Ubuntu archive there.
+    """
+    assert command == UBUNTU_APT_UPDATE, (
+        f"{workflow_name} ({job_name}): `{command}` refreshes every apt source. "
+        f"Use `{UBUNTU_APT_UPDATE}`."
+    )
+
+
 def test_report_step_outputs_are_consumed() -> None:
     """A report emitted to a step output must be read back somewhere.
 

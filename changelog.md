@@ -102,6 +102,7 @@
 - Fix the `prepare-release` job opening a second release pull request for the same version when its run checked out the base just before the merge.
 - Fix `lint-repo` and `setup-guide` reading a `REPOMATIC_PAT` probe that GitHub rate-limits as a missing permission, or as a repository the token cannot reach.
 - Fix the checks of an automated pull request never running after a refresh: its branch is now pushed with `GH_TOKEN`, the token that opens the pull request.
+- Fix `format-images`, `lint-zsh` and the docs jobs failing on a broken third-party apt source of the runner image: they now refresh only the Ubuntu archive.
 - Document how to run ty locally with every dependency group, to drop each mypy comment that ty does not need, and where to put a `# ty: ignore` inside brackets.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)

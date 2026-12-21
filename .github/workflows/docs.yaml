@@ -143,8 +143,9 @@ jobs:
       # apt pulling anything else unasked.
       - &install-docs-toolchain
         name: Install Graphviz and mandoc
+        # Refresh only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
         run: |
-          sudo apt-get update
+          sudo apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
           sudo apt-get install --yes --no-install-recommends \
             fonts-liberation graphviz mandoc
       - &build-docs
@@ -338,8 +339,9 @@ jobs:
         # So we can use the sphinx.ext.graphviz plugin.
         # See: https://www.sphinx-doc.org/en/master/usage/extensions/graphviz.html
         # fonts-liberation named explicitly: see the deploy-docs job above.
+        # Refresh only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
         run: |
-          sudo apt-get update
+          sudo apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
           sudo apt-get install --yes --no-install-recommends fonts-liberation graphviz
       - name: Run Sphinx linkcheck
         if: fromJSON(needs.metadata.outputs.metadata).builds_sphinx

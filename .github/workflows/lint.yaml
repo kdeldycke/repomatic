@@ -265,8 +265,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install Zsh
+        # Refresh only the Ubuntu archive, so a third-party source of the runner image cannot fail the job.
         run: |
-          sudo apt-get update
+          sudo apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-
           sudo apt-get install --yes --no-install-recommends zsh
       - name: Lint
         env:
