@@ -773,6 +773,26 @@ class TestMatrixConfig:
     Only affects the full matrix; the PR matrix stays a curated reduced set.
     """
 
+    def axis_values(self) -> Iterator[tuple[str, str]]:
+        """Yield each `(axis, value)` pair that a directive of this table names.
+
+        Reads every directive: the rows of `exclude`, `full-include`, `include`
+        and `unstable`, the values of `remove` and `variations`, and both sides
+        of each `replace` mapping. A pair that two directives name is yielded
+        twice.
+        """
+        for rows in (self.exclude, self.full_include, self.include, self.unstable):
+            for row in rows:
+                for axis, value in row.items():
+                    yield axis, str(value)
+        for axis, values in (*self.remove.items(), *self.variations.items()):
+            for value in values:
+                yield axis, str(value)
+        for axis, mapping in self.replace.items():
+            for old, new in mapping.items():
+                yield axis, str(old)
+                yield axis, str(new)
+
 
 @dataclass
 class VulnerableDepsConfig:

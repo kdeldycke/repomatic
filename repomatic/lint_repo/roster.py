@@ -98,11 +98,13 @@ from .workflows import (
     check_release_path,
     check_runner_images,
     check_test_matrix_excludes,
+    check_test_matrix_pull_requests,
     check_thin_caller_pins,
     check_thin_caller_secrets,
     check_thin_caller_triggers,
     check_workflow_dispatch,
     check_workflow_permissions,
+    pull_request_pins,
 )
 
 TYPE_CHECKING = False
@@ -751,6 +753,25 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " found on no matrix axis, like a renamed runner. Such an entry never"
             " matches a combination, so the matrix drops it without a message"
             " ([details](test-matrix.md#guard-the-matrix-with-a-test))"
+        ),
+    ),
+    RepoCheck(
+        "test-matrix-pull-requests",
+        check_test_matrix_pull_requests,
+        summary=(
+            "Every test-matrix value that follows a pull request names an open one"
+        ),
+        description=(
+            "Warns when a `[tool.repomatic.test-matrix]` value follows a pull"
+            " request, like `refs/pull/42/head`, that is merged or closed: the cell"
+            " then tests the last commit of that pull request. The axis name gives"
+            " the repository: `apricot-version` reads the GitHub source URL that"
+            " the `apricot` package declares on PyPI. Reports skipped when the"
+            " repository or the pull request cannot be read"
+            " ([details](test-matrix.md#probe-forward-looking-axes-narrowly))"
+        ),
+        applies=lambda ctx: bool(
+            ctx.repo and pull_request_pins(ctx.config.test_matrix)
         ),
     ),
     RepoCheck(

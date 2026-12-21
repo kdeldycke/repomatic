@@ -48,6 +48,7 @@ from repomatic.config import (
     WorkflowConfig,
     load_repomatic_config,
 )
+from repomatic.config import TestMatrixConfig as MatrixConfig  # Hidden from pytest.
 from repomatic.deps.pins import Candidate
 from repomatic.deps.sync import OPERATIONS_BY_NAME
 from repomatic.github.dependabot import ROOT_ACTION_FILES, DependabotConfig
@@ -139,8 +140,11 @@ from repomatic.lint_repo.tool_config import (
     template_member_name,
 )
 from repomatic.lint_repo.workflows import (
+    PULL_REQUEST_REF_RE,
     RELEASE_ONLY_GATES,
+    PullRequestPin,
     ReleaseGate,
+    axis_repository,
     check_metadata_keys,
     check_path_filter_case,
     check_path_filter_matches,
@@ -149,11 +153,13 @@ from repomatic.lint_repo.workflows import (
     check_release_path,
     check_runner_images,
     check_test_matrix_excludes,
+    check_test_matrix_pull_requests,
     check_thin_caller_pins,
     check_thin_caller_secrets,
     check_thin_caller_triggers,
     check_workflow_dispatch,
     check_workflow_permissions,
+    pull_request_pins,
 )
 from repomatic.matrix.axes import UNSTABLE_PYTHON_VERSIONS
 from repomatic.metadata.core import METADATA_VALUE_OPTIONS
@@ -3733,6 +3739,194 @@ def test_check_test_matrix_excludes_names_only_the_stale_half(tmp_path, monkeypa
     # Only the value no axis carries is named as absent; the live runner half
     # appears in the quoted entry but never in the absent-values list.
     assert "({'python-version': '9.99'})" in failures[0].message
+
+
+APRICOT_SOURCE = "https://github.com/apricot-org/apricot"
+"""The source URL that the `apricot` package declares on PyPI in these tests."""
+
+MERGED_PULL = {
+    "state": "closed",
+    "merged_at": "2026-11-30T10:00:00Z",
+    "closed_at": "2026-11-30T10:00:00Z",
+    "base": {"ref": "main"},
+}
+"""The answer of the pull request API for a merged pull request."""
+
+
+def _pinned_matrix(*refs: str) -> LintContext:
+    """A context whose full test matrix runs one `apricot-version` row per ref."""
+    rows = [{"os": "ubuntu-26.04-arm", "apricot-version": ref} for ref in refs]
+    return _offline(
+        repo="owner/repo",
+        config=Config(test_matrix=MatrixConfig(full_include=rows)),
+    )
+
+
+@pytest.mark.parametrize(
+    ("value", "number"),
+    (
+        pytest.param("refs/pull/42/head", 42, id="head"),
+        pytest.param("refs/pull/42/merge", 42, id="merge"),
+        pytest.param("pull/7/head", 7, id="short-form"),
+        pytest.param("refs/pull/0/head", None, id="pull-request-zero"),
+        pytest.param("refs/pull/42/head/extra", None, id="trailing-part"),
+        pytest.param("refs/heads/main", None, id="branch"),
+        pytest.param("released", None, id="moving-value"),
+    ),
+)
+def test_pull_request_ref_pattern(value, number):
+    """Only a ref that GitHub serves for a pull request counts as a pin."""
+    match = PULL_REQUEST_REF_RE.fullmatch(value)
+    assert (int(match["number"]) if match else None) == number
+
+
+def test_pull_request_pins_name_each_value_once():
+    """A ref that several directives name is one pin, and other values are none."""
+    test_matrix = MatrixConfig(
+        full_include=[
+            {"apricot-version": "refs/pull/42/head", "python-version": "3.15"},
+            {"apricot-version": "refs/pull/42/head", "python-version": "3.15t"},
+        ],
+        unstable=[{"apricot-version": "refs/pull/42/head"}],
+        variations={"plum-version": ["refs/pull/7/merge", "main"]},
+    )
+    assert pull_request_pins(test_matrix) == [
+        PullRequestPin("apricot-version", "refs/pull/42/head", 42),
+        PullRequestPin("plum-version", "refs/pull/7/merge", 7),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("source", "slug"),
+    (
+        pytest.param(APRICOT_SOURCE, "apricot-org/apricot", id="github-source"),
+        pytest.param(None, None, id="no-github-source"),
+    ),
+)
+def test_axis_repository_reads_the_package_source(source, slug):
+    """The axis name gives the package, and its PyPI source URL the repository."""
+    with patch(
+        "repomatic.lint_repo.workflows.get_source_url", return_value=source
+    ) as lookup:
+        assert axis_repository("apricot-version") == slug
+    lookup.assert_called_once_with("apricot")
+
+
+@pytest.mark.parametrize("axis", ("os", "-version"))
+def test_axis_repository_needs_a_package_axis(axis):
+    """An axis that names no package is not looked up on PyPI."""
+    with patch("repomatic.lint_repo.workflows.get_source_url") as lookup:
+        assert axis_repository(axis) is None
+    lookup.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("pull", "passed", "fragment"),
+    (
+        pytest.param(
+            {"state": "open", "merged_at": None},
+            True,
+            "follows the open pull request"
+            " https://github.com/apricot-org/apricot/pull/42.",
+            id="open",
+        ),
+        pytest.param(
+            MERGED_PULL,
+            False,
+            "merged into `main` on 2026-11-30. Point the entries that name it at"
+            " `main`, or drop them.",
+            id="merged",
+        ),
+        pytest.param(
+            {**MERGED_PULL, "base": None},
+            False,
+            "merged on 2026-11-30. Drop the entries that name it.",
+            id="merged-into-an-unknown-branch",
+        ),
+        pytest.param(
+            {"state": "closed", "merged_at": None, "closed_at": "2026-11-29T08:00:00Z"},
+            False,
+            "closed without a merge on 2026-11-29. Drop the entries that name it.",
+            id="closed",
+        ),
+        pytest.param(
+            None,
+            None,
+            "skipped for `apricot-version = refs/pull/42/head` (could not read"
+            " https://github.com/apricot-org/apricot/pull/42).",
+            id="unreadable",
+        ),
+        pytest.param({"message": "Not Found"}, None, "could not read", id="no-state"),
+    ),
+)
+def test_check_test_matrix_pull_requests(pull, passed, fragment):
+    """A pin passes while its pull request is open, and warns once it closes."""
+    with (
+        patch(
+            "repomatic.lint_repo.workflows.get_source_url",
+            return_value=APRICOT_SOURCE,
+        ),
+        patch("repomatic.lint_repo.workflows.gh_json", return_value=pull) as api,
+    ):
+        (result,) = check_test_matrix_pull_requests(_pinned_matrix("refs/pull/42/head"))
+    api.assert_called_once_with(
+        ["api", "repos/apricot-org/apricot/pulls/42"], soft=True
+    )
+    assert result.passed is passed
+    assert "`apricot-version = refs/pull/42/head`" in result.message
+    assert fragment in result.message
+
+
+def test_check_test_matrix_pull_requests_skips_an_unknown_repository():
+    """A pin whose axis has no known repository skips, and reads no pull request."""
+    with (
+        patch("repomatic.lint_repo.workflows.get_source_url", return_value=None),
+        patch("repomatic.lint_repo.workflows.gh_json") as api,
+    ):
+        (result,) = check_test_matrix_pull_requests(_pinned_matrix("refs/pull/42/head"))
+    api.assert_not_called()
+    assert result.passed is None
+    assert "no GitHub repository found for the `apricot-version` axis" in (
+        result.message
+    )
+
+
+def test_check_test_matrix_pull_requests_skips_without_a_pin():
+    """A matrix that follows no pull request has nothing to check."""
+    (result,) = check_test_matrix_pull_requests(_pinned_matrix("released"))
+    assert result.passed is None
+    assert "no value follows a pull request" in result.message
+
+
+@pytest.mark.parametrize(
+    ("repo", "ref", "applies"),
+    (
+        pytest.param("owner/repo", "refs/pull/42/head", True, id="pin"),
+        pytest.param(None, "refs/pull/42/head", False, id="no-repository"),
+        pytest.param("owner/repo", "released", False, id="no-pin"),
+    ),
+)
+def test_test_matrix_pull_requests_gate(repo, ref, applies):
+    """The check runs with a repository and a pin, and stays silent otherwise."""
+    ctx = _pinned_matrix(ref)
+    ctx.repo = repo
+    assert _roster_check("test-matrix-pull-requests").applies(ctx) is applies
+
+
+def test_lint_repo_warns_on_a_pin_of_a_merged_pull_request():
+    """A `lint-repo` run warns on a pin whose pull request merged, and stays green."""
+    with (
+        patch(
+            "repomatic.lint_repo.workflows.get_source_url",
+            return_value=APRICOT_SOURCE,
+        ),
+        patch("repomatic.lint_repo.workflows.gh_json", return_value=MERGED_PULL),
+    ):
+        findings = _findings(_pinned_matrix("refs/pull/42/head"))
+    results = findings.get("test-matrix-pull-requests", [])
+    assert [result.passed for result in results] == [False]
+    check = _roster_check("test-matrix-pull-requests")
+    assert not any(check.fails(result) for result in results)
 
 
 def _write_project(tmp_path, monkeypatch, classifiers, requires_python=">= 3.11"):

@@ -38,6 +38,7 @@ from repomatic.config import (
     load_repomatic_config,
     publish_config,
 )
+from repomatic.config import TestMatrixConfig as MatrixConfig  # Hidden from pytest.
 
 
 def test_default_locations_target_claude_code():
@@ -441,6 +442,36 @@ def test_lint_repo_declined_keeps_its_keys_verbatim():
 def test_lint_repo_declined_entries_keep_what_is_not_a_reason(declined, expected):
     """A leaf holding no reason stays in the answer, for `lint-repo` to report."""
     assert LintRepoConfig(declined=declined).declined_entries() == expected
+
+
+def test_test_matrix_axis_values_read_every_directive():
+    """Each directive of `[tool.repomatic.test-matrix]` yields the pairs it names.
+
+    A `replace` mapping yields both its sides, and a pair named by two
+    directives comes back twice.
+    """
+    config = MatrixConfig(
+        exclude=[{"os": "ubuntu-26.04", "python-version": "3.16"}],
+        full_include=[{"apricot-version": "1.2.3", "os": "ubuntu-26.04-arm"}],
+        include=[{"apricot-version": "released"}],
+        remove={"os": ["windows-11-arm"]},
+        replace={"os": {"macos-26-intel": "macos-26"}},
+        unstable=[{"apricot-version": "main"}],
+        variations={"apricot-version": ["main", "1.2.3"]},
+    )
+    assert sorted(config.axis_values()) == [
+        ("apricot-version", "1.2.3"),
+        ("apricot-version", "1.2.3"),
+        ("apricot-version", "main"),
+        ("apricot-version", "main"),
+        ("apricot-version", "released"),
+        ("os", "macos-26"),
+        ("os", "macos-26-intel"),
+        ("os", "ubuntu-26.04"),
+        ("os", "ubuntu-26.04-arm"),
+        ("os", "windows-11-arm"),
+        ("python-version", "3.16"),
+    ]
 
 
 def test_load_repomatic_config_warns_unknown_keys(tmp_path, monkeypatch, caplog):

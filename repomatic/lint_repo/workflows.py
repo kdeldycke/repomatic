@@ -17,11 +17,11 @@
 """Checks of the repository's workflow files.
 
 The permissions, the `paths:` filters of the triggers, the runner images, the
-Python test matrix, the release-only gates, the metadata keys a workflow asks
-for, and the repository-local PR templates. The thin callers of the upstream
-reusable workflows get four checks of their own: the pinned version, the
-triggers and the secrets they pass, and the manual trigger every other workflow
-carries.
+Python test matrix and the pull requests its values follow, the release-only
+gates, the metadata keys a workflow asks for, and the repository-local PR
+templates. The thin callers of the upstream reusable workflows get four checks
+of their own: the pinned version, the triggers and the secrets they pass, and
+the manual trigger every other workflow carries.
 """
 
 from __future__ import annotations
@@ -34,7 +34,8 @@ from typing import NamedTuple
 from ..checks import CheckResult
 from ..components import ALL_WORKFLOW_FILES
 from ..frontmatter import split_frontmatter
-from ..github.urls import repo_name
+from ..github.gh import gh_json
+from ..github.urls import parse_github_repo, repo_name
 from ..github.workflow_files import (
     iter_jobs,
     jobs_of,
@@ -49,6 +50,7 @@ from ..matrix.axes import KNOWN_RUNNERS, UNSTABLE_PYTHON_VERSIONS
 from ..matrix.model import PYTHON_VERSION_AXIS
 from ..metadata.core import METADATA_SUBCOMMAND, unknown_metadata_keys
 from ..metadata.output import Dialect
+from ..pypi import get_source_url
 from ..templating import footer_opted_out
 from ..upstream import DEFAULT_REPO
 
@@ -58,10 +60,18 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from typing import Any, Final
 
-    from ..config import Config
+    from ..config import Config, TestMatrixConfig
     from ..metadata.core import Metadata
     from .context import LintContext
 
+
+DEPENDENCY_AXIS_SUFFIX = "-version"
+"""The end of a test matrix axis that selects the version of one dependency.
+
+The `apricot-version` axis selects a version of the `apricot` package, so the
+part before the suffix names the package that a pull request ref of the axis
+belongs to.
+"""
 
 PR_TEMPLATE_DIR = Path(".github/pr-templates")
 """Canonical home for a repository's own `pr-sync --template-file` templates.
@@ -72,6 +82,16 @@ the operation name, so it can match its job ID and PR branch. Templates sitting
 flat in `.github/` need a `pr-` prefix purely to disambiguate, which breaks that
 identity and puts them next to GitHub's own `pull_request_template.md`, an
 unrelated human-facing file.
+"""
+
+PULL_REQUEST_REF_RE: Final = re.compile(
+    r"(?:refs/)?pull/(?P<number>[1-9][0-9]*)/(?:head|merge)"
+)
+"""A git ref that GitHub serves for a pull request: its head, or its test merge.
+
+As a test matrix value, it makes a cell install the pull request of a
+dependency, to see what the pull request breaks before it reaches a release.
+The `refs/` prefix is optional.
 """
 
 PYTHON_CLASSIFIER_PREFIX = "Programming Language :: Python :: "
@@ -614,6 +634,124 @@ def check_test_matrix_excludes(ctx: LintContext) -> list[CheckResult]:
         )
         results.append(CheckResult(False, msg))
     return results
+
+
+class PullRequestPin(NamedTuple):
+    """A test matrix value that follows a pull request of a dependency."""
+
+    axis: str
+    """The matrix key that holds the value, like `apricot-version`."""
+
+    ref: str
+    """The value, like `refs/pull/42/head`."""
+
+    number: int
+    """The number of the pull request, read off {attr}`ref`."""
+
+
+def pull_request_pins(test_matrix: TestMatrixConfig) -> list[PullRequestPin]:
+    """Each distinct test matrix value that follows a pull request.
+
+    :param test_matrix: The `[tool.repomatic.test-matrix]` table.
+    :return: One pin per distinct axis and value, whichever directives name
+        it, sorted.
+    """
+    return sorted({
+        PullRequestPin(axis, value, int(match["number"]))
+        for axis, value in test_matrix.axis_values()
+        if (match := PULL_REQUEST_REF_RE.fullmatch(value))
+    })
+
+
+def axis_repository(axis: str) -> str | None:
+    """The GitHub repository of the dependency that a test matrix axis selects.
+
+    The axis name gives the package: `apricot-version` selects a version of
+    `apricot`. The package gives the repository: the GitHub source URL that
+    it declares on PyPI, per {func}`~repomatic.pypi.get_source_url`. So the
+    lookup needs no configuration of its own.
+
+    :param axis: A test matrix key, like `apricot-version`.
+    :return: The `owner/name` slug, or `None` when the axis name does not end
+        in {data}`DEPENDENCY_AXIS_SUFFIX`, or when the package declares no
+        GitHub repository on PyPI.
+    """
+    package = axis.removesuffix(DEPENDENCY_AXIS_SUFFIX)
+    if not package or package == axis:
+        return None
+    source = get_source_url(package)
+    parsed = parse_github_repo(source) if source else None
+    return "/".join(parsed) if parsed else None
+
+
+def check_test_matrix_pull_requests(ctx: LintContext) -> list[CheckResult]:
+    """Flag test matrix values that follow a merged or closed pull request.
+
+    A value like `refs/pull/42/head` makes a cell test a pull request of a
+    dependency before it merges. Once the pull request is merged or closed,
+    the ref stays on its last commit, so the cell tests old code. A cell
+    marked `unstable` also fails without failing the run, so no other report
+    shows it.
+
+    Each pin gets one result: a pass while its pull request is open, a
+    warning once it is merged or closed, and a skip when the repository of
+    the axis or the pull request cannot be read.
+    """
+    pins = pull_request_pins(ctx.config.test_matrix)
+    if not pins:
+        return [
+            CheckResult(
+                None,
+                "Test matrix pull requests check: skipped"
+                " (no value follows a pull request).",
+            )
+        ]
+    return [_pull_request_pin_result(pin) for pin in pins]
+
+
+def _pull_request_pin_result(pin: PullRequestPin) -> CheckResult:
+    """Judge one pin by the state of its pull request."""
+    value = f"`{pin.axis} = {pin.ref}`"
+    slug = axis_repository(pin.axis)
+    if slug is None:
+        return CheckResult(
+            None,
+            f"Test matrix pull requests check: skipped for {value}"
+            f" (no GitHub repository found for the `{pin.axis}` axis).",
+        )
+    url = f"https://github.com/{slug}/pull/{pin.number}"
+    pull = gh_json(["api", f"repos/{slug}/pulls/{pin.number}"], soft=True)
+    if not isinstance(pull, dict) or pull.get("state") not in {"open", "closed"}:
+        return CheckResult(
+            None,
+            f"Test matrix pull requests check: skipped for {value}"
+            f" (could not read {url}).",
+        )
+    if pull["state"] == "open":
+        return CheckResult(
+            True, f"Test matrix value {value} follows the open pull request {url}."
+        )
+    merged = str(pull.get("merged_at") or "")[:10]
+    if not merged:
+        closed = str(pull.get("closed_at") or "")[:10]
+        return CheckResult(
+            False,
+            f"Test matrix value {value} follows {url}, closed without a merge"
+            f" on {closed}. Drop the entries that name it.",
+        )
+    base = pull.get("base")
+    branch = base.get("ref") if isinstance(base, dict) else None
+    if not branch:
+        return CheckResult(
+            False,
+            f"Test matrix value {value} follows {url}, merged on {merged}."
+            " Drop the entries that name it.",
+        )
+    return CheckResult(
+        False,
+        f"Test matrix value {value} follows {url}, merged into `{branch}` on"
+        f" {merged}. Point the entries that name it at `{branch}`, or drop them.",
+    )
 
 
 def _advertised_python_versions(metadata: Metadata) -> list[tuple[int, int]]:
