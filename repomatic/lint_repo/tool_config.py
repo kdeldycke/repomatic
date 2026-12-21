@@ -335,8 +335,8 @@ class RetiredTool:
         """The workflow jobs that still run the tool and so read its section.
 
         A job counts when its `uses:`, or the `run:` or `uses:` of one of its
-        steps, names the tool as a word, like `uv run mypy` or an action called
-        `mypy-check`.
+        steps, names the tool as a word, like `uv run {name}` or an action called
+        `{name}-check`.
 
         :param workflows: Parsed workflow documents, keyed by path.
         :return: Each such job as `file.yaml:job-id`. Empty for a tool that does
@@ -359,7 +359,6 @@ RETIRED_TOOLS: Final[tuple[RetiredTool, ...]] = (
     RetiredTool(
         "actionlint", release="9.0.0", successor="arbitre", reads_pyproject=False
     ),
-    RetiredTool("mypy", release="8.6.0", successor="ty", reads_pyproject=True),
 )
 """The tools the registry dropped, for {func}`check_retired_tool_sections`.
 

@@ -131,6 +131,7 @@ from repomatic.lint_repo.tool_config import (
     DEPENDABOT_DECLINED_PATH,
     GITIGNORE_DECLINED_PATH,
     RETIRED_TOOLS,
+    RetiredTool,
     check_bootstrap_config_drift,
     check_gitignore_default_rules,
     check_gitleaks_default_rules,
@@ -1424,6 +1425,18 @@ def _retired(tool_table: Mapping[str, Any], **texts: str) -> LintContext:
     return ctx
 
 
+@pytest.fixture
+def retired_mypy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Record mypy as a dropped tool that reads its section itself.
+
+    The tests of that branch then do not depend on what `RETIRED_TOOLS` lists.
+    """
+    monkeypatch.setattr(
+        "repomatic.lint_repo.tool_config.RETIRED_TOOLS",
+        (RetiredTool("mypy", release="8.6.0", successor="ty", reads_pyproject=True),),
+    )
+
+
 def test_retired_tool_sections_passes_without_one():
     """A repository carrying only live sections has nothing to drop."""
     results = tuple(check_retired_tool_sections(_retired({"ty": {}, "ruff": {}})))
@@ -1440,6 +1453,7 @@ def test_retired_tool_sections_reports_the_section_of_a_dropped_tool(tool):
     assert f"`[tool.{tool.successor}]`" in result.message
 
 
+@pytest.mark.usefixtures("retired_mypy")
 @pytest.mark.parametrize(
     "step",
     (
@@ -1457,6 +1471,7 @@ def test_retired_tool_sections_keeps_a_section_a_job_still_reads(step):
     assert "`lint.yaml:types`" in result.message
 
 
+@pytest.mark.usefixtures("retired_mypy")
 @pytest.mark.parametrize(
     "step",
     (

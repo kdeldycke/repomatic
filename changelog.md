@@ -19,7 +19,7 @@
 - **Breaking:** The bundled `ruff.toml` now holds only `preview = true`, so Ruff's own default rules apply. A project that needs an exception, like `escape-sequence-in-docstring` for Click's `\b` paragraphs, adds it to its own `[tool.ruff]`, beside `preview = true`.
 - **Breaking:** Remove the `ty` tool config: `repomatic init ty` and a `ty` entry in `[tool.repomatic] include` or `exclude` now fail. A `[tool.ty]` that `init ty` seeded can drop its `rules.unsound-return`, a rule ty leaves off by default.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
-- Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.mypy]`.
+- Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.actionlint]`.
 - Remove the `superseded-local-excludes` check of `lint-repo`, which no repository trips any more.
 - Remove the `stale-gh-pages-branch` check of `lint-repo`, and the `gh-pages` step of the `setup-guide` issue.
 - Add two `lint-repo` checks on workflow `paths:` filters: `path-filter-matches` fails when no tracked file but the workflow itself matches, and `path-filter-case` warns on case mismatches.

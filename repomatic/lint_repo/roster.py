@@ -865,11 +865,11 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         description=(
             "Warns when `pyproject.toml` keeps the section of a tool repomatic"
             f" dropped: {RETIRED_SECTIONS}. No sync removes such a section, and no"
-            " bundled job reads it. A tool that reads its section itself, like"
-            " mypy, keeps it live while a workflow job of the repository runs that"
-            " tool: the section is then reported as skipped, with the job named."
-            " Advisory, since a pre-commit hook or an editor can also run the tool,"
-            " where the check does not look"
+            " bundled job reads it. A tool that reads its section itself keeps it"
+            " live while a workflow job of the repository runs that tool: the"
+            " section is then reported as skipped, with the job named. Advisory,"
+            " since a pre-commit hook or an editor can also run the tool, where the"
+            " check does not look"
         ),
         applies=lambda ctx: bool(ctx.tool_table),
     ),
