@@ -18,8 +18,8 @@
 #
 # This whole file is the codegen source for downstream callers:
 # repomatic.github.workflow_sync copies these jobs and rewrites the local
-# `uses: ./` references to pinned cross-repo refs (and drops the publish-pypi
-# checkout). Edit the jobs with that downstream derivation in mind.
+# `uses: $/` and `uses: ./` references to pinned cross-repo refs (and drops the
+# publish-pypi checkout). Edit the jobs with that downstream derivation in mind.
 name: 🚀 Build & release
 "on":
   workflow_dispatch:

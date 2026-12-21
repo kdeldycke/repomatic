@@ -133,8 +133,7 @@ def wrangler_config(
     :param account_id: The account, from
         {func}`repomatic.cloudflare.api.account`. Empty leaves the key out,
         which is what `--dry-run` runs with: no credential resolves an
-        account. Wrangler still authenticates on a dry run, from a live
-        `wrangler login` session or `CLOUDFLARE_API_TOKEN`.
+        account, and the `--dry-run` of wrangler reads none.
     :return: The config, ready for `json.dumps`.
     """
     config: dict[str, Any] = {"name": worker}
@@ -174,6 +173,8 @@ def _run_wrangler(
     worker: str,
     account_id: str = "",
     message: str = "",
+    *,
+    dry_run: bool = False,
 ) -> int:
     """Deploy *directory* to *worker* through the pinned wrangler.
 
@@ -187,10 +188,14 @@ def _run_wrangler(
     :param worker: Worker name.
     :param account_id: The account, empty for a dry run.
     :param message: The deploy message, empty for none.
+    :param dry_run: Pass wrangler its own `--dry-run`, which reads the assets,
+        prints the size of the upload and stops. It reads no credential.
     :return: Wrangler's exit code.
     """
     config = wrangler_config(directory, worker, account_id)
     args = ["deploy"]
+    if dry_run:
+        args.append("--dry-run")
     if message:
         args.extend(("--message", message))
     with tempfile.TemporaryDirectory(prefix="repomatic-wrangler-") as tmp:
@@ -451,11 +456,13 @@ def run_cloudflare_workers(
     :param prefix: `site.path-prefix`, which decides how
         {attr}`WorkersMode.ATTACH_DOMAIN` reaches *domain*.
     :param dry_run: Build the deploy bundle and upload nothing, for
-        {attr}`WorkersMode.DEPLOY`. Resolves no account and reads no
-        credential; wrangler still authenticates, from a live
-        `wrangler login` session or `CLOUDFLARE_API_TOKEN`.
+        {attr}`WorkersMode.DEPLOY`, through the `--dry-run` of wrangler.
+        Resolves no account and reads no credential.
     :return: Exit code: `0` clean, `1` on a step left to do by hand, else
         wrangler's.
+    :raises ValueError: For {attr}`WorkersMode.NEST`, which works on a built
+        tree and not on the Worker: see {func}`run_nest`. For a deploy with no
+        *directory*.
 
     ```{todo}
     When the first `dirhtml` site moves, check that a legacy `/page.html`
@@ -473,18 +480,17 @@ def run_cloudflare_workers(
         account = api.account(token, worker)
         return _attach_domain(worker, domain, token, account, prefix)
 
-    # The deploy mode: the only caller that uploads a tree.
+    if mode is not WorkersMode.DEPLOY:
+        msg = f"the {mode} mode works on a built tree: call run_nest() instead."
+        raise ValueError(msg)
     if directory is None:
         msg = f"the {mode} mode needs the built site as its directory."
         raise ValueError(msg)
     if dry_run:
         print_status(
-            Status.OK,
-            "dry run: no account lookup and no upload. Wrangler still"
-            " authenticates, from a `wrangler login` session or"
-            " CLOUDFLARE_API_TOKEN.",
+            Status.OK, "dry run: no credential, no account lookup and no upload."
         )
-        return _run_wrangler(directory, worker, message=_deploy_message("dry run"))
+        return _run_wrangler(directory, worker, dry_run=True)
 
     token = api.api_token()
     account = api.account(token, worker)

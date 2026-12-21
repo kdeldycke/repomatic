@@ -941,6 +941,43 @@ def test_fix_upgrades_only_the_packages_it_fixes(tmp_path):
     )
 
 
+def test_fix_restores_an_upgrade_the_version_view_cannot_show(tmp_path):
+    """A fix of the fork before the last one leaves no lock change behind.
+
+    The upgrade moves the vulnerable `2.10` of the older Pythons to `2.11`, and
+    the advisory goes away. {attr}`~repomatic.deps.lockfile.LockFile.versions`
+    still reads the last `papaya`, `4.1.4`, so the report would list no version
+    change, and no exemption would hold the fix. The lock is restored, and the
+    advisory stays unfixed.
+    """
+    lock = tmp_path / "uv.lock"
+    lock.write_text(FORKED_LOCK, encoding="UTF-8")
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text('[tool.uv]\nexclude-newer = "1 week"\n', encoding="UTF-8")
+
+    def upgrade(cmd, **kwargs):
+        """Stand in for `uv lock`: move the fork of the older Pythons to its fix."""
+        lock.write_text(FORKED_LOCK.replace('"2.10"', '"2.11"'), encoding="UTF-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    def audit(lock_path):
+        """Stand in for `uv audit`: flag `2.10` while the lock holds it."""
+        text = lock_path.read_text(encoding="UTF-8")
+        return [_papaya_advisory()] if '"2.10"' in text else []
+
+    with (
+        patch("repomatic.deps.audit._run_uv_audit", side_effect=audit),
+        patch("repomatic.deps.uv.subprocess.run", side_effect=upgrade),
+        patch("repomatic.deps.audit.fetch_release_notes", return_value={}),
+    ):
+        result = fix_vulnerable_deps(lock)
+
+    assert not result.has_fixes
+    assert result.remaining == result.vulnerabilities
+    assert lock.read_text(encoding="UTF-8") == FORKED_LOCK
+    assert "papaya" not in pyproject.read_text(encoding="UTF-8")
+
+
 def test_run_uv_audit_parses_json(lock_with_raspberry):
     """A recent uv yields JSON that is parsed into records."""
     report = {

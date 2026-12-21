@@ -68,8 +68,6 @@ from functools import cached_property, partial
 from pathlib import Path
 
 from click_extra import OperationTrail, run_jobs
-from packaging.specifiers import InvalidSpecifier, SpecifierSet
-from packaging.version import InvalidVersion, Version
 
 from ..components import BUNDLED_VERBATIM_TARGETS
 from ..file_ops import write_if_changed
@@ -85,7 +83,6 @@ from ..init.tool_config import init_config
 from ..init.upgrade import upgrade_invite
 from ..metadata.core import Metadata
 from ..pypi import PYPI_PACKAGE_URL, get_source_url, is_pypi_url
-from ..pyproject import cached_toml, read_pyproject_toml, uv_table
 from ..templating import PrTemplate
 from ..tooling import registry as tool_registry
 from ..tooling.checksums import update_registry_checksums
@@ -152,7 +149,7 @@ from .sources import (
     format_swap_section,
     tracked_git_overrides,
 )
-from .uv import run_uv
+from .uv import read_uv_required_version, required_version_specifier, run_uv
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -209,24 +206,6 @@ def _pinnable_files() -> dict[Path, str]:
         for path in github_yaml_paths(Path())
         if in_source_repo or path.as_posix() not in BUNDLED_VERBATIM_TARGETS
     }
-
-
-def _uv_required_version() -> str | None:
-    """Read the `required-version` that uv enforces on this project.
-
-    uv reads `uv.toml` in place of the `[tool.uv]` table of `pyproject.toml`
-    when a project holds both, so this reads the files in the same order.
-
-    :return: The specifier as written, or `None` when the file uv reads sets
-        none.
-    """
-    uv_toml = Path("uv.toml")
-    if uv_toml.is_file():
-        table = cached_toml(uv_toml)
-    else:
-        table = uv_table(read_pyproject_toml())
-    required = table.get("required-version")
-    return str(required) if required else None
 
 
 def _python_floor() -> tuple[int, int] | None:
@@ -341,8 +320,12 @@ class ResolveContext:
 
     @cached_property
     def uv_required_version(self) -> str | None:
-        """The uv `required-version` of the project, read once per run."""
-        return _uv_required_version()
+        """The uv `required-version` of the project, read once per run.
+
+        Read by {func}`~repomatic.deps.uv.read_uv_required_version`, like the
+        `setup-uv-required-version` check of `lint-repo`.
+        """
+        return read_uv_required_version().value
 
     @cached_property
     def python_floor(self) -> tuple[int, int] | None:
@@ -1281,7 +1264,8 @@ def _gate_uv_on_required_version(
     pin then holds where it is, until `sync-action-pins` moves `setup-uv` to a
     release whose table reaches the floor.
 
-    uv reads a bare version as an exact requirement, so this does too.
+    uv reads a bare version as an exact requirement, so this does too, through
+    {func}`~repomatic.deps.uv.required_version_specifier`.
 
     :param candidates: The uv releases left by {func}`_gate_uv_on_checksums`.
     :param required: The `required-version` of the project, or `None` when unset.
@@ -1292,16 +1276,10 @@ def _gate_uv_on_required_version(
     """
     if not required:
         return candidates
-    try:
-        accepted = SpecifierSet(required)
-    except InvalidSpecifier:
-        try:
-            accepted = SpecifierSet(f"=={Version(required)}")
-        except InvalidVersion:
-            logging.warning(
-                f"Ignoring the unreadable uv required-version {required!r}."
-            )
-            return candidates
+    accepted = required_version_specifier(required)
+    if accepted is None:
+        logging.warning(f"Ignoring the unreadable uv required-version {required!r}.")
+        return candidates
     kept = [
         candidate
         for candidate in candidates

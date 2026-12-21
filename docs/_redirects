@@ -12,8 +12,8 @@
 /plugin  /claude-code-plugin   301
 /skills  /agent-skills         301
 
-# API pages of the modules regrouped in 8.0.0. The four command modules that
-# split by domain land on the page of their package.
+# API pages of the modules regrouped in 8.0.0 or renamed in 9.0.0. The four
+# command modules that split by domain land on the page of their package.
 /repomatic.cli.lint  /repomatic.cli  301
 /repomatic.cli.sample  /repomatic.cli  301
 /repomatic.cli.setup  /repomatic.cli  301

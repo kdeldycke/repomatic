@@ -231,20 +231,10 @@ dependency-groups.docs = { requires-python = ">= 3.14" }
 # sentinel timestamp to uv.lock for relative spans, so re-resolving never
 # produces churn.
 exclude-newer = "1 week"
-# Per-package cooldown control. A fixed date holds a package at the version
-# available then (the day after it shipped), so `uv lock --upgrade` keeps that
-# version instead of tracking newer releases. `sync-uv-lock` freezes new
-# bypasses at that date and prunes each entry once its held version ages past
-# `exclude-newer`, returning the package to the normal cooldown. repomatic is
-# pinned to git main (no PyPI release to freeze), so it keeps a permanent
-# "0 day" span.
-# A fixed date on a package the lock does not hold covers a tool that the
-# registry pins before its release cleared the window: without the entry,
-# `repomatic run` cannot resolve that pin, and every job that needs the tool
-# fails. `sync-uv-lock` prunes such an entry once the window has passed its
-# cutoff.
-# click-extra is published by this repository's own maintainer: the cooldown
-# guards against a compromised upstream, which does not apply here.
+# Per-package cooldown exemptions: AGENTS.md lists the ones this repository
+# claims. The `repomatic` entry names this project, which uv never resolves
+# from an index, so it changes no resolution. Its editable source has no
+# release date, so `sync-uv-lock` keeps the span instead of freezing it.
 exclude-newer-package = { repomatic = "0 day" }
 # Package is at root level, not in "./src/".
 build-backend.module-root = ""
@@ -404,8 +394,8 @@ addopts = [
   "--numprocesses=logical",
   # `loadgroup` keeps the tests of one `xdist_group` on one worker, so only that
   # worker waits on the docs build of tests/test_sphinx_crossrefs.py. `load`
-  # ignores the marker, and so does pytest-xdist 3.8.0 under pytest 9.2.0:
-  # https://github.com/pytest-dev/pytest-xdist/issues/1407.
+  # ignores the marker, and so does a pytest-xdist older than 3.9.0 under
+  # pytest 9.2.0 or later: https://github.com/pytest-dev/pytest-xdist/issues/1407.
   "--dist=loadgroup",
   # Import test modules via importlib instead of prepending their root dir to
   # sys.path. Avoids "import file mismatch" collection errors when an installed
@@ -619,14 +609,11 @@ pypi-package-history = [ "gha-utils", "repokit" ]
 # Claude Desktop upload, the only route to Cowork and claude.ai.
 release-assets = [ "repomatic-claude-plugin.zip" ]
 # This repository dogfoods its own Cloudflare Workers lane on repomatic.net,
-# so the feature reaches a release proven rather than theoretical. The move
-# from Pages is a clean break: until the Worker and its per-Worker token
-# exist, the Docs workflow's Cloudflare deploy fails and nothing publishes,
-# which is the intended state, and the setup guide issue closes on its own
-# once the token lands. The Worker and its custom domain are created once, by
-# hand, with `repomatic cloudflare-workers --create` and `--attach-domain`.
-# `site.cloudflare-worker` stays unset on purpose, exercising the default
-# that names the Worker after the repository.
+# so the feature reaches a release proven rather than theoretical. The Worker
+# and its custom domain come from two manual runs, of `repomatic
+# cloudflare-workers --create` and of `--attach-domain`. `site.cloudflare-worker`
+# stays unset on purpose, exercising the default that names the Worker after
+# the repository.
 site.deploy = "cloudflare-workers"
 # The documentation builds with no warning. A new one then fails the build
 # before it can publish.

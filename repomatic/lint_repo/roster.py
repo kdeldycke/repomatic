@@ -476,7 +476,7 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         summary="Every repository label is declared by a configured label source",
         description=(
             "Warns when the repository carries a label that no configured source (the"
-            " labeller's bundled `labels.toml` profiles, a hand-written or downloaded"
+            " labeller's bundled `labels.toml` profiles, a hand-written"
             " `extra-labels/` file, the inline `labels.extra` block) declares."
             " `sync-labels` runs `labelmaker apply`, which creates, updates and"
             " renames labels but never deletes one, so a label dropped from a source"
@@ -485,8 +485,10 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " it, and only the count of what each orphan holds tells a hand-made label"
             " from one still in active use. Extra label files are read in every"
             " format `labelmaker` accepts (JSON, TOML, YAML, and JSON5 as far as its"
-            " plain-JSON subset), and a file that cannot be fetched or read skips the"
-            " check rather than reporting its labels as orphans"
+            " plain-JSON subset), in the one profile that `sync-labels` applies: the"
+            " one their `defaults.profile` names, else `default`. A file that cannot"
+            " be read, or that lacks that profile, skips the check rather than"
+            " reporting its labels as orphans"
         ),
         applies=lambda ctx: bool(ctx.repo),
     ),
@@ -1018,15 +1020,17 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
     RepoCheck(
         "setup-uv-required-version",
         check_setup_uv_required_version,
-        summary="The pinned uv satisfies [tool.uv] required-version",
+        summary="The pinned uv satisfies the required-version uv reads",
         description=(
-            "Fails when an `astral-sh/setup-uv` step pins a uv outside"
-            " `[tool.uv] required-version`. Every `uv run` checks that range before"
-            " it starts, so each job that runs the project fails with `Required uv"
-            " version ... does not match the running version`. `sync-workflow-pins`"
-            " never moves the pin out of the range, but `repomatic init` syncs the"
-            " range and can raise its floor past the pins of the jobs a repository"
-            " owns, which no sync rewrites"
+            "Fails when an `astral-sh/setup-uv` step pins a uv outside the"
+            " `required-version` that uv reads: the one of `uv.toml` when the"
+            " repository has that file, else the one of `[tool.uv]`. Every `uv run`"
+            " checks that range before it starts, so each job that runs the project"
+            " fails with `Required uv version ... does not match the running"
+            " version`. `sync-workflow-pins` reads the same range and never moves"
+            " the pin out of it, but `repomatic init` syncs the range and can raise"
+            " its floor past the pins of the jobs a repository owns, which no sync"
+            " rewrites"
         ),
         fatal=True,
     ),

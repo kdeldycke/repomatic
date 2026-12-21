@@ -47,6 +47,7 @@ from repomatic.github.gh import GhCommandError
 from repomatic.github.labels import (
     DEFAULT_CONTENT_RULES,
     DEFAULT_FILE_RULES,
+    LabelConfigError,
     _run_labelmaker,
     apply_labels,
     compile_content_pattern,
@@ -866,3 +867,72 @@ def test_declared_names_read_the_applied_sources(tmp_path):
 
     assert {"🥝 kiwi", "🍋 citrus"} <= names
     assert BOT_ISSUE_LABEL in names
+
+
+ORCHARD_PROFILES = (
+    "profiles:\n"
+    "  default:\n"
+    "    labels:\n"
+    "      - name: 🍋 lemon\n"
+    "  orchard:\n"
+    "    labels:\n"
+    "      - name: 🥝 kiwi\n"
+)
+"""An `extra-labels/` file of two profiles, each holding one label."""
+
+
+@pytest.mark.parametrize(
+    ("text", "applied", "skipped"),
+    (
+        pytest.param(ORCHARD_PROFILES, "🍋 lemon", "🥝 kiwi", id="default-profile"),
+        pytest.param(
+            "defaults:\n  profile: orchard\n" + ORCHARD_PROFILES,
+            "🥝 kiwi",
+            "🍋 lemon",
+            id="defaults-profile",
+        ),
+    ),
+)
+def test_declared_names_read_the_profile_the_sync_applies(
+    tmp_path, text, applied, skipped
+):
+    """An `extra-labels/` file declares the one profile that labelmaker applies.
+
+    {func}`~repomatic.github.labels.apply_labels` applies the file with no
+    `--profile`. labelmaker `0.6.5` then applies the profile that
+    `defaults.profile` names, or the `default` profile, and creates no label of
+    the other profiles.
+    """
+    (tmp_path / "extra-labels").mkdir()
+    (tmp_path / "extra-labels" / "orchard.yaml").write_text(text, encoding="UTF-8")
+
+    names = declared_label_names(Config(), is_awesome=False, root=tmp_path)
+
+    assert applied in names
+    assert skipped not in names
+
+
+@pytest.mark.parametrize(
+    "text",
+    (
+        pytest.param(
+            "profiles:\n  orchard:\n    labels:\n      - name: 🥝 kiwi\n",
+            id="no-default-profile",
+        ),
+        pytest.param(
+            "defaults:\n  profile: grove\n" + ORCHARD_PROFILES, id="unknown-profile"
+        ),
+        pytest.param("defaults:\n  color: '#fff44f'\n", id="no-profile"),
+    ),
+)
+def test_declared_names_reject_a_file_labelmaker_cannot_apply(tmp_path, text):
+    """A file without the profile labelmaker applies stops the sync of its labels.
+
+    labelmaker fails with `profile not found` on such a file, and applies none
+    of its labels, so the declared set is unknown rather than short.
+    """
+    (tmp_path / "extra-labels").mkdir()
+    (tmp_path / "extra-labels" / "orchard.yaml").write_text(text, encoding="UTF-8")
+
+    with pytest.raises(LabelConfigError, match=r"orchard\.yaml"):
+        declared_label_names(Config(), is_awesome=False, root=tmp_path)

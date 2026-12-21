@@ -14,23 +14,43 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Build `uv` and `uvx` command lines, and run them.
+"""Build `uv` and `uvx` command lines, run them, and read the uv the project requires.
 
 The leaf of the dependency package: it imports nothing else from it, so the
 tool runner and the docs builder reach the builders without loading the lock
 and report machinery. The lock views live in {mod}`repomatic.deps.lockfile`,
 the cooldown lifecycle in {mod}`repomatic.deps.cooldown`.
+
+{func}`read_uv_required_version` is the one reader of the `required-version`
+that uv enforces: `sync-workflow-pins` holds the uv pin inside it, and the
+`setup-uv-required-version` check of `lint-repo` fails a pin outside it, so the
+two read the same file.
 """
 
 from __future__ import annotations
 
 import logging
 import subprocess
+from collections.abc import Mapping
+from pathlib import Path
+from typing import NamedTuple
+
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
+from packaging.version import InvalidVersion, Version
+
+from ..pyproject import cached_toml, read_pyproject_toml, uv_table
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-    from pathlib import Path
+    from collections.abc import Sequence
+    from typing import Any
+
+UV_TOML = Path("uv.toml")
+"""The file uv reads its settings from in place of the `[tool.uv]` table.
+
+When a project holds both, uv reads `uv.toml` and ignores the `[tool.uv]` table
+of `pyproject.toml`.
+"""
 
 
 def uv_cmd(
@@ -170,3 +190,57 @@ def relock() -> None:
     cmd = uv_cmd("lock")
     logging.info(f"Running: {' '.join(cmd)}")
     run_uv(cmd)
+
+
+class RequiredVersion(NamedTuple):
+    """The `required-version` that uv enforces on a project, and where uv reads it."""
+
+    value: str | None
+    """The specifier as written, or `None` when the file uv reads sets none."""
+
+    origin: str
+    """Where uv reads it: `uv.toml`, or `[tool.uv]` for the table of
+    `pyproject.toml`."""
+
+
+def read_uv_required_version(
+    uv_section: Mapping[str, Any] | None = None,
+) -> RequiredVersion:
+    """Read the `required-version` of the project in the current directory.
+
+    uv reads {data}`UV_TOML` in place of the `[tool.uv]` table of
+    `pyproject.toml` when a project holds both, so this reads the files in the
+    same order.
+
+    :param uv_section: The `[tool.uv]` table of `pyproject.toml`, when the caller
+        read it already. `None` reads `pyproject.toml`.
+    :return: The value, and the file it comes from.
+    :raises OSError: When `uv.toml` cannot be read.
+    :raises ValueError: When `uv.toml` is not valid TOML.
+    """
+    if UV_TOML.is_file():
+        table, origin = cached_toml(UV_TOML), UV_TOML.name
+    else:
+        table = uv_table(read_pyproject_toml()) if uv_section is None else uv_section
+        origin = "[tool.uv]"
+    required = table.get("required-version") if isinstance(table, Mapping) else None
+    return RequiredVersion(str(required) if required else None, origin)
+
+
+def required_version_specifier(required: str) -> SpecifierSet | None:
+    """Read a uv `required-version` the way uv reads it.
+
+    uv reads a bare version, like `0.13.9`, as an exact requirement.
+
+    :param required: The value, as the project writes it.
+    :return: The uv releases the value accepts, or `None` when it is neither a
+        specifier nor a version.
+    """
+    try:
+        return SpecifierSet(required)
+    except InvalidSpecifier:
+        pass
+    try:
+        return SpecifierSet(f"=={Version(required)}")
+    except InvalidVersion:
+        return None

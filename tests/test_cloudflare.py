@@ -199,6 +199,7 @@ def test_deploy_uploads_through_wrangler_with_the_resolved_account(
     ((name, args, config, index),) = deployed
     assert name == "wrangler"
     assert args[0] == "deploy"
+    assert "--dry-run" not in args
     assert "--message" in args
     assert config["account_id"] == ACCOUNT
     assert config["assets"]["directory"] == str(tmp_path.resolve())
@@ -206,7 +207,11 @@ def test_deploy_uploads_through_wrangler_with_the_resolved_account(
 
 
 def test_deploy_dry_run_resolves_no_credential(credentials, deployed, tmp_path):
-    """The one mode that runs with no account lookup and no token check."""
+    """The one mode that runs with no account lookup and no token check.
+
+    Wrangler gets its own `--dry-run`: without it, wrangler authenticates from
+    the environment or a `wrangler login` session, and uploads the tree.
+    """
 
     def explode(*args, **kwargs):
         raise AssertionError("a dry run resolves no credential")
@@ -220,8 +225,9 @@ def test_deploy_dry_run_resolves_no_credential(credentials, deployed, tmp_path):
             WORKER, WorkersMode.DEPLOY, directory=tmp_path, dry_run=True
         )
     assert exit_code == 0
-    ((name, _args, config, _index),) = deployed
+    ((name, args, config, _index),) = deployed
     assert name == "wrangler"
+    assert args[:2] == ["deploy", "--dry-run"]
     assert "account_id" not in config
 
 
@@ -258,6 +264,16 @@ def test_deploy_warns_when_the_token_expiry_is_unreadable(
         "::warning::cannot read the API token's expiry (account endpoint: HTTP 401,"
         " user endpoint: HTTP 401)"
     ) in capsys.readouterr().out
+
+
+def test_nest_mode_uploads_nothing(credentials, deployed, tmp_path):
+    """The nest mode moves a built tree, so it never reaches the deploy."""
+    with (
+        patch.object(api, "call", side_effect=_api(True)),
+        pytest.raises(ValueError, match=r"call run_nest\(\) instead"),
+    ):
+        run_cloudflare_workers(WORKER, WorkersMode.NEST, directory=tmp_path)
+    assert not deployed
 
 
 # ----- The create mode

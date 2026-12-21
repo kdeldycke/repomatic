@@ -372,8 +372,8 @@ jobs:
     runs-on: ubuntu-26.04-arm
     # Widest cap in the repository, for the reason just above: this crawl is the
     # one job whose runtime is set by other people's servers. Triple the 15
-    # minutes that already killed it once, against a measured 10.4-minute worst
-    # case, so the growth has somewhere to go.
+    # minutes that already killed it once, so the growth has somewhere to go. The
+    # runtime caps table of docs/workflows.md records the measured worst case.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

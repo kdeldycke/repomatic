@@ -564,15 +564,24 @@ SKIPPED_JOB = {
 }
 
 
-def _run_entry(run_id, filename, branch="main", conclusion="success", sha=""):
-    """One entry of a run listing, of the commit *sha* when one is given."""
-    return {
+def _run_entry(
+    run_id, filename, branch="main", conclusion="success", sha="", repo=None
+):
+    """One entry of a run listing, of the commit *sha* when one is given.
+
+    *repo* names the repository that holds the commit, like a fork for the run
+    of a pull request. The entry names none when it is `None`.
+    """
+    entry = {
         "id": run_id,
         "path": f".github/workflows/{filename}",
         "head_branch": branch,
         "head_sha": sha,
         "conclusion": conclusion,
     }
+    if repo is not None:
+        entry["head_repository"] = {"full_name": repo}
+    return entry
 
 
 def _detail(sha, *jobs, conclusion="success", status="completed"):
@@ -947,44 +956,96 @@ def test_read_ci_status_stops_at_a_cancelled_run():
     assert not _called(mock, PARENT_SHA)
 
 
+ORCHARD_REPO = "orchard/papaya"
+"""The repository whose branch a test reads the runs of."""
+
+FORK_REPO = "kiwi/papaya"
+"""A fork of {data}`ORCHARD_REPO`, which opens its pull requests from `main`."""
+
+STOPPED_RUN = _run_entry(
+    42, "tests.yaml", conclusion="cancelled", sha=TIP_SHA, repo=ORCHARD_REPO
+)
+"""The cancelled run of the tip, as the unfiltered run listing lists it."""
+
+
 @pytest.mark.parametrize(
-    ("newer_run", "moved"),
+    ("recent", "moved"),
     (
         pytest.param(
-            _run_entry(50, "tests.yaml", sha=NEWER_SHA), True, id="newer-push"
+            [_run_entry(50, "tests.yaml", sha=NEWER_SHA, repo=ORCHARD_REPO)],
+            True,
+            id="newer-push",
         ),
         pytest.param(
-            _run_entry(50, "tests.yaml", branch="v1.2.3", sha=NEWER_SHA),
+            [
+                _run_entry(
+                    50, "tests.yaml", branch="v1.2.3", sha=NEWER_SHA, repo=ORCHARD_REPO
+                )
+            ],
             False,
             id="tag-run",
         ),
         pytest.param(
-            _run_entry(41, "tests.yaml", sha=NEWER_SHA), False, id="older-run"
+            [_run_entry(41, "tests.yaml", sha=NEWER_SHA, repo=ORCHARD_REPO)],
+            False,
+            id="older-run",
         ),
         pytest.param(
-            _run_entry(50, "tests.yaml", sha=PARENT_SHA), False, id="listed-commit"
+            [_run_entry(50, "tests.yaml", sha=PARENT_SHA, repo=ORCHARD_REPO)],
+            False,
+            id="listed-commit",
+        ),
+        pytest.param(
+            [_run_entry(50, "tests.yaml", sha=NEWER_SHA, repo=FORK_REPO)],
+            False,
+            id="fork-pull-request-from-main",
         ),
     ),
 )
-def test_read_ci_status_moves_past_a_tip_a_newer_push_cancelled(newer_run, moved):
+def test_read_ci_status_moves_past_a_tip_a_newer_push_cancelled(recent, moved):
     """A run that a newer push cancelled does not block, though the history lags.
 
     The commit listing can still name the commit under that push as the tip,
     while the unfiltered run listing already holds a run of the new commit. A run
     of a tag, an older run, or a run of a commit the history lists is not one.
+    Nor is the run of a pull request from a fork whose branch has the same name:
+    its commit is in no history of the branch, and it cancelled no run there.
     """
     runs_by_sha = {TIP_SHA: [_run_entry(42, "tests.yaml", conclusion="cancelled")]}
     details = {42: _detail(TIP_SHA, CANCELLED_JOB, conclusion="cancelled")}
     with patch(
         "repomatic.github.gh.run_gh_command",
         side_effect=_gh(
-            [TIP_SHA, PARENT_SHA], runs_by_sha, details=details, recent=[newer_run]
+            [TIP_SHA, PARENT_SHA],
+            runs_by_sha,
+            details=details,
+            recent=[*recent, STOPPED_RUN],
         ),
     ):
         status = read_ci_status(["tests.yaml"], "main")
     assert status.tip_sha == (NEWER_SHA if moved else TIP_SHA)
     assert status.runs[0].on_tip is not moved
     assert bool(status.blocking) is not moved
+
+
+def test_read_ci_status_keeps_a_tip_whose_stopped_run_left_the_listing():
+    """A newer run moves the tip only while the listing still holds a stopped run.
+
+    Past a page of newer runs, the push that stopped them is not recent, and
+    the commit listing no longer lags behind it.
+    """
+    runs_by_sha = {TIP_SHA: [_run_entry(42, "tests.yaml", conclusion="cancelled")]}
+    details = {42: _detail(TIP_SHA, CANCELLED_JOB, conclusion="cancelled")}
+    newer = _run_entry(50, "tests.yaml", sha=NEWER_SHA, repo=ORCHARD_REPO)
+    with patch(
+        "repomatic.github.gh.run_gh_command",
+        side_effect=_gh(
+            [TIP_SHA, PARENT_SHA], runs_by_sha, details=details, recent=[newer]
+        ),
+    ):
+        status = read_ci_status(["tests.yaml"], "main")
+    assert status.tip_sha == TIP_SHA
+    assert status.blocking == status.runs
 
 
 def test_read_ci_status_reports_a_workflow_that_only_skipped():

@@ -74,12 +74,12 @@ from repomatic.deps.sync import (
     _resolve_tool_versions,
     _resolve_workflow_pins,
     _sync_problem_matcher,
-    _uv_required_version,
     _widest_changes,
     render_plan_markdown,
     run_sync_operations,
     selected_operations,
 )
+from repomatic.deps.uv import RequiredVersion, read_uv_required_version
 from repomatic.github.labels import DEFAULT_CONTENT_RULES, DEFAULT_FILE_RULES
 from repomatic.github.pr import PrOperation, PrSyncResult
 from repomatic.github.releases import ReleaseNotesRequest
@@ -1656,7 +1656,10 @@ def _resolve_uv_pin(
         patch("repomatic.deps.sync._pinnable_files", return_value=workflow),
         patch("repomatic.deps.pins.pypi_candidates", return_value=list(UV_CANDIDATES)),
         patch("repomatic.deps.sync.setup_uv_verified_versions", return_value=verified),
-        patch("repomatic.deps.sync._uv_required_version", return_value=required),
+        patch(
+            "repomatic.deps.sync.read_uv_required_version",
+            return_value=RequiredVersion(required, "[tool.uv]"),
+        ),
     ):
         return _resolve_workflow_pins(rc)
 
@@ -1739,13 +1742,15 @@ def test_uv_floor_gate_keeps_what_required_version_accepts(required, kept):
 @pytest.mark.parametrize(
     ("files", "expected"),
     (
-        pytest.param({}, None, id="no-file"),
+        pytest.param({}, RequiredVersion(None, "[tool.uv]"), id="no-file"),
         pytest.param(
-            {"pyproject.toml": "[project]\nname = 'orchard'\n"}, None, id="no-floor"
+            {"pyproject.toml": "[project]\nname = 'orchard'\n"},
+            RequiredVersion(None, "[tool.uv]"),
+            id="no-floor",
         ),
         pytest.param(
             {"pyproject.toml": '[tool.uv]\nrequired-version = ">=0.12.22"\n'},
-            ">=0.12.22",
+            RequiredVersion(">=0.12.22", "[tool.uv]"),
             id="pyproject",
         ),
         pytest.param(
@@ -1753,8 +1758,16 @@ def test_uv_floor_gate_keeps_what_required_version_accepts(required, kept):
                 "pyproject.toml": '[tool.uv]\nrequired-version = ">=0.12.22"\n',
                 "uv.toml": 'required-version = ">=0.13.0"\n',
             },
-            ">=0.13.0",
+            RequiredVersion(">=0.13.0", "uv.toml"),
             id="uv-toml-wins",
+        ),
+        pytest.param(
+            {
+                "pyproject.toml": '[tool.uv]\nrequired-version = ">=0.12.22"\n',
+                "uv.toml": "native-tls = true\n",
+            },
+            RequiredVersion(None, "uv.toml"),
+            id="uv-toml-without-floor",
         ),
     ),
 )
@@ -1765,7 +1778,18 @@ def test_uv_required_version_reads_the_file_uv_reads(
     for name, text in files.items():
         (tmp_path / name).write_text(text, encoding="UTF-8")
     monkeypatch.chdir(tmp_path)
-    assert _uv_required_version() == expected
+    assert read_uv_required_version() == expected
+
+
+def test_uv_required_version_reads_the_table_it_is_given(tmp_path, monkeypatch):
+    """A caller that read `[tool.uv]` already hands it over, unless `uv.toml` wins."""
+    monkeypatch.chdir(tmp_path)
+    table = {"required-version": ">=0.12.22"}
+    assert read_uv_required_version(table) == RequiredVersion(">=0.12.22", "[tool.uv]")
+    (tmp_path / "uv.toml").write_text(
+        'required-version = ">=0.13.0"\n', encoding="UTF-8"
+    )
+    assert read_uv_required_version(table) == RequiredVersion(">=0.13.0", "uv.toml")
 
 
 # ---------------------------------------------------------------------------

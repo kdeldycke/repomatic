@@ -389,7 +389,7 @@ def test_update_binaries_page_creates_from_template(tmp_path):
     assert text.startswith("---\norphan: true\n---\n")
     assert "# {octicon}`desktop-download` Binaries" in text
     assert f"https://github.com/{REPO}/actions/workflows/release.yaml" in text
-    # Extensionless: Cloudflare Pages serves the docs and strips `.html`.
+    # Extensionless: the Cloudflare Worker serving the docs strips `.html`.
     assert "binaries#minimum-os-requirements" in text
     assert "nuitka#build-cadence" in text
     assert "GitHub account is required" in text

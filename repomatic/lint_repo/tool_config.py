@@ -17,10 +17,10 @@
 """Checks of the tool configurations `repomatic init` writes or replaces.
 
 A section `init` seeds once into `pyproject.toml` and never revisits misses the
-knobs its template gains later. A section synced on every run can keep a bare
-entry beside the anchored form that replaced it. A tool the registry dropped
-leaves a section that no bundled job reads. A Dependabot config can ask for the
-updates a repomatic job already runs.
+knobs its template gains later. A tool the registry dropped leaves a section that
+no bundled job reads. A `[tool.gitleaks]` section can leave gitleaks with no rule,
+and a `gitignore.extra-content` value can leave out a default rule. A Dependabot
+config can ask for the updates a repomatic job already runs.
 """
 
 from __future__ import annotations

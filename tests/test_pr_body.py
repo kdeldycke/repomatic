@@ -443,7 +443,7 @@ def test_fit_github_body_without_footer_still_fits():
 def test_version_dev_suffix_stripping(version, expected):
     """The `.devN` suffix is stripped from auto-detected versions.
 
-    Exercises the shared helper both `pr-body --version auto` and
+    Exercises the shared helper that a template's auto-detected version and
     `repomatic init`'s default pin route through, rather than restating its
     regex here: a test that spells the pattern itself passes no matter what
     the callers do.

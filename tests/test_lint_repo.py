@@ -688,9 +688,9 @@ def test_virustotal_secret_check(nuitka_active, has_virustotal_key, expected):
 def test_cloudflare_secrets_check(site_deploy, is_sphinx, has_token, expected):
     """The token is the whole of the credential.
 
-    The account is derived from it at run time: a token scoped to nothing
-    but `Cloudflare Pages: Edit` still enumerates the account it belongs
-    to, so no second identifier is asked for or reported on.
+    The account resolves from it at run time, or from the
+    `CLOUDFLARE_ACCOUNT_ID` variable, so no second identifier is asked for or
+    reported on.
     """
     ctx = LintContext(
         config=Config(site_deploy=site_deploy),
@@ -899,7 +899,7 @@ def test_pages_redirect_check_skips_a_site_under_a_path_prefix():
     old URLs alive, and the advice to set one would be wrong.
     """
     ctx = LintContext(
-        repo="kdeldycke/repomatic",
+        repo="orchard/papaya",
         docs_url="https://example.com/app/",
         config=Config(site_deploy="cloudflare-workers", site_path_prefix="app"),
     )
@@ -5482,7 +5482,12 @@ def test_setup_uv_checksum_coverage_skips_without_workflows():
 
 
 def _required_version(required, *versions):
-    """Run the required-version check over a workflow pinning *versions*."""
+    """Run the required-version check over a workflow pinning *versions*.
+
+    *required* is the `[tool.uv] required-version` of the context. The check
+    also reads a `uv.toml` in the current directory, which the caller moves to
+    a folder of its own.
+    """
     tool_table = {} if required is None else {"uv": {"required-version": required}}
     ctx = LintContext(tool_table=tool_table)
     ctx.__dict__["workflow_texts"] = {
@@ -5506,17 +5511,68 @@ def _required_version(required, *versions):
         pytest.param("one week", ("0.13.9",), None, id="unreadable-range"),
     ],
 )
-def test_setup_uv_required_version(required, versions, passed):
+def test_setup_uv_required_version(required, versions, passed, tmp_path, monkeypatch):
     """Only a single pinned release checked against a readable range decides."""
+    monkeypatch.chdir(tmp_path)
     assert _required_version(required, *versions).passed is passed
 
 
-def test_setup_uv_required_version_names_the_pin_to_move():
+def test_setup_uv_required_version_names_the_pin_to_move(tmp_path, monkeypatch):
     """The red run says which uv pin falls outside the range, and where."""
+    monkeypatch.chdir(tmp_path)
     result = _required_version(">=0.12.22", "0.13.9", "0.12.17")
     assert "0.12.17 in tests.yaml" in result.message
     assert "0.13.9" not in result.message
-    assert ">=0.12.22" in result.message
+    assert "[tool.uv] required-version >=0.12.22" in result.message
+
+
+@pytest.mark.parametrize(
+    ("uv_toml", "tool_uv", "passed", "fragment"),
+    (
+        pytest.param(
+            'required-version = ">=0.13.0"\n',
+            ">=0.12.22",
+            False,
+            "uv.toml required-version >=0.13.0",
+            id="uv-toml-refuses",
+        ),
+        pytest.param(
+            'required-version = ">=0.12.22"\n',
+            ">=0.13.0",
+            True,
+            "uv.toml required-version >=0.12.22",
+            id="uv-toml-accepts",
+        ),
+        pytest.param(
+            "native-tls = true\n",
+            ">=0.13.0",
+            None,
+            "no uv.toml required-version",
+            id="uv-toml-without-range",
+        ),
+        pytest.param(
+            "required-version = [\n",
+            ">=0.13.0",
+            None,
+            "uv.toml does not parse",
+            id="unparseable",
+        ),
+    ),
+)
+def test_setup_uv_required_version_reads_uv_toml_first(
+    uv_toml, tool_uv, passed, fragment, tmp_path, monkeypatch
+):
+    """uv reads `uv.toml` in place of `[tool.uv]`, and so does the check.
+
+    The `[tool.uv]` range of each case would decide the other way: uv ignores
+    it beside a `uv.toml`. The `sync-workflow-pins` gate reads the same file,
+    so the check and the gate agree on the range.
+    """
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "uv.toml").write_text(uv_toml, encoding="UTF-8")
+    result = _required_version(tool_uv, "0.12.29")
+    assert result.passed is passed
+    assert fragment in result.message
 
 
 def test_setup_uv_required_version_skips_without_workflows():

@@ -159,10 +159,9 @@ def _update_docs_help() -> str:
     "--dry-run",
     is_flag=True,
     help=(
-        "With --deploy: build the upload bundle and upload nothing. Resolves"
-        " no account and reads no credential; wrangler still authenticates,"
-        " so run it from a `wrangler login` session or with"
-        " CLOUDFLARE_API_TOKEN set."
+        "With --deploy: build the upload bundle and upload nothing, through"
+        " the --dry-run of wrangler. Resolves no account and reads no"
+        " credential."
     ),
 )
 @option(

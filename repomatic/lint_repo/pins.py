@@ -17,8 +17,9 @@
 """Checks of the version pins the workflows and the tool registry carry.
 
 The inline upstream pins and their cooldown exemption, the `setup-uv` version
-pin and the checksum that covers it, the registry tool pins still inside the
-cooldown, and the click-extra version the man pages render with.
+pin, the checksum that covers it and the `required-version` it must satisfy, the
+registry tool pins still inside the cooldown, and the click-extra version the man
+pages render with.
 """
 
 from __future__ import annotations
@@ -27,7 +28,6 @@ from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
-from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
@@ -43,6 +43,7 @@ from ..deps.pins import (
     setup_uv_verified_versions,
     tool_candidates,
 )
+from ..deps.uv import UV_TOML, read_uv_required_version, required_version_specifier
 from ..github.urls import repo_name
 from ..github.workflow_files import iter_steps
 from ..humanize import format_countdown, utc_midnight
@@ -381,48 +382,53 @@ def check_setup_uv_checksum_coverage(ctx: LintContext) -> CheckResult:
 def check_setup_uv_required_version(ctx: LintContext) -> CheckResult:
     """Check the pinned uv satisfies the `required-version` of the project.
 
-    Every `uv run` compares the running uv with `[tool.uv] required-version`
-    before it does anything else, so a `setup-uv` step pinning a release outside
-    that range fails each job that runs the project, with `Required uv version
-    ... does not match the running version`. `sync-workflow-pins` never moves
-    the pin out of the range (see
+    Every `uv run` compares the running uv with the `required-version` of the
+    project before it does anything else, so a `setup-uv` step pinning a release
+    outside that range fails each job that runs the project, with `Required uv
+    version ... does not match the running version`. `sync-workflow-pins` never
+    moves the pin out of the range (see
     `repomatic.deps.sync._gate_uv_on_required_version`). `repomatic init`
     syncs the range itself, though, and can raise its floor past the pins of
     the jobs a repository owns, which no sync rewrites.
+
+    The range comes from {func}`~repomatic.deps.uv.read_uv_required_version`,
+    the reader of `sync-workflow-pins`: from `uv.toml` when the repository has
+    one, as uv reads it, and from `[tool.uv]` otherwise. Each message names the
+    file it read.
 
     Fatal, unlike {func}`check_setup_uv_version_pin` and
     {func}`check_setup_uv_checksum_coverage`: a pin outside the range does not
     degrade a job, it stops the job at its first `uv run`.
 
-    uv reads a bare version as an exact requirement, so this does too. A
-    `version:` input that is not a single release, like a range, is left out.
+    uv reads a bare version as an exact requirement, so this does too, through
+    {func}`~repomatic.deps.uv.required_version_specifier`. A `version:` input
+    that is not a single release, like a range, is left out.
 
     :return: A `CheckResult`, indeterminate when the project sets no
-        `required-version`, when it cannot be read, or when no step pins a
-        single uv release.
+        `required-version`, when it or `uv.toml` cannot be read, or when no step
+        pins a single uv release.
     """
     if not ctx.workflows:
         return CheckResult(None, "setup-uv required-version: skipped (no workflows).")
 
-    uv_section = ctx.tool_table.get("uv")
-    required = (
-        uv_section.get("required-version") if isinstance(uv_section, Mapping) else None
-    )
-    if not required:
+    try:
+        required, origin = read_uv_required_version(ctx.tool_table.get("uv"))
+    except (OSError, ValueError) as error:
         return CheckResult(
             None,
-            "setup-uv required-version: skipped (no [tool.uv] required-version).",
+            f"setup-uv required-version: skipped ({UV_TOML} does not parse: {error}).",
         )
-    try:
-        accepted = SpecifierSet(str(required))
-    except InvalidSpecifier:
-        try:
-            accepted = SpecifierSet(f"=={Version(str(required))}")
-        except InvalidVersion:
-            return CheckResult(
-                None,
-                f"setup-uv required-version: skipped (unreadable {required!r}).",
-            )
+    if not required:
+        return CheckResult(
+            None, f"setup-uv required-version: skipped (no {origin} required-version)."
+        )
+    accepted = required_version_specifier(required)
+    if accepted is None:
+        return CheckResult(
+            None,
+            f"setup-uv required-version: skipped (unreadable {origin}"
+            f" required-version {required!r}).",
+        )
 
     outside: dict[str, set[str]] = {}
     pinned = 0
@@ -448,12 +454,12 @@ def check_setup_uv_required_version(ctx: LintContext) -> CheckResult:
         )
         return CheckResult(
             False,
-            f"{SETUP_UV_SLUG} pins a uv outside the [tool.uv] required-version"
+            f"{SETUP_UV_SLUG} pins a uv outside the {origin} required-version"
             f" {required}, so every `uv run` of these jobs fails: {detail}. Pin a"
             " uv release inside the range.",
         )
     return CheckResult(
-        True, f"Pinned uv satisfies the [tool.uv] required-version {required}."
+        True, f"Pinned uv satisfies the {origin} required-version {required}."
     )
 
 

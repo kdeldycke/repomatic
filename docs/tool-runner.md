@@ -250,7 +250,7 @@ $ repomatic run yamllint
 $ repomatic run mdformat
 ```
 
-The first resolves to `repomatic run yamllint -- .`; the second walks every Markdown file in the repository and formats each one in turn, matching what the `format-markdown` job runs. A tool with no declared defaults runs bare, exactly as before.
+The first lints each YAML file of the repository that `.gitignore` keeps, matching what the `lint-yaml` job runs. The second walks every Markdown file in the repository and formats each one in turn, matching what the `format-markdown` job runs. A tool with no declared defaults runs bare, exactly as before.
 
 ```{note}
 This only fires on a **bare** invocation. Passing any argument after `--` suppresses the tool's default arguments and paths, handing the command line to you. Splicing repomatic's defaults into a caller-driven command could otherwise build something like `biome format … check .`, which is not a command anyone meant to run.

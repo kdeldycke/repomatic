@@ -94,13 +94,14 @@ specifier: `< 3.0.2` covers `3.0.2rc1`, where `<3.0.2` excludes it.
 """
 
 UNFIXED_NOTE = (
-    "The upgrade leaves these versions locked: no release it can reach fixes them."
+    "The upgrade leaves these versions locked: it keeps no release that fixes them."
 )
 """Intro of the report section that lists the advisories an upgrade leaves.
 
 A Python floor below the one the patched releases need is a common cause: uv
 then keeps the vulnerable release for the older Pythons. So is an advisory with
-no patched release at all.
+no patched release at all. So is a fix of a version that the lock lists before
+the last one of its package, which the upgrade restores.
 """
 
 _GHSA_OPERATORS: dict[str, Callable[[Version, Version], bool]] = {
@@ -617,6 +618,23 @@ def _fixed_packages(
     return {name for name, count in old.items() if new[name] < count}
 
 
+def _moved_packages(before: LockFile, after: LockFile) -> set[str]:
+    """Canonical names of the packages whose move the version view of the lock shows.
+
+    {attr}`~repomatic.deps.lockfile.LockFile.versions` holds the last version of
+    a package locked at several. A move of another version, like the release of
+    the older Pythons, does not show there: the report lists no version change
+    for it, and no exemption holds it.
+
+    :param before: The lock before the upgrade.
+    :param after: The upgraded lock.
+    """
+    return {
+        canonicalize_name(name)
+        for name, _old, _new in diff_lock_versions(before.versions, after.versions)
+    }
+
+
 def _upgrade_pass(
     lock_path: Path,
     settings: UvSettings,
@@ -632,6 +650,10 @@ def _upgrade_pass(
     restores the lock, then tries again with the candidates it fixed. The set
     shrinks until a try fixes all of it, or none.
 
+    A candidate counts as fixed only when its move shows in the version view of
+    the lock, per {func}`_moved_packages`. A fix of another version of a package
+    locked at several is restored, like a try that fixes nothing.
+
     :param lock_path: Path to the `uv.lock` file.
     :param settings: The uv settings of the project, whose window every try
         keeps for the packages it does not lift.
@@ -646,7 +668,7 @@ def _upgrade_pass(
     # The raw bytes ride along with the version map, so a try that fixes
     # nothing can be rolled back verbatim.
     baseline = lock_path.read_bytes()
-    held = LockFile.load(lock_path).locked_versions
+    start = LockFile.load(lock_path)
     window = "past" if lift else "within"
     while candidates:
         upgrades: list[str] = []
@@ -665,9 +687,19 @@ def _upgrade_pass(
             cwd=lock_path.parent,
         )
         upgraded = scan
-        if LockFile.load(lock_path).locked_versions != held:
+        lock = LockFile.load(lock_path)
+        if lock.locked_versions != start.locked_versions:
             upgraded = rescan()
         fixed = _fixed_packages(scan, upgraded) & set(candidates)
+        hidden = sorted(fixed - _moved_packages(start, lock))
+        if hidden:
+            logging.warning(
+                f"Leaving out the upgrade of {', '.join(hidden)}: it moves a"
+                " version that the lock lists before the last one of the package,"
+                " so the report would show no version change, and no exemption"
+                " would hold it."
+            )
+            fixed -= set(hidden)
         if fixed == set(candidates):
             return fixed, upgraded
 
@@ -712,6 +744,12 @@ def fix_vulnerable_deps(
     fork to a newer release that fixes nothing. Each pass then tries again with
     the packages it fixed alone, so the others get neither a bump nor an
     exemption.
+
+    The move of a fixed package must also show in
+    {attr}`~repomatic.deps.lockfile.LockFile.versions`, which holds the last
+    version of a package locked at several. A fix of another version is
+    restored, like an upgrade that moves no version: the report would list no
+    version change, and no exemption would hold the fix.
 
     :param lock_path: Path to the `uv.lock` file.
     :param repo: Repository in `owner/repo` format. Required when
@@ -764,7 +802,7 @@ def fix_vulnerable_deps(
     unfixed = [name for name in rest if name not in lifted]
     if unfixed:
         logging.warning(
-            f"No reachable release fixes the remaining advisories of"
+            f"The upgrade keeps no fix for the remaining advisories of"
             f" {', '.join(unfixed)}."
         )
     if not cooled | lifted:

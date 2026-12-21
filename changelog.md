@@ -6,110 +6,102 @@
 > This version is **not released yet** and is under active development.
 
 - **Breaking:** Replace the `cloudflare-pages` site target with `cloudflare-workers`, which deploys the built site to a Cloudflare Worker with static assets. Move each site by hand with the migration steps of the Cloudflare page.
-- **Breaking:** Rename `repomatic cloudflare-pages` to `repomatic cloudflare-workers`, which adds `--deploy` and drops `--apply`, `--check` and `--dump`.
-- **Breaking:** Rename `site.cloudflare-project` to `site.cloudflare-worker`, and `cloudflare-r2 --project` to `--worker`.
+- **Breaking:** Rename `repomatic cloudflare-pages` to `repomatic cloudflare-workers`, which adds `--deploy` and `--dry-run`, and drops `--apply`, `--check` and `--dump`.
+- **Breaking:** Rename `site.cloudflare-project` to `site.cloudflare-worker`, and the `--project` option of `cloudflare-r2` and `cloudflare-workers` to `--worker`.
 - **Breaking:** Remove `site.cloudflare-compatibility-date`, `site.cloudflare-placement`, the `cloudflare-config-drift` job and the `wrangler-toml` check of `lint-repo`.
-- **Breaking:** The deploy token now needs the *Individual Workers Editor* role on the site's Worker, in place of *Cloudflare Pages → Edit*.
+- **Breaking:** The deploy token now needs the *Individual Workers Editor* role on the site's Worker, in place of *Cloudflare Pages → Edit*. Set the `CLOUDFLARE_ACCOUNT_ID` repository variable when that token cannot list its account.
 - **Breaking:** Replace actionlint with [arbitre](https://github.com/jdx/arbitre) `3.1.0` in the `lint-github-actions` job and `repomatic run`, which drops `run actionlint` and its bundled config. Rename a `[tool.actionlint]` table to `[tool.arbitre]`, and set `profile = "correctness"` there to keep the checks of actionlint.
 - **Breaking:** `format-shell` now formats Zsh files, and the `shfmt_files` metadata key lists them. A job that passes `shfmt_files` to ShellCheck must leave out the `zsh_files`.
 - **Breaking:** Remove the `pr-body` command: `pr-sync --template` and `--template-file` render the same templates.
-- **Breaking:** Remove `labels.extra-files`. Commit a label file of several profiles under `extra-labels/` instead.
+- **Breaking:** Remove `labels.extra-files`. Commit each file it downloaded under `extra-labels/` instead, where `sync-labels` applies the profile its `defaults.profile` names, else `default`.
 - **Breaking:** Remove the `cache.*`, `gitignore.location`, `notification.max-unsubscribes` and `notification.months` keys. Set the cache with the `REPOMATIC_CACHE_DIR` and `REPOMATIC_CACHE_MAX_AGE` environment variables instead.
 - **Breaking:** Remove ten `show-metadata` keys that no workflow reads: `active_autodoc`, `cloudflare_project`, `gitignore_exists`, `project_description`, `pyproject_files`, `released_version`, `runner_arch`, `uses_myst`, `workflow_files` and `yaml_files`.
 - **Breaking:** Remove the `debug.yaml` workflow and `debug.sync`: `repomatic init` deletes an unmodified downstream copy. Drop a `workflows/debug.yaml` entry from `[tool.repomatic] exclude`, which `init` now rejects.
-- **Breaking:** The bundled `ruff.toml` now holds only `preview = true`, so Ruff's own default rules apply. A project that needs an exception, like `escape-sequence-in-docstring` for Click's `\b` paragraphs, adds it to its own `[tool.ruff]`, beside `preview = true`.
+- **Breaking:** The bundled `ruff.toml` now holds only `preview = true`: Ruff's default rules apply, and `ruff check` fixes only with `--fix`, which `format-python` now passes. Add an exception, like `escape-sequence-in-docstring`, to your own `[tool.ruff]`, beside `preview = true`.
 - **Breaking:** Remove the `ty` tool config: `repomatic init ty` and a `ty` entry in `[tool.repomatic] include` or `exclude` now fail. A `[tool.ty]` that `init ty` seeded can drop its `rules.unsound-return`, a rule ty leaves off by default.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
 - Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.actionlint]`.
 - Remove the `superseded-local-excludes` check of `lint-repo`, which no repository trips any more.
 - Remove the `stale-gh-pages-branch` check of `lint-repo`, and the `gh-pages` step of the `setup-guide` issue.
 - Add two `lint-repo` checks on workflow `paths:` filters: `path-filter-matches` fails when no tracked file but the workflow itself matches, and `path-filter-case` warns on case mismatches.
-- Add the `sync-blame-ignore-revs` job and command, which append the commit of each merged `format-*` pull request to an existing `.git-blame-ignore-revs`.
+- Add the `sync-blame-ignore-revs` command and job, which append the commit of each merged `format-*` pull request to `.git-blame-ignore-revs`.
+- Add `[tool.repomatic] blame-ignore-revs.sync`, which turns off the `sync-blame-ignore-revs` job.
 - Add the `blame-ignore-revs` check to `lint-repo`, which fails when an entry of `.git-blame-ignore-revs` is not the full SHA of a commit of the history.
-- Add the `setup-uv-required-version` check to `lint-repo`, which fails when an `astral-sh/setup-uv` step pins a uv outside `[tool.uv] required-version`.
+- Add the `setup-uv-required-version` check to `lint-repo`, which fails when an `astral-sh/setup-uv` step pins a uv outside the `required-version` of `uv.toml` or `[tool.uv]`.
 - Add the `test-matrix-pull-requests` check to `lint-repo`, which warns while a test matrix value follows a merged or closed pull request.
 - Add the `build-docs` job to `docs.yaml`, which builds the Sphinx site of a pull request without deploying it.
 - Add the `repomatic-blame-ignore` skill, which writes the first `.git-blame-ignore-revs` of a repository.
 - Add `[tool.repomatic] site.path-prefix` and `cloudflare-workers --nest`, which serve a Cloudflare Workers site under a folder of its host through a route on its own Worker, its `_redirects` and `_headers` rules included.
 - Raise the `wcmatch` floor to `10.1`, the first release with the `fnmatch.compile()` that the `path-filter-*` checks of `lint-repo` call.
 - Raise the `extra-platforms` floor to `15.0`, the first release with the `machine_architecture()` that `repomatic run` reads to pick a tool binary.
+- Update the tools that `repomatic run` pins, like ty to `1.4.0` and ShellCheck to `0.12.0`, and the uv of the bundled workflows to `0.13.12`.
 - `cloudflare-workers --deploy` now warns when it cannot read the expiry of its API token.
-- `repomatic init --delete-unmodified`, which the `sync-repomatic` job passes, now deletes a `dependabot.yml` that asks only for updates repomatic jobs run.
+- `repomatic init --delete-unmodified`, which the `sync-repomatic` job passes, now deletes a `dependabot.yml` that asks only for updates repomatic jobs run, unless `lint-repo.declined` keeps an ecosystem.
 - `repomatic init` now writes a new `[tool.*]` section at the place `pyproject-fmt` sorts it to, instead of after the last table.
 - `repomatic init` now seeds `[tool.ruff]`, `[tool.pytest]` and `[tool.coverage]` in the form `pyproject-fmt` writes, so `format-pyproject` leaves them unchanged.
-- `repomatic init` no longer prunes the files that `8.x` releases dropped: upgrade to `8.6.0` first to remove them.
-- The Dependabot step of `setup-guide` now stays open while `dependabot.yml` asks for an update that a repomatic job runs.
+- `repomatic init`, `lint-repo` and the VirusTotal scan drop the upgrade steps of `7.x` and `8.x`, like pruning the files those releases dropped: upgrade to `8.6.0` first.
+- `repomatic init` no longer warns about local edits in a skill or agent copy when the new copy holds them, or when the two differ only by CRLF line endings.
+- The Dependabot step of `setup-guide` now checks `dependabot.yml` for updates a repomatic job runs, in place of a version updates toggle that GitHub removed.
 - Generated callers of `changelog.yaml` and `labels.yaml` now cap the cache access of the workflow they call with `cache-mode: read`.
 - Jobs that use no cache, like the release jobs that hold a write scope, now set `cache-mode: none`, so GitHub gives them no cache token.
+- The `compile-binaries` job now uploads its binaries without compression.
 - The `fix-vulnerable-deps` job now reads Dependabot alerts with the `vulnerability-alerts: read` scope of the workflow token, in place of `security-events: read`.
 - The `fix-vulnerable-deps` pull request now lists the advisories its upgrade leaves in a table of their own.
-- `fix-vulnerable-deps` now upgrades within the cooldown first, and bypasses it only for a package whose fix the cooldown holds back.
+- `fix-vulnerable-deps` now upgrades within the cooldown first, bypasses it only where the cooldown holds back a fix, and keeps only the upgrades that fix an advisory.
 - The `fix-typos` job now syncs its pull request before it fails on a typo it cannot fix, with the new `repomatic run --no-fail-on-findings` option.
 - The `update-docs` job now runs in every Sphinx project, so it refreshes the self-updating blocks of a project without autodoc too.
 - GitHub release notes now label the tag comparison `Full changes`, since that link shows the code diff and not the changelog.
-- The `title-octicons` check now gives `changelog.md` the `note` octicon, so a docs page titled with `diff` reports a mismatch.
-- The octicon registry of the `title-octicons` check and of the bundled `sphinx-docs` agent now gives the `sliders` icon to a `settings.md` page.
+- The octicon registry of `title-octicons` and the `sphinx-docs` agent now lists seven more pages, like `settings.md` for `sliders`, and gives `changelog.md` the `note` octicon in place of `diff`.
 - The `title-octicons` check now reads the pages in the subfolders of `docs/` too, like the tutorials of a site.
-- The octicon registry now gives `rocket` to a `bootstrap.md` page, `stack` to `server.md` and `device-desktop` to `desktop.md`.
 - `repomatic run yamllint` with no argument now lints the YAML files that `.gitignore` keeps, instead of every YAML file below the current folder.
+- `fix-long-lines` now carries the overflow of a comment line into the next line of its wrapped paragraph, as it does in a docstring.
 - The release pull request of a first release now asks to review the root commit and its comparison with `main`.
 - `lint-deps` now names the `lint-deps.allow` exemption in the remedy it prints for a floor inside the cooldown.
+- The bundled `typos` config now accepts `arbitre` and `unparseable`, and no longer rewrites `Contents/MacOS`, the folder of the executable in a macOS app bundle.
+- The bundled `lychee.toml` now excludes the `*.medium.com` blogs of Medium authors and publications, which answer a link checker with `403` like `medium.com`.
 - The bundled awesome template's Chinese contribution guide now matches the English one on where the linter runs and on item order.
 - The bundled `awesome-triage` skill now rejects a GitHub project whose README or recent commits announce its retirement or a successor.
-- The bundled `brand-assets` skill now compares each re-exported PNG with its committed version, pixel by pixel.
-- The bundled `brand-assets` skill now embeds each picture of a contact sheet as a `data:` URI.
+- The bundled `brand-assets` skill now compares each re-exported PNG with its committed version pixel by pixel, and embeds each picture of a contact sheet as a `data:` URI.
 - The bundled `file-bug-report` skill now opens each reply draft with one or two sentences ready to post, and keeps the evidence below them.
-- The bundled `repomatic-changelog` skill now reads the cycle from the freeze commit of a merged release whose tag does not exist yet.
 - The bundled `repomatic-changelog` skill gains an `archive` mode, which `repomatic-ship` runs on a major release to move the old major series to the changelog archive.
-- The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.
-- The bundled `repomatic-deps` skill now reads the whole lockfile history when no release tag exists.
-- The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
-- The bundled `repomatic-ship` skill now syncs a checkout behind the remote first, and stops on a merged release whose tag does not exist yet.
-- The bundled `repomatic-ship` skill now scopes each design line of a sweep brief, so the code agent still fixes the defects of the cycle.
-- The bundled `repomatic-ship` skill now asks its agents for report messages of at most 3000 characters.
+- The bundled `repomatic-changelog` and `repomatic-ship` skills now read the cycle from the freeze commit of a merged release whose tag does not exist yet.
+- The bundled `repomatic-ship` and `repomatic-upgrade` skills now sync a checkout behind the remote before they read the cycle or the pin.
+- The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group, and reads the whole lockfile history when no release tag exists.
+- The bundled `repomatic-ship` skill now chases an agent that stays idle after its own background task ends, and asks for reports of at most 3000 characters.
+- The bundled `repomatic-ship` skill now scopes each design line of a sweep brief, and gives each docs build an output directory of its own.
 - The bundled `repomatic-test-matrix` skill now marks a probe unstable on its `full-include` row, never with a partial `include` that rewrites every PR job.
-- The bundled `repomatic-topics` skill now drops a topic whose GitHub page answers 404.
-- The bundled `repomatic-topics` skill now reads the `private` flag, since a private repository gets no visitors from its topics.
+- The bundled `repomatic-topics` skill now drops a topic whose GitHub page answers 404, reads the `private` flag, and works in a repository with no `[project]` table.
 - The bundled `repomatic-upgrade` skill now opens each item of its closing lists with a checkbox: ticked under *Done*, open under *Left to do*.
-- The bundled `repomatic-upgrade` skill now syncs a checkout behind the remote before it reads the adopted pin.
 - The bundled `repomatic-upgrade` skill now waits for the runs of the upgrade commit before it reads the automation pull requests.
 - The bundled `repomatic-upgrade` skill now ports the job changes of upstream's `tests.yaml` between the two tags, which no sync carries.
 - The bundled `repomatic-upgrade` skill now reads upstream from the tags of a sibling checkout, and proves a generator fix with its development CLI.
 - The bundled `repomatic-upgrade` skill now checks that `init` repairs damaged entries in its throwaway copy before it trusts an empty diff.
 - The bundled `repomatic-upgrade` skill now syncs every extra and dependency group before it runs ty, as the `lint-types` job does.
-- The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
-- The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
+- The bundled `sphinx-docs` agent now sets `copybutton_line_continuation_character`, and matches a `> ` prompt only where no code block starts a line with `> `.
 - The bundled `sphinx-docs` agent now lists `click_extra.config_docstring_heading`, which fails the build on a Markdown heading in a `{click:config}` option docstring.
 - The bundled `sphinx-docs` agent now pins `COLUMNS` in a `{python:run}` block that renders a help screen, which otherwise takes the width of the build host.
 - The bundled `sphinx-docs` agent now names `cloudflare-workers` for the `cloudflare` page, which a downstream links instead of carrying.
-- The bundled `sphinx-docs` agent now places a `## Requirements` and a `## Shell completion` section on the install page, and adds the Downloads badge once Pepy lists the package.
+- The bundled `sphinx-docs` agent now adds `## Requirements` and `## Shell completion` to the install page where they apply, and a Downloads badge once Pepy lists the package.
 - The bundled `sphinx-docs` agent now covers the edit link of a generated page, and the sidebar icons of the GitHub and Funding links.
-- The bundled `lychee.toml` now excludes the `*.medium.com` blogs of Medium authors and publications, which answer a link checker with `403` like `medium.com`.
-- The `format-python` job now applies Ruff's safe fixes even where the project's own `[tool.ruff]` leaves `fix` unset.
-- The bundled `typos` config now accepts `unparseable`, a valid spelling of `unparsable`.
-- The bundled `typos` config no longer rewrites `Contents/MacOS`, the folder that holds the executable of a macOS app bundle.
-- `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.
-- `fix-long-lines` now carries the overflow of a comment line into the next line of its wrapped paragraph, as it does in a docstring.
+- The bundled `sphinx-docs` agent now starts `manpages_url` with `/` under `dirhtml`, annotates the hooks of `conf.py`, and takes the colors of `404.html` from the project's logo.
+- The bundled `sphinx-docs` agent now builds the docs into a new output directory each time, and type-checks with the docs group installed.
 - Fix `repomatic init` listing a workflow twice in its report and upgrade record when the run writes that file twice.
-- Fix `repomatic init` warning about local edits in a skill or agent copy that differs from the bundled one only by its CRLF line endings.
 - Fix `setup-guide` leaving the closed issue with the step marks of the last run that held it open.
-- Fix the Dependabot step of `setup-guide`, which asked to turn off a version updates toggle that GitHub replaced with the `dependabot.yml` file.
-- Fix the copy button of the docs, which dropped the continuation line of a command.
 - Fix `sync-mailmap` writing all aliases of a contributor on one line, of which git maps only the first: it now writes one line per alias.
 - Fix `sync-workflow-pins` moving only the first package of an `npm install`, past the peer range that the next packages declare for it.
-- Fix `ci-status --wait` ending when a GitHub API call hits a connection reset, a network drop, a lost route, a failed DNS lookup, a timeout, an answer cut short or a proxy's `Bad Gateway`: it now polls again.
-- Fix `ci-status --wait` ending after three polls that GitHub rate-limits: it now waits until the limit lifts, then polls again.
+- Fix `ci-status --wait` ending on a network error, a proxy's `Bad Gateway` or three rate-limited polls: it now polls again, and waits out a rate limit first.
 - Fix `ci-status` blocking on the jobs that a newer push cancelled, while GitHub's commit listing still names the commit under that push as the tip.
 - Fix `ci-status` failing with `HTTP 404` on a workflow file that the checkout holds but GitHub does not: it now skips that workflow.
-- Fix `fix-vulnerable-deps` bumping a package past its cooldown without fixing any of its advisories, like when uv keeps the vulnerable release for older Pythons.
-- Fix `repomatic audit` naming the wrong version for a Dependabot alert on a package locked at several versions, and listing an alert whose fix the lock already holds.
+- Fix `repomatic audit` naming the wrong version for a Dependabot alert on a package locked at several versions, and listing an alert the lock already fixes.
 - Fix commands reading an outdated `pyproject.toml` or `uv.lock` after a rewrite that kept its size and modification time.
 - Fix the `prepare-release` job opening a second release pull request for the same version when its run checked out the base just before the merge.
-- Fix `lint-repo` and `setup-guide` reading a `REPOMATIC_PAT` probe that GitHub rate-limits as a missing permission, or as a repository the token cannot reach.
-- Fix the checks of an automated pull request never running after a refresh: its branch is now pushed with `GH_TOKEN`, the token that opens the pull request.
+- Fix `lint-repo` and `setup-guide` reading a rate-limited, failed or timed-out `REPOMATIC_PAT` probe as a missing permission or an unreachable repository: they now skip it.
+- Fix the checks of an automated pull request never running after a refresh: the job now pushes its branch with the `GH_TOKEN` that opens the pull request.
 - Fix `format-images`, `lint-zsh` and the docs jobs failing on a broken third-party apt source of the runner image: they now refresh only the Ubuntu archive.
 - Fix a `|` in a report table cell, like in an issue title of `unsubscribe-threads`, splitting the row and dropping its last cells.
-- Document how to run ty locally with every dependency group, to drop each mypy comment that ty does not need, and where to put a `# ty: ignore` inside brackets.
+- Fix `create-release`, `sync-dev-release` and `sync-github-releases` failing on release notes longer than the 128 KiB that Linux allows in one argument.
+- Fix the `undeclared-labels` check of `lint-repo` counting every profile of an `extra-labels/` file, of which `sync-labels` applies only one.
+- Document how to run ty locally with every dependency group, which mypy comments to drop, and where a `# ty: ignore` goes inside brackets.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)
 

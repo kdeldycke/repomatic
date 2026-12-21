@@ -466,6 +466,14 @@ def serialize_inline_labels(entries: list[dict[str, Any]]) -> str:
 EXTRA_LABELS_DIR = "extra-labels"
 """Directory of a repository holding its hand-written label definitions."""
 
+LABELMAKER_DEFAULT_PROFILE = "default"
+"""The profile `labelmaker apply` applies with no `--profile`.
+
+A file can name another one in its `defaults.profile` field. labelmaker applies
+that one profile alone, and fails with `profile not found` when the file does
+not define it (`get_default_profile` in `src/config.rs` of labelmaker `0.6.5`).
+"""
+
 
 @dataclass(frozen=True)
 class LabelSource:
@@ -482,7 +490,8 @@ class LabelSource:
 
     profiles: tuple[str, ...] | None = None
     """The profiles applied, one `--profile` each. `None` applies the file
-    without one, and reads every profile it declares."""
+    without one, so labelmaker applies the profile that `defaults.profile` names,
+    or the `default` profile: see {data}`LABELMAKER_DEFAULT_PROFILE`."""
 
 
 def label_sources(
@@ -567,12 +576,32 @@ def _load_labelmaker_config(text: str, filename: str) -> dict[str, Any]:
     return data
 
 
+def _applied_profile(data: dict[str, Any], filename: str) -> str:
+    """The profile that `labelmaker apply` applies to *data* with no `--profile`.
+
+    :param data: A labelmaker config, parsed.
+    :param filename: Name of the file the config came from, for the error.
+    :return: The `defaults.profile` value, or {data}`LABELMAKER_DEFAULT_PROFILE`.
+    :raises LabelConfigError: When `defaults` is not a mapping, or its `profile`
+        is not text: labelmaker then cannot load the file.
+    """
+    defaults = data.get("defaults", {})
+    if not isinstance(defaults, dict):
+        msg = f"{filename}: `defaults` is not a mapping."
+        raise LabelConfigError(msg)
+    profile = defaults.get("profile", LABELMAKER_DEFAULT_PROFILE)
+    if not isinstance(profile, str):
+        msg = f"{filename}: `defaults.profile` is not text."
+        raise LabelConfigError(msg)
+    return profile
+
+
 def _names_in_labelmaker_config(
     text: str, profiles: Sequence[str] | None = None, *, filename: str = "labels.toml"
 ) -> set[str]:
-    """Every label name a labelmaker config declares, across its profiles.
+    """Every label name a labelmaker config declares in the profiles a sync applies.
 
-    Walks `profiles.*.labels[].name`, so the same reader serves the bundled
+    Walks `profiles.<id>.labels[].name`, so the same reader serves the bundled
     `labels.toml` (which carries `default` and `awesome`), an `extra-labels/`
     file in any format {func}`_load_labelmaker_config` reads, and the inline
     block {func}`serialize_inline_labels` emits.
@@ -583,18 +612,30 @@ def _names_in_labelmaker_config(
 
     :param text: Contents of a labelmaker config.
     :param profiles: IDs of the profiles to read, like the `--profile` values
-        {func}`apply_labels` passes. `None` reads every profile.
+        {func}`apply_labels` passes. `None` reads the one profile that
+        labelmaker applies with no `--profile`, per {func}`_applied_profile`.
     :param filename: Name of the file the text came from. Its extension
         selects the format.
     :return: The declared label names.
     :raises LabelConfigError: When the text cannot be read, per
-        {func}`_load_labelmaker_config`.
+        {func}`_load_labelmaker_config`, or when it does not define a profile
+        to read. labelmaker then applies no label of the file, and fails.
     """
     data = _load_labelmaker_config(text, filename)
+    defined = data.get("profiles")
+    if not isinstance(defined, dict):
+        defined = {}
+    if profiles is None:
+        profiles = (_applied_profile(data, filename),)
     names: set[str] = set()
-    for profile_id, profile in (data.get("profiles") or {}).items():
-        if profiles is not None and profile_id not in profiles:
-            continue
+    for profile_id in profiles:
+        if profile_id not in defined:
+            msg = (
+                f"{filename}: labelmaker applies the {profile_id!r} profile, which"
+                " the file does not define."
+            )
+            raise LabelConfigError(msg)
+        profile = defined[profile_id]
         if not isinstance(profile, dict):
             continue
         for label in profile.get("labels") or ():
@@ -614,9 +655,11 @@ def declared_label_names(
 ) -> set[str]:
     """Every label name the configured sources declare for a repository.
 
-    Reads the {func}`label_sources` that {func}`apply_labels` applies, which is
-    what lets {func}`~repomatic.lint_repo.repo.check_undeclared_labels` call
-    anything outside this set an orphan.
+    Reads the {func}`label_sources` that {func}`apply_labels` applies, in the
+    profiles it applies them with, which is what lets
+    {func}`~repomatic.lint_repo.repo.check_undeclared_labels` call anything
+    outside this set an orphan. A label of another profile of an
+    `extra-labels/` file is never created, so it is not in the set.
 
     :param config: The resolved `[tool.repomatic]` configuration.
     :param is_awesome: Whether the repository is an `awesome-*` list, which
@@ -625,7 +668,8 @@ def declared_label_names(
         directory when `None`.
     :return: The declared label names.
     :raises LabelConfigError: When an `extra-labels/` definition cannot be
-        read. The set would otherwise come back short.
+        read, or does not define the profile that labelmaker applies. The set
+        would otherwise come back short.
     """
     names: set[str] = set()
     for source in label_sources(config, is_awesome=is_awesome, root=root):

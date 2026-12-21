@@ -312,8 +312,10 @@ class LabelsConfig:
     applied by `labelmaker apply`, so no `extra-labels/*.toml` file needs
     committing.
 
-    For label sets that need multiple profiles, commit a hand-written file
-    under `extra-labels/` instead.
+    To apply several label sets, commit one hand-written file per set under
+    `extra-labels/` instead. `sync-labels` applies each file with no
+    `--profile`, so labelmaker applies one profile of it: the one its
+    `defaults.profile` names, else `default`.
     """
 
     file_rules: dict[str, list[str]] = field(default_factory=dict)
@@ -1658,23 +1660,22 @@ def config_reference() -> list[tuple[str, str, Any, str]]:
 _UNKNOWN_KEYS_WARNED: set[Path] = set()
 """Projects whose unknown `[tool.repomatic]` keys were already reported.
 
-Every helper needing a setting (cache TTLs, tool cooldowns) re-loads the
-config, so a single stale key would otherwise be re-warned on each call,
-drowning one actionable line in a dozen duplicates per invocation.
+Every helper needing a setting (the cooldown of each `repomatic run` install,
+the `config` of `Metadata`) re-loads the config, so a single stale key would
+otherwise be re-warned on each call.
 """
 
 _CONFIG_CACHE: dict[int, tuple[Mapping[str, Any], Config]] = {}
 """Loaded `Config` instances, keyed by the identity of the parse they came from.
 
 Rebuilding a `Config` walks the whole schema through click-extra's dataclass
-instantiation (~0.6 ms), and the hot paths re-load it constantly: every HTTP
-cache access resolves {func}`repomatic.cache.cache_dir` and every PyPI, npm and
-GitHub lookup re-reads its TTL, so a dependency sweep pays for hundreds of
-identical rebuilds. `read_pyproject_toml` returns the *same* document for an
-unchanged file (its own cache is keyed on mtime and size), so that object's
-identity is the file's identity: the entry keeps a strong reference to the
-keyed document, both to pin its `id` and to guard against reuse. An edited file
-parses into a new document and misses the cache naturally.
+instantiation (~0.6 ms). A load that the published configuration does not
+answer, like one in a test or one for another project, would pay for it on each
+call. `read_pyproject_toml` returns the *same* document for an unchanged file
+(its own cache compares the text of the file with the text it parsed), so that
+object's identity is the file's identity: the entry keeps a strong reference to
+the keyed document, both to pin its `id` and to guard against reuse. An edited
+file parses into a new document and misses the cache naturally.
 
 Safe to share unguarded for the same reason the parse cache is: no production
 caller mutates a loaded `Config` (tests that flip flags build their own
@@ -1699,8 +1700,9 @@ def publish_config(config: Config | None) -> None:
 
     The CLI resolves its configuration through click-extra: an upward search
     from the working directory, the user configuration folder, or a `--config`
-    file. A library helper that reads a setting on its own (a cache TTL, the
-    install cooldown of `repomatic run`) calls {func}`load_repomatic_config`
+    file. A library helper that reads a setting on its own (the install
+    cooldown of `repomatic run`, the changelog path of `prepare-release`) calls
+    {func}`load_repomatic_config`
     with no argument, which reads `./pyproject.toml` alone. Publishing the CLI's
     config makes both answer the same, so one command sees one configuration.
 

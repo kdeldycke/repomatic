@@ -8,7 +8,7 @@ Everything here was learned by operating real sites, the expensive way where not
 
 The whole path, given nothing but a domain in a Cloudflare account and a repository currently publishing to GitHub Pages. Six steps, and the order matters: the site has to serve before anything is pointed at it.
 
-1. **Create the Worker**, named after the repository, which nothing else does for you. Creating a Worker needs product-level rights, so run it from a terminal logged in with `wrangler login`, not from the CI token:
+1. **Create the Worker**, named after the repository or after `site.cloudflare-worker`, which nothing else does for you. Creating a Worker needs product-level rights, so run it from a terminal logged in with `wrangler login`, not from the CI token:
 
    ```shell
    repomatic cloudflare-workers --create
@@ -134,7 +134,7 @@ A site deployed by its own workflow, not by the Docs workflow, takes another: it
 
 ## Files over 25 MiB
 
-Workers static assets reject any file over 25 MiB, and `wrangler` fails the whole deploy on the first one it meets. So the deploy job first runs `repomatic cloudflare-r2 --offload` on the built tree, which does one of two things with each such file:
+Workers static assets reject any file over 25 MiB, and `wrangler` fails the whole deploy on the first one it meets. So before the upload, the deploy job runs `repomatic cloudflare-r2 --offload` on the built tree, which does one of two things with each such file:
 
 - With an R2 bucket declared, it uploads the file to the bucket. Then it adds a rule to the built `_redirects` that sends the file's old path there. The site's sources and links do not change.
 - Without a bucket, or when the file cannot move, it deletes the file from the tree and emits an error annotation that names the file and the reason, with a pointer to this section when the bucket or its keys are missing. Everything else still publishes, then the job fails: the dropped file's links are dead, and a green run would hide that.
@@ -238,7 +238,7 @@ Three things keep it working:
 - **Let the deploy job stop.** With `site.deploy` naming Cloudflare, the GitHub Pages job is gated off, so the unreachable copy simply stops being rebuilt. That is the intended end state, not an oversight.
 - **Point `html_baseurl` at the new domain** in `docs/conf.py`, so Sphinx emits `<link rel="canonical">` naming the host that now serves the page. A site with no `html_baseurl` emits no canonical tag at all, which is the one gap the redirect cannot cover.
 
-A `sphinx.builder` switch from `html` to `dirhtml` can ride along without adding a single rule. The `auto-trailing-slash` handling resolves `/page.html` to the `page/index.html` that `dirhtml` writes and `307`s to `/page/` on its own, so an old `…github.io/<repo>/install.html` link lands on `<domain>/install/` in two hops, each a permanent redirect. Neither hop is anything you maintain.
+A `sphinx.builder` switch from `html` to `dirhtml` can ride along without adding a single rule. The `auto-trailing-slash` handling resolves `/page.html` to the `page/index.html` that `dirhtml` writes and `307`s to `/page/` on its own, so an old `…github.io/<repo>/install.html` link lands on `<domain>/install/` through the same three redirects as above. None of them is anything you maintain. That `307` waits for a check on the first `dirhtml` site to move: {func}`~repomatic.cloudflare.workers.run_cloudflare_workers` holds the check, and the rules to add if it fails.
 
 What is left is the repository advertising the old host itself: the GitHub homepage field, `[project.urls]`, badges, and every absolute self-link in the docs and in the PR and issue templates that render into other repositories. `lint-repo` catches a half-finished job twice: its website check compares the homepage field against the declared documentation URL, and its Pages redirect check warns when `[project.urls]` still names the `github.io` host, GitHub Pages is disabled, or its custom domain is unset or names another host. Once traffic lives on Cloudflare, any *further* URL move is the [redirects engine's](#the-redirects-engine-as-it-actually-is) job: GitHub's redirect answers for the old host, `_redirects` for the new one, and neither can do the other's work.
 

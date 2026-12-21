@@ -202,7 +202,7 @@ repomatic post-processes the output of `mdformat` to undo two `mdformat-myst` re
 
 ### Workflow linting
 
-- [`actionlint#711` - Support the new `$/` self-repository `uses:` syntax](https://github.com/rhysd/actionlint/issues/711) / [`actionlint#732`](https://github.com/rhysd/actionlint/pull/732): unreleased, as rhysd/actionlint stopped shipping releases. The [jdx/arbitre](https://github.com/jdx/arbitre) fork repomatic now runs accepts `$/`.
+- [`actionlint#711` - Support the new `$/` self-repository `uses:` syntax](https://github.com/rhysd/actionlint/issues/711) / [`actionlint#732`](https://github.com/rhysd/actionlint/pull/732): unreleased, as rhysd/actionlint stopped shipping releases. repomatic runs the [jdx/arbitre](https://github.com/jdx/arbitre) fork, which accepts `$/`.
 
 ### Nuitka binary builds
 

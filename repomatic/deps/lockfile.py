@@ -22,6 +22,22 @@ the specifiers each package declares, the extras that install nothing.
 {class}`LockFile` is the one entry point.
 It parses the file through the shared TOML cache, and builds each view the
 first time a caller asks for it.
+
+uv locks a package at several versions when its resolution forks on the Python
+version. {attr}`LockFile.versions`, {attr}`LockFile.upload_times` and
+{meth}`LockFile.uploaded_at` keep the last version the file lists, and so do the
+readers built on them: the exemptions of
+{meth}`~repomatic.deps.cooldown.UvSettings.exempt`, the pruning of
+{meth}`~repomatic.deps.cooldown.UvSettings.prune` and the diff table of
+{func}`~repomatic.deps.report.format_diff_table`. So `fix-vulnerable-deps`
+restores a fix that moves another version of such a package.
+
+```{todo}
+When the diff table can list each fork, read every locked version from
+{attr}`LockFile.locked_versions` in the exemptions, the pruning, the upload
+times and the diff table. Then let `fix-vulnerable-deps` keep a fix of a version
+that the lock lists before the last one of its package.
+```
 """
 
 from __future__ import annotations

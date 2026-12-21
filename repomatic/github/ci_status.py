@@ -815,23 +815,47 @@ def _unlisted_tip(
     branch newer than every run of *stopped*, for a commit *history* does not
     hold, belongs to that push.
 
+    The run must also come from the repository that holds the commits of
+    *stopped*. A pull request from a fork runs under the name of its branch, so
+    the run of a fork's `main` names the `main` branch too, for a commit no
+    history of that branch holds. When no run of *stopped* is on the page of the
+    listing, the push that stopped them is not recent, and no run moves the tip.
+
     :param history: SHAs of the newest commits of the branch, tip first.
     :param branch: Branch the runs must belong to.
     :param stopped: The cancelled runs of the tip that *history* names.
     :param recent: Reads {func}`~repomatic.github.runs.recent_runs`.
     :return: The SHA of the newest such run, empty when there is none.
     """
-    newest = max(run.run_id for run in stopped)
-    for entry in recent():
+    entries = recent()
+    stopped_ids = {run.run_id for run in stopped}
+    holders = {
+        _head_repository(entry)
+        for entry in entries
+        if int(entry.get("id") or 0) in stopped_ids
+    }
+    newest = max(stopped_ids)
+    for entry in entries:
         sha = str(entry.get("head_sha") or "")
         if (
             entry.get("head_branch") == branch
             and sha
             and sha not in history
             and int(entry.get("id") or 0) > newest
+            and _head_repository(entry) in holders
         ):
             return sha
     return ""
+
+
+def _head_repository(entry: dict[str, Any]) -> str:
+    """The repository that holds the commit of a run listing *entry*.
+
+    A fork for the run of a pull request from that fork. Empty when the entry
+    names none.
+    """
+    holder = entry.get("head_repository")
+    return str(holder.get("full_name") or "") if isinstance(holder, dict) else ""
 
 
 def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
@@ -854,8 +878,10 @@ def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
     The commit listing can lag behind a push that already cancelled the runs of
     the commit it names as the tip. A cancelled run there would read as one that
     GitHub stopped, which blocks a merge. When the unfiltered run listing holds
-    a newer run of the branch, for a commit the history does not list yet, that
-    commit is the tip instead, and no run read sits on it.
+    a newer run of the branch, from the repository of the cancelled runs, for a
+    commit the history does not list yet, that commit is the tip instead, and no
+    run read sits on it. The run of a pull request from a fork whose branch has
+    the same name does not count.
 
     ```{warning}
     The branch-wide run listing can answer with a stale snapshot: runs from

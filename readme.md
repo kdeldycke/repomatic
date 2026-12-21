@@ -17,7 +17,7 @@ A Python CLI and `pyproject.toml` configuration that let you **release Python pa
 - Formatting autofix for Python, Markdown, JSON, Shell, and typos
 - Linting: Python code with ruff, Python types with ty, YAML, shell scripts, GitHub Actions, workflow security, URLs, secrets, and Awesome lists
 - Synchronization of `uv.lock`, GitHub Action pins, workflow version literals, and `repomatic run` tool versions with configurable stabilization cooldowns
-- Synchronization of `.gitignore`, `.mailmap`, and Mermaid dependency graph
+- Synchronization of `.gitignore`, `.mailmap`, `.git-blame-ignore-revs`, and Mermaid dependency graph
 - Label management with file-based and content-based rules
 - Inactive issue locking
 - Static image optimization
@@ -77,7 +77,7 @@ See the **[full documentation](https://repomatic.net/)** for:
 - [Installation methods and binaries](https://repomatic.net/install)
 - [`[tool.repomatic]` configuration reference](https://repomatic.net/configuration)
 - [CLI parameters](https://repomatic.net/cli)
-- [Reusable workflow reference](https://repomatic.net/workflows) (all 15 workflows with job descriptions)
+- [Reusable workflow reference](https://repomatic.net/workflows) (all 14 workflows with job descriptions)
 - [Security practices and token setup](https://repomatic.net/security)
 - [Agent skills](https://repomatic.net/agent-skills) and [subagents](https://repomatic.net/subagents), also installable as a [Claude Code plugin](https://repomatic.net/claude-code-plugin)
 - [API reference](https://repomatic.net/repomatic)

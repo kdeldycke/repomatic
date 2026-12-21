@@ -53,7 +53,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .git_ops import FULL_SHA_PATTERN
+from .git_ops import FULL_SHA_PATTERN, ObjectFormat
 from .github.gh import iter_graphql_nodes
 
 TYPE_CHECKING = False
@@ -125,7 +125,9 @@ query($owner: String!, $name: String!, $branch: String!, $cursor: String) {
 _FULL_SHA_RE = re.compile(FULL_SHA_PATTERN, re.IGNORECASE)
 """A full SHA, in the upper or lower case that git reads in the file."""
 
-_HEX_RUN_RE = re.compile(r"[0-9a-f]{40,}", re.IGNORECASE)
+_HEX_RUN_RE = re.compile(
+    rf"[0-9a-f]{{{min(fmt.hex_length for fmt in ObjectFormat)},}}", re.IGNORECASE
+)
 """A run of hex digits long enough to be a full SHA, wherever it stands."""
 
 

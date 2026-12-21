@@ -64,8 +64,9 @@ pytestmark = [
         reason="needs uv to build the docs",
     ),
     # Under `--dist=loadgroup`, this marker keeps the tests of the module on one
-    # xdist worker, so no other worker waits on the build. pytest-xdist 3.8.0
-    # ignores it under pytest 9.2.0, and `built_docs` does not depend on it.
+    # xdist worker, so no other worker waits on the build. A pytest-xdist older
+    # than 3.9.0 ignores it under pytest 9.2.0 or later, and `built_docs` does
+    # not depend on it.
     pytest.mark.xdist_group("sphinx"),
 ]
 

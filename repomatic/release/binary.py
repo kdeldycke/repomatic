@@ -436,7 +436,11 @@ def current_build_target() -> BuildTarget | None:
     """The build target of the machine this runs on.
 
     Matches the running platform and architecture against
-    {data}`NUITKA_BUILD_TARGETS`.
+    {data}`NUITKA_BUILD_TARGETS`. The architecture is the one of the
+    interpreter, which `current_architecture()` of extra-platforms `15.0.0`
+    reads: Nuitka compiles for the Python that runs it, so an x64 Python on
+    Windows for ARM builds the x64 target. A tool binary follows the machine
+    instead: see {meth}`~repomatic.tooling.registry.BinarySpec.resolve_platform`.
 
     :return: The target, or `None` when no target builds on this machine.
     """

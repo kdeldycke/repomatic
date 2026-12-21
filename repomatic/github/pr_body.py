@@ -341,10 +341,9 @@ def render_pr(
 ) -> PrContent:
     """Render a pull request's title, body and commit message.
 
-    The rendering core shared by `pr-body` (which emits the three as step
-    outputs for external consumption) and `pr-sync` (which feeds them straight
-    to {func}`~repomatic.github.pr.upsert_pr`, skipping the `$GITHUB_OUTPUT`
-    round-trip and its step-output ceiling entirely).
+    The rendering core of every command that writes a pull request or an issue
+    from a template, like `pr-sync`, which hands the three to
+    {func}`~repomatic.github.pr.upsert_pr`.
 
     :param md: CI context. One instance for the whole render, so the review
         steps, the `repo_url` argument and the metadata block read the same
