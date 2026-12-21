@@ -195,7 +195,7 @@ A repository whose own `tests.yaml` predates these steps copies the three steps 
 
 When you reduce to one runner per OS, pick the *fastest* one for your workload, measured from your own CI. Do not reflexively choose the ARM image because it is "the future": architecture speed is not uniform across operating systems (see the inventory below), and the faster choice differs per platform. When you do not need to test both architectures of an OS, drop the slower twin entirely rather than carrying it.
 
-The phrase *for your workload* is load-bearing. The architecture gap is wide for a parallel, compute-heavy job (a `pytest --numprocesses=logical` suite that scales with cores) and narrow-to-nonexistent for a job dominated by checkout and dependency install. So the right runner differs by job *type*, not just by project: see [§ Architecture speed is workload-dependent](#architecture-speed-is-workload-dependent) for the split `repomatic` measured between its heavy test suite and its light mechanical jobs.
+The phrase *for your workload* matters. On Linux, ARM gains a modest 1.2x to 1.3x on a compute-bound job, like a `pytest --numprocesses=logical` suite or one `mdformat` process per file. It gains nothing on a job dominated by checkout and dependency install. So the right runner differs by job *type*, not just by project: see [§ Architecture speed is workload-dependent](#architecture-speed-is-workload-dependent) for the split `repomatic` measured between its compute-bound jobs and its setup-bound ones.
 
 For a compute-bound parallel workload, that measurement keeps landing on the same runner: `ubuntu-26.04-arm` is the fastest `repomatic` has measured and sits in the cheapest tier (GitHub bills hosted macOS at roughly 10x Linux minutes, and ARM Linux matches or beats x86 Linux on both speed and price). So when you need a *single* fast runner — the PR Linux slot, a [single-runner flavor smoke test](#smoke-test-released-build-flavors-on-one-runner), or a pinned dependency cell — `ubuntu-26.04-arm` is the default pick. `macos-26` is fast too, but its minute multiplier makes it a poor default; reserve it and the Windows runners for the OS coverage only they provide.
 
@@ -262,7 +262,7 @@ These figures are one project's, and they drift. Runner images are re-provisione
 
 ### Architecture speed is workload-dependent
 
-The ratios above are the *test suite's*, and they do not generalize to every job. The suite runs `pytest --numprocesses=logical`, so it parallelizes across cores and leans on Python startup and subprocess spawns: exactly where ARM pulls ahead. `repomatic`'s light mechanical jobs (the linters and formatters that run on every push) behave differently, and a controlled A/B shows why.
+The ratios above are the *test suite's*, and they do not generalize to every job. The suite runs `pytest --numprocesses=logical`, so it parallelizes across cores and leans on Python startup and subprocess spawns. That compute-bound work is where ARM leads, by the modest 1.17x measured above. `repomatic`'s light mechanical jobs (the linters and formatters that run on every push) mostly wait on setup instead, and a controlled A/B shows the difference.
 
 Three Linux runners ran the real tool commands on the same commit, which separates two effects the headline "2.9x" had conflated:
 
@@ -278,6 +278,8 @@ Only one mechanical job is compute-bound enough to matter: `mdformat` (the autof
 | remove x86      | `ubuntu-24.04-arm` (full ARM) | 77s (1.26x) |
 
 Of the 1.43x end-to-end gain, most is architecture (1.26x) and a little is leanness (1.13x). Every other tool (`ruff`, `mypy`, `gitleaks`, `actionlint`, `zizmor`, `typos`, `yamllint`) finished in 1-4s on all three runners, within noise: those jobs are dominated by checkout and `uv` install (~15-20s), which a faster CPU barely touches, and ARM setup was if anything marginally slower. Those linters all ran on ARM Linux with no missing binaries, but `mdformat` is the exception that matters (see the decision below).
+
+The suite shows a similar lead on the newer 26.04 pair: 1.17x on whole jobs. So ARM gives compute-bound work a modest lead, whatever the job, and gives setup-bound work none.
 
 The decisions that follow:
 
