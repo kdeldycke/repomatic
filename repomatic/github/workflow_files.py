@@ -98,6 +98,7 @@ lets `*` match a leading dot, as GitHub's `*` does. `EXTMATCH` reads the
 `?(...)` and `+(...)` groups that the translation writes.
 """
 
+
 def github_yaml_paths(root: Path) -> list[Path]:
     """Every workflow and composite-action file under *root*.
 
