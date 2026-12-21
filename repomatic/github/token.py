@@ -35,22 +35,25 @@ it, GitHub rejects the push:
     `.github/workflows/my_workflow.yaml` without `workflows` permission)
 
 Events triggered by `GITHUB_TOKEN` also start no new workflow runs (see
-[GitHub docs](https://docs.github.com/en/actions/security-guides/automatic-token-authentication#using-the-github_token-in-a-workflow)),
-so tag pushes need the PAT to trigger downstream workflows too.
+[GitHub docs](https://docs.github.com/en/actions/security-guides/automatic-token-authentication#using-the-github_token-in-a-workflow)).
+So tag pushes need the PAT to trigger downstream workflows, and so does each
+push to a pull request branch. GitHub lists the `pull_request` runs of a push
+by `GITHUB_TOKEN` as `action_required`, and the pull request shows no checks.
 
 The **Settings → Actions → General → Workflow permissions** setting has no
 effect on this limitation: it is a hard security boundary that GitHub enforces
 whatever the repository settings say.
 
-The permission has to reach the actual `git push`, not just the `gh` CLI.
-Setting `GH_TOKEN` in a step's `env` only authenticates the `gh` and
-`repomatic` API calls of that process. A bare `git push`
-(`git_ops.force_push_branch`, which every `pr-sync` template goes through)
-authenticates with the credentials `actions/checkout` configured for the job,
-which default to `github.token` whatever `GH_TOKEN` says. A job whose diff can
-touch `.github/workflows/` needs
-`token: ${{ secrets.REPOMATIC_PAT || github.token }}` on its own checkout step
-too, or the push is rejected as if the PAT had never been set.
+The token has to reach the `git push` itself, not only the API calls.
+`actions/checkout` stores the token it gets, `github.token` by default, and
+each later `git` call of the job authenticates with it, whatever `GH_TOKEN`
+says. So the pushes of `pr-sync`, {func}`~repomatic.git_ops.force_push_branch`
+and {func}`~repomatic.git_ops.delete_remote_branch`, take the token of the API
+calls instead, through {func}`~repomatic.git_ops.push_credentials`. Each step
+that runs them sets `GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}`.
+A tag push still authenticates with the checkout, so the job that tags passes
+`token: ${{ secrets.REPOMATIC_PAT || github.token }}` to its checkout step. No
+other job does: every step of a job can read the token its checkout stored.
 
 Every job falls back to `GITHUB_TOKEN` when the PAT is unavailable
 (`secrets.REPOMATIC_PAT || github.token`), and then silently fails any

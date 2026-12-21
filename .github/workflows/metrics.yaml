@@ -62,14 +62,6 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # The pull request is opened with this token, and one opened with the
-          # default token triggers no `pull_request` workflow: the conformance
-          # test guarding the store would never run on the branch carrying it.
-          # Without the PAT the sampling still runs and the publishing is what
-          # fails, which is the loud half: a silent skip would look like a
-          # repository nobody stars.
-          token: ${{ secrets.REPOMATIC_PAT || github.token }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.12"
@@ -99,6 +91,12 @@ jobs:
       # in a pristine checkout.
       - name: Sync pull request
         env:
+          # The pull request is opened and pushed with this token, and one pushed
+          # with the default token triggers no `pull_request` workflow: the
+          # conformance test guarding the store would never run on the branch
+          # carrying it. Without the PAT the sampling still runs and the
+          # publishing is what fails, which is the loud half: a silent skip would
+          # look like a repository nobody stars.
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
         run: >
           uv --no-progress run --frozen -- repomatic

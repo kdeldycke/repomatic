@@ -88,6 +88,7 @@
 - Fix commands reading an outdated `pyproject.toml` or `uv.lock` after a rewrite that kept its size and modification time.
 - Fix the `prepare-release` job opening a second release pull request for the same version when its run checked out the base just before the merge.
 - Fix `lint-repo` and `setup-guide` reading a `REPOMATIC_PAT` probe that GitHub rate-limits as a missing permission, or as a repository the token cannot reach.
+- Fix the checks of an automated pull request never running after a refresh: its branch is now pushed with `GH_TOKEN`, the token that opens the pull request.
 
 ## [`8.6.0` (2026-12-03)](https://github.com/kdeldycke/repomatic/compare/v8.5.0...v8.6.0)
 

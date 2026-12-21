@@ -662,6 +662,58 @@ def test_jobs_that_use_no_cache_get_no_cache_token() -> None:
     assert checked >= 10
 
 
+PULL_REQUEST_PUSH_RE = re.compile(
+    r"\brepomatic\b.*\s(?:pr-sync|--pr-sync|bump-version)\b", re.DOTALL
+)
+"""A `run:` that pushes a pull request branch, through `pr-sync`,
+`sync-deps --pr-sync` or `bump-version`."""
+
+PUSH_TOKEN = "${{ secrets.REPOMATIC_PAT || github.token }}"
+"""The `GH_TOKEN` of a step that pushes a pull request branch."""
+
+
+def test_pull_request_pushes_carry_the_pat() -> None:
+    """Each step that pushes a pull request branch holds the PAT in `GH_TOKEN`.
+
+    {func}`~repomatic.git_ops.push_credentials` pushes with that token. A push
+    by `github.token` starts no `pull_request` workflow, so the pull request
+    would show no checks. These jobs give their checkout no token: the push
+    needs none, and every step of the job could read the one it stored.
+    """
+    checked = 0
+    wrong_token = []
+    stored_token = []
+    for workflow, job_id, job in _iter_jobs():
+        steps = list(_job_steps(job))
+        pushes = [
+            step
+            for step in steps
+            if PULL_REQUEST_PUSH_RE.search(str(step.get("run", "")))
+        ]
+        if not pushes:
+            continue
+        for step in pushes:
+            checked += 1
+            if (step.get("env") or {}).get("GH_TOKEN") != PUSH_TOKEN:
+                wrong_token.append(f"{workflow}:{job_id}")
+        if any(
+            "token" in (step.get("with") or {})
+            for step in steps
+            if str(step.get("uses", "")).startswith("actions/checkout@")
+        ):
+            stored_token.append(f"{workflow}:{job_id}")
+    assert not wrong_token, (
+        f"Steps that push a pull request branch without the PAT: {wrong_token}."
+        f" Set `GH_TOKEN: {PUSH_TOKEN}` on each."
+    )
+    assert not stored_token, (
+        f"Jobs that push a pull request branch and store a token in their"
+        f" checkout: {stored_token}. Drop the `token:` of the checkout."
+    )
+    # Guard the sweep against silently checking nothing.
+    assert checked >= 20
+
+
 def test_reusable_callers_carry_no_forbidden_keys() -> None:
     """A `uses:` job may only declare `REUSABLE_CALLER_KEYS`.
 

@@ -105,12 +105,6 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # PAT required: bare `git push` authenticates via checkout's own
-          # credentials, not the `GH_TOKEN` env set below, and every proposal
-          # of this job rewrites `.github/workflows/*.yaml`. See
-          # repomatic/github/token.py module docstring.
-          token: ${{ secrets.REPOMATIC_PAT || github.token }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.12"
@@ -372,11 +366,6 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # PAT required: bare `git push` authenticates via checkout's own
-          # credentials, not the `GH_TOKEN` env set below. See
-          # repomatic/github/token.py module docstring.
-          token: ${{ secrets.REPOMATIC_PAT || github.token }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.12"
@@ -455,11 +444,6 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # PAT required: bare `git push` authenticates via checkout's own
-          # credentials, not the `GH_TOKEN` env set below. See
-          # repomatic/github/token.py module docstring.
-          token: ${{ secrets.REPOMATIC_PAT || github.token }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.12"
@@ -676,11 +660,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          # PAT required: bare `git push` authenticates via checkout's own
-          # credentials, not the `GH_TOKEN` env set on later steps. Without it,
-          # a push touching `.github/workflows/*.yaml` (sync-workflow-pins) is
-          # rejected. See repomatic/github/token.py module docstring.
-          token: ${{ secrets.REPOMATIC_PAT || github.token }}
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.12"

@@ -34,20 +34,27 @@ whose question a failure answers.
 Tags pushed with the default `GITHUB_TOKEN` do not trigger downstream
 `on.push.tags` workflows. The custom PAT is required so that tagging
 a release commit actually fires the publish and release creation jobs.
+{func}`create_and_push_tag` pushes with the credentials that `actions/checkout`
+stored, so the job that tags passes the PAT to its checkout step.
 ```
 """
 
 from __future__ import annotations
 
+import base64
 import logging
+import os
 import subprocess
 from enum import StrEnum
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import NamedTuple
+from urllib.parse import urlsplit
 
+from extra_platforms import is_github_ci
 from packaging.version import Version
 
+from .github.gh import resolve_gh_token
 from .github.urls import parse_github_repo
 from .release import protocol
 from .versions import parse_tag_version
@@ -229,7 +236,9 @@ class Commit(NamedTuple):
     """The commit message, stripped of surrounding whitespace."""
 
 
-def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
+def _git(
+    *args: str, check: bool = True, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     """Run a `git` command and capture its output.
 
     Decodes output as UTF-8 so non-ASCII commit metadata (accented author
@@ -241,6 +250,8 @@ def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
 
     :param check: Raise on a non-zero exit. A probe, which reads the exit
         status itself, passes `False`.
+    :param env: Variables to add to the environment of git, like the
+        credentials of {func}`push_credentials`.
     :raises GitError: When *check* is set and git exits non-zero.
     """
     process = subprocess.run(
@@ -249,6 +260,7 @@ def _git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
         text=True,
         encoding="UTF-8",
         check=False,
+        env={**os.environ, **env} if env else None,
     )
     if check and process.returncode:
         raise GitError(
@@ -805,6 +817,44 @@ def fetch_remote_branch(branch: str, remote: str = "origin") -> str | None:
     return _git("rev-parse", f"refs/remotes/{remote}/{branch}").stdout.strip()
 
 
+def push_credentials() -> dict[str, str]:
+    """Return the variables that make a push authenticate with the API token.
+
+    `actions/checkout` stores the token it gets, `github.token` by default, as
+    an `http.{origin}/.extraheader` entry, and each later `git` call of the job
+    sends it. GitHub starts no workflow run for a push made with
+    `github.token`, so the checks of a pull request whose branch it refreshes
+    never run. A push takes the token of the GitHub API calls instead, which
+    {func}`~repomatic.github.gh.resolve_gh_token` reads: the token that opens
+    the pull request.
+
+    Two `GIT_CONFIG_*` entries carry it, after the entries the environment
+    holds already. The first is an empty value, which clears the header that
+    the checkout stored. The second is the header of the API token. Both use
+    the URL of the key that the checkout writes: git skips an entry whose URL
+    matches less closely than an entry it read before, so a bare
+    `http.extraheader` clears nothing. The environment keeps the token out of
+    the command line, which {class}`GitError` prints.
+
+    :return: The variables to add to the environment of a push. Empty outside
+        GitHub Actions, or when no token is set.
+    """
+    token = resolve_gh_token()
+    if not token or not is_github_ci():
+        return {}
+    server = urlsplit(os.environ.get("GITHUB_SERVER_URL") or "https://github.com")
+    key = f"http.{server.scheme}://{server.netloc}/.extraheader"
+    credential = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    first = int(os.environ.get("GIT_CONFIG_COUNT") or 0)
+    return {
+        "GIT_CONFIG_COUNT": str(first + 2),
+        f"GIT_CONFIG_KEY_{first}": key,
+        f"GIT_CONFIG_VALUE_{first}": "",
+        f"GIT_CONFIG_KEY_{first + 1}": key,
+        f"GIT_CONFIG_VALUE_{first + 1}": f"AUTHORIZATION: basic {credential}",
+    }
+
+
 def force_push_branch(
     local_ref: str,
     branch: str,
@@ -819,6 +869,9 @@ def force_push_branch(
     `None` to create a branch that does not exist yet, where a plain push
     already fails if someone wins the race.
 
+    The push authenticates with the token of the GitHub API calls, through
+    {func}`push_credentials`.
+
     :raises LeaseRejected: When the branch moved since *expected_sha* was read.
     :raises GitError: When the push is rejected for any other reason.
     """
@@ -827,7 +880,7 @@ def force_push_branch(
         args.append(f"--force-with-lease={branch}:{expected_sha}")
     args.extend([remote, f"{local_ref}:refs/heads/{branch}"])
     try:
-        _git(*args)
+        _git(*args, env=push_credentials())
     except GitError as error:
         if expected_sha and any(
             marker in (error.stderr or "") for marker in LEASE_REJECTION_MARKERS
@@ -840,8 +893,18 @@ def force_push_branch(
 
 
 def delete_remote_branch(branch: str, remote: str = "origin") -> None:
-    """Delete *branch* from *remote*, tolerating a branch already gone."""
-    deleted = _git("push", "--delete", remote, f"refs/heads/{branch}", check=False)
+    """Delete *branch* from *remote*, tolerating a branch already gone.
+
+    The push authenticates like the one of {func}`force_push_branch`.
+    """
+    deleted = _git(
+        "push",
+        "--delete",
+        remote,
+        f"refs/heads/{branch}",
+        check=False,
+        env=push_credentials(),
+    )
     if deleted.returncode:
         logging.warning(f"Could not delete {remote}/{branch}: {deleted.stderr.strip()}")
         return

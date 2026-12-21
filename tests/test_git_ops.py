@@ -18,9 +18,13 @@
 
 from __future__ import annotations
 
+import base64
+import contextlib
 import logging
 import re
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 from click_extra.testing import CliRunner
@@ -62,6 +66,7 @@ from repomatic.git_ops import (
     list_commits,
     merge_base,
     merge_texts,
+    push_credentials,
     read_work_tree,
     rebase_onto,
     restore_paths,
@@ -781,6 +786,156 @@ def test_branch_deletion_is_idempotent(git_workdir):
 
     delete_branch("tmp-delete")
     delete_branch("tmp-delete")
+
+
+# --- Push credentials ---
+
+
+API_TOKEN = "kiwi-token"
+"""The token of the GitHub API calls, which a push must send."""
+
+CHECKOUT_TOKEN = "fig-token"
+"""The token a test stores the way `actions/checkout` does."""
+
+
+def _basic_header(token: str) -> str:
+    """The `Authorization` value that git sends for *token*."""
+    credential = base64.b64encode(f"x-access-token:{token}".encode()).decode()
+    return f"basic {credential}"
+
+
+@pytest.fixture
+def api_token(monkeypatch):
+    """Run as a GitHub Actions job whose API token is {data}`API_TOKEN`."""
+    monkeypatch.setattr("repomatic.git_ops.is_github_ci", lambda: True)
+    for name in (
+        "GITHUB_SERVER_URL",
+        "GITHUB_TOKEN",
+        "GIT_CONFIG_COUNT",
+        "REPOMATIC_PAT",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("GH_TOKEN", API_TOKEN)
+
+
+@pytest.fixture
+def header_recorder(monkeypatch):
+    """An HTTP remote that records the `Authorization` headers of each request.
+
+    It answers each request with `403`, which ends a push at its first request.
+    A sandbox can refuse the bind on the loopback: the test is then skipped.
+
+    :return: The origin of the remote, and the headers of each request.
+    """
+    seen: list[list[str]] = []
+
+    class Recorder(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            seen.append(self.headers.get_all("Authorization") or [])
+            self.send_response(403)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_POST = do_GET
+
+        def log_message(self, format: str, *args: object) -> None:
+            """Keep the request lines out of the test output."""
+
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Recorder)
+    except PermissionError as error:
+        pytest.skip(f"cannot bind the remote on the loopback: {error}")
+    for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.lower(), raising=False)
+    # A refused credential must fail the push, not wait for a password.
+    monkeypatch.setenv("GIT_TERMINAL_PROMPT", "0")
+    with server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            yield f"http://127.0.0.1:{server.server_address[1]}", seen
+        finally:
+            server.shutdown()
+
+
+def test_push_credentials_replace_the_checkout_header(api_token):
+    """An empty value clears the stored header, then the API token's follows."""
+    key = "http.https://github.com/.extraheader"
+    assert push_credentials() == {
+        "GIT_CONFIG_COUNT": "2",
+        "GIT_CONFIG_KEY_0": key,
+        "GIT_CONFIG_VALUE_0": "",
+        "GIT_CONFIG_KEY_1": key,
+        "GIT_CONFIG_VALUE_1": f"AUTHORIZATION: {_basic_header(API_TOKEN)}",
+    }
+
+
+def test_push_credentials_follow_the_entries_of_the_environment(api_token, monkeypatch):
+    """The entries come after those of the environment, keyed on its server."""
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GITHUB_SERVER_URL", "https://orchard.example.com:8443/")
+    credentials = push_credentials()
+    key = "http.https://orchard.example.com:8443/.extraheader"
+    assert credentials["GIT_CONFIG_COUNT"] == "3"
+    assert credentials["GIT_CONFIG_KEY_1"] == credentials["GIT_CONFIG_KEY_2"] == key
+    assert "GIT_CONFIG_KEY_0" not in credentials
+
+
+@pytest.mark.parametrize(
+    ("in_github_actions", "token"),
+    (
+        pytest.param(False, API_TOKEN, id="outside-github-actions"),
+        pytest.param(True, "", id="no-token"),
+    ),
+)
+def test_push_credentials_stay_empty(api_token, monkeypatch, in_github_actions, token):
+    """A push keeps the credentials of the checkout when no API token applies."""
+    monkeypatch.setattr("repomatic.git_ops.is_github_ci", lambda: in_github_actions)
+    monkeypatch.setenv("GH_TOKEN", token)
+    assert push_credentials() == {}
+
+
+@pytest.mark.parametrize(
+    "push",
+    (
+        pytest.param(
+            lambda: force_push_branch("main", "sync-fruits", expected_sha=None),
+            id="force-push",
+        ),
+        pytest.param(lambda: delete_remote_branch("sync-fruits"), id="delete"),
+    ),
+)
+def test_pushes_send_the_api_token_alone(
+    git_workdir, tmp_path, api_token, header_recorder, monkeypatch, push
+):
+    """A push sends the API token in place of the header the checkout stored.
+
+    The stored header sits in an included file, as `actions/checkout` writes it.
+    The push outside GitHub Actions is the control: the remote sees that header.
+    """
+    origin, seen = header_recorder
+    run_git("remote", "set-url", "origin", f"{origin}/fruits.git", cwd=git_workdir)
+    stored = tmp_path / "credentials.config"
+    run_git(
+        "config",
+        "--file",
+        str(stored),
+        f"http.{origin}/.extraheader",
+        f"AUTHORIZATION: {_basic_header(CHECKOUT_TOKEN)}",
+        cwd=git_workdir,
+    )
+    run_git("config", "include.path", str(stored), cwd=git_workdir)
+    monkeypatch.setenv("GITHUB_SERVER_URL", origin)
+
+    for in_github_actions, token in ((False, CHECKOUT_TOKEN), (True, API_TOKEN)):
+        seen.clear()
+        monkeypatch.setattr(
+            "repomatic.git_ops.is_github_ci", lambda value=in_github_actions: value
+        )
+        with contextlib.suppress(GitError):
+            push()
+        assert seen
+        assert {tuple(headers) for headers in seen} == {(_basic_header(token),)}
 
 
 def test_fetch_remote_branch_raises_when_the_remote_cannot_be_read(

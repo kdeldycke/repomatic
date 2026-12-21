@@ -1,5 +1,5 @@
 rules:
-  # The jobs that push commits authenticate `git push` with the credentials
+  # The tag push and the fetches of `pr-sync` authenticate with the credentials
   # `actions/checkout` persists, so turning persistence off breaks them. No job
   # uploads an artifact holding `.git/`, the leak this audit guards against.
   artipacked:
