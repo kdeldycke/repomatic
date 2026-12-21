@@ -583,7 +583,7 @@ class ProjectChoice(LazyChoice):
         logging.disable(logging.CRITICAL)
         try:
             resolved = self.resolve()
-        except Exception:  # noqa: BLE001
+        except Exception:  # ruff: ignore[BLE001]
             # Deliberately not logged: this runs mid-render, so a report would
             # land in the middle of the help text it is apologising for.
             resolved = ()

@@ -68,6 +68,7 @@
 - The bundled `sphinx-docs` agent now covers the edit link of a generated page, and the sidebar icons of the GitHub and Funding links.
 - The bundled `lychee.toml` now excludes the `*.medium.com` blogs of Medium authors and publications, which answer a link checker with `403` like `medium.com`.
 - The bundled `ruff.toml` now ignores `RUF201`, which ruff `0.17.8` turns on to rewrite the rule codes of a config as rule names.
+- The bundled `ruff.toml` now selects `RUF105` and ignores `RUF106`, so `format-python` rewrites `# noqa: F401` as `# ruff: ignore[F401]`.
 - The bundled `typos` config now accepts `unparseable`, a valid spelling of `unparsable`.
 - The bundled `typos` config no longer rewrites `Contents/MacOS`, the folder that holds the executable of a macOS app bundle.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.

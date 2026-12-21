@@ -3234,7 +3234,7 @@ replace = 'version = "{new_version}"'
 filename = "./changelog.md"
 search = "## [{current_version} (unreleased)]("
 replace = "## [{new_version} (unreleased)]("
-"""  # noqa: E501
+"""  # ruff: ignore[E501]
 
 
 # Mirrors the motivating downstream case (kdeldycke/dotfiles): a non-Python repo

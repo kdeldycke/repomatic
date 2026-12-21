@@ -451,7 +451,7 @@ def _released_changelog(body: str) -> str:
                 ## [`1.2.2` (2024-01-15)](https://github.com/user/repo/compare/v1.2.1...v1.2.2)
 
                 - This released entry is deliberately written far too long to fit within the strict word ceiling that the check would otherwise enforce.
-                """  # noqa: E501
+                """  # ruff: ignore[E501]
             ),
             None,
             id="long-released-bullet",
@@ -1372,7 +1372,7 @@ CHANGELOG_WITH_ADMONITIONS = dedent(
     > `1.0.0` is the *first version* available on [🐍 PyPI](https://pypi.org/project/my-package/1.0.0/) and [🐙 GitHub](https://github.com/user/repo/releases/tag/v1.0.0).
 
     - Initial release.
-    """  # noqa: E501
+    """  # ruff: ignore[E501]
 )
 """Changelog with four releases, each carrying both PyPI and GitHub links.
 

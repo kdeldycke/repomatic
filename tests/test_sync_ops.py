@@ -1091,7 +1091,7 @@ sdist = { url = "https://example.test/cherry.tar.gz", upload-time = "2026-06-01T
 name = "mango"
 version = "2.1.0.dev0"
 source = { git = "https://github.com/acme/mango?branch=main#abcdef12" }
-"""  # noqa: E501
+"""  # ruff: ignore[E501]
 """The lock before the swap: `mango` resolved from git, no upload time."""
 
 SWAP_POST_LOCK = """\
@@ -1113,7 +1113,7 @@ name = "mango"
 version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://example.test/mango.tar.gz", upload-time = "2026-07-10T09:00:00Z" }
-"""  # noqa: E501
+"""  # ruff: ignore[E501]
 """The lock a successful `uv lock` produces after the swap."""
 
 

@@ -65,7 +65,7 @@ README = """\
 ### Label scheme
 
 - Not a table row.
-"""  # noqa: E501
+"""  # ruff: ignore[E501]
 
 
 @pytest.fixture
