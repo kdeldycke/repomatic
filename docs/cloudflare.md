@@ -55,7 +55,7 @@ The whole path, given nothing but a domain in a Cloudflare account and a reposit
 
 ## The URL shape changes underneath you
 
-Workers static assets strip `.html` under the stock `auto-trailing-slash` handling. A page built as `security.html` is served at `/security`, and a request for `/security.html` gets a `307` to it (Pages sent a `308`; both are permanent in practice, and every hop caches). `/dir` gets a `307` to `/dir/`. Nothing is configured and no `_redirects` rule is involved: it is how the host serves assets.
+Workers static assets strip `.html` under the stock `auto-trailing-slash` handling. A page built as `security.html` is served at `/security`, and a request for `/security.html` gets a `307` to it, where Pages sent a permanent `308`. A `307` is a temporary redirect, and Workers send it with no `Cache-Control` header, so no cache stores it. `/dir` gets a `307` to `/dir/`. Nothing is configured and no `_redirects` rule is involved: it is how the host serves assets.
 
 Every absolute self-link written against the old host has an extra hop in it now, so links are worth rewriting extensionless rather than merely re-hosted, and links written that way are one hop even from the old `github.io` address.
 
@@ -230,7 +230,7 @@ It does, for free, and the whole mechanism is one field. Set the repository's Gi
 
 GitHub issues that redirect even though the domain resolves to Cloudflare rather than to GitHub, because the response comes from the `*.github.io` hostname and its certificate; the custom domain is only ever named in the `Location` header. The Pages settings screen may still complain that the domain does not resolve to GitHub, or fail to provision a certificate for it. Both are cosmetic here: neither is on the path of the redirect.
 
-That failed certificate has one visible consequence. GitHub cannot offer *Enforce HTTPS* for a domain it does not serve, so its `Location` names `http://`, and Cloudflare upgrades the request to HTTPS on the next hop instead. That hop needs **Always Use HTTPS** on for the zone: without it, a custom domain of a Worker serves the page over plain HTTP. A legacy link therefore lands in three redirects rather than one: `https://{owner}.github.io/{repo}/page.html` to `http://{domain}/page.html`, upgraded to HTTPS, then `307` to `/page` for the stripped extension. Every hop is permanent and cacheable, and it costs nothing on links written the current way, which is the argument for [rewriting them extensionless](#the-url-shape-changes-underneath-you) rather than leaving the redirect to absorb it.
+That failed certificate has one visible consequence. GitHub cannot offer *Enforce HTTPS* for a domain it does not serve, so its `Location` names `http://`, and Cloudflare upgrades the request to HTTPS on the next hop instead. That hop needs **Always Use HTTPS** on for the zone: without it, a custom domain of a Worker serves the page over plain HTTP. A legacy link therefore lands in three redirects rather than one: `https://{owner}.github.io/{repo}/page.html` to `http://{domain}/page.html`, upgraded to HTTPS, then `307` to `/page` for the stripped extension. The first two hops are permanent `301`s. The `307` is temporary and uncached, so every visit through a legacy link pays it again. A link written the current way pays none of it, which is the argument for [rewriting them extensionless](#the-url-shape-changes-underneath-you) rather than leaving the redirect to absorb it.
 
 Three things keep it working:
 
