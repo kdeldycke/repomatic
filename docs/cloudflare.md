@@ -244,6 +244,8 @@ A `/*` rule pinning `X-Content-Type-Options: nosniff` costs one line and makes t
 
 Like `_redirects`, the file matches on path only, and it only means anything once Cloudflare serves it: nothing in a build proves an edge header works, so a suite that fetches the live site is the only real check.
 
+The engine reads both files from the root of the upload and serves neither: a request for `/_redirects` or `/_headers` answers `404` (checked 2026-12-21).
+
 ## Reading the audit log
 
 **Manage account → Audit logs** answers "what is using this account". The **Actor Context** column is the one that matters:

@@ -121,17 +121,11 @@ def wrangler_config(
       `CLOUDFLARE_ACCOUNT_ID` of its own.
     - `assets.directory` is the built tree, uploaded as it stands: no build
       runs on Cloudflare, and `_redirects` and `_headers` are read from the
-      root of the tree.
+      root of the tree. The engine never serves those two files, so the
+      upload needs no `.assetsignore`.
     - `workers_dev` stays false, so the Worker answers on no `*.workers.dev`
       hostname while it holds nothing but a placeholder.
     - `preview_urls` and `send_metrics` stay off: neither serves the site.
-    ```
-
-    ```{todo}
-    On the first move, check that the engine does not serve `_redirects` and
-    `_headers` as plain files. If it does, `--deploy` must write an
-    `.assetsignore` into the built tree that lists them, so the upload
-    excludes them.
     ```
 
     :param directory: Built site, the assets the Worker will serve.
