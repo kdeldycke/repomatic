@@ -472,7 +472,7 @@ class LintRepoConfig:
     """Bundled entries this repository leaves out on purpose, and why.
 
     `lint-repo` warns when a tool config that `init` seeded once (`[tool.ruff]`,
-    `[tool.pytest]`, `[tool.coverage]`, `[tool.ty]`, `[tool.mdformat]`) lacks
+    `[tool.pytest]`, `[tool.coverage]`, `[tool.mdformat]`) lacks
     an entry its bundled template carries, and when
     {attr}`~repomatic.config.GitignoreConfig.extra_content` leaves out a rule of
     its default. It also warns when `.github/dependabot.yml` asks Dependabot for
@@ -487,7 +487,7 @@ class LintRepoConfig:
     # One member of a list: the path of the list, then the member.
     pytest.addopts."--numprocesses=logical" = "The tests share one orchard fixture."
     # A whole key.
-    ty.rules.unsound-return = "The harvest module returns raw season records."
+    coverage.run.branch = "The orchard reports line coverage only."
     # A default `.gitignore` rule: the key of the value, then the rule.
     gitignore.extra-content."docs/_linkcheck/" = "The orchard builds no Sphinx docs."
     # A Dependabot ecosystem: the key of the list, then the ecosystem.

@@ -1297,8 +1297,8 @@ def test_bootstrap_config_drift_wants_a_reason(reason):
             id="whole-section",
         ),
         pytest.param(
-            ("ty", "rules", "unsound-return"),
-            "the repository has no `[tool.ty]` section",
+            ("coverage", "run", "branch"),
+            "the repository has no `[tool.coverage]` section",
             id="section-not-adopted",
         ),
         pytest.param(

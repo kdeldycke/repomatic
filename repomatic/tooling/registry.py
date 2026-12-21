@@ -2529,12 +2529,8 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             $ repomatic run ty -- check .
             ```
 
-            **Minimal `[tool.ty]`:**
-
-            ```toml
-            [tool.ty]
-            rules.unsound-return = "error"
-            ```
+            ty needs no configuration: without a `[tool.ty]`, it applies its own default
+            rules.
 
             ty runs from a `uv run --with` layer over the project virtualenv, so it
             reads the types of your dependencies. It targets the `requires-python`

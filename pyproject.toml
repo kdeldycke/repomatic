@@ -394,9 +394,6 @@ files.extend-exclude = [ ".git", ".gitignore", ".mailmap" ]
 # file type, so no glob is needed here. Filenames stay checked.
 type.svg.check-file = false
 
-[tool.ty]
-rules.unsound-return = "error"
-
 [tool.pytest]
 addopts = [
   "--durations=10",

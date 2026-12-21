@@ -51,7 +51,7 @@ gitignore.extra-content = '''
 .claude/
 '''
 
-exclude = ["skills", "workflows/autolock.yaml", "ty"]
+exclude = ["skills", "workflows/autolock.yaml"]
 
 nuitka.dev-targets = ["linux-arm64", "windows-x64"]
 nuitka.enabled = false
@@ -249,7 +249,7 @@ $ repomatic init typos
 
 Adoption is one-way. Once the section exists, a bare `init` picks it back up on every run, so the `sync-repomatic` job keeps it aligned with the bundled template from then on: new canonical rules arrive, local additions survive. The section is a managed file like any other after that, which makes it subject to [§ Diverging from a managed file](#diverging-from-a-managed-file): the sync rebuilds it from the template and grafts local content back. A comment beside a local key or a local array item survives, and so does every comment inside a table the template does not define. A comment beside a key the template also defines is lost: the template's own comment replaces it, like its value.
 
-Only the configs repomatic keeps syncing behave this way: `typos`, `uv` and `bumpversion` through this adoption path, plus `lychee` on awesome-list repos, where it lands by default rather than through explicit naming. The rest (`ruff`, `pytest`, `coverage`, `ty`, `mdformat`) are starting points the repository owns outright after the first write, and `init` never revisits them. That leaves one thing the ownership cannot cover: a knob the bundled template gains *afterwards* has no route in, and the section quietly stops being the configuration repomatic ships. `lint-repo` reports the difference so the repository can take it or decline it, and reports nothing about a value it tuned, a key it added or a comment it rewrote. A template entry every project is meant to replace, like pytest's `--cov=.`, is declared on the component and never reported.
+Only the configs repomatic keeps syncing behave this way: `typos`, `uv` and `bumpversion` through this adoption path, plus `lychee` on awesome-list repos, where it lands by default rather than through explicit naming. The rest (`ruff`, `pytest`, `coverage`, `mdformat`) are starting points the repository owns outright after the first write, and `init` never revisits them. That leaves one thing the ownership cannot cover: a knob the bundled template gains *afterwards* has no route in, and the section quietly stops being the configuration repomatic ships. `lint-repo` reports the difference so the repository can take it or decline it, and reports nothing about a value it tuned, a key it added or a comment it rewrote. A template entry every project is meant to replace, like pytest's `--cov=.`, is declared on the component and never reported.
 
 To decline an entry, name it under `lint-repo.declined` with the reason it stays out. Write it at the path it has in the tool's own section:
 
@@ -258,7 +258,7 @@ To decline an entry, name it under `lint-repo.declined` with the reason it stays
 # One member of a list: the path of the list, then the member.
 pytest.addopts."--numprocesses=logical" = "The tests share one orchard fixture."
 # A whole key.
-ty.rules.unsound-return = "The harvest module returns raw season records."
+coverage.run.branch = "The orchard reports line coverage only."
 # A default `.gitignore` rule: the key of the value, then the rule.
 gitignore.extra-content."docs/_linkcheck/" = "The orchard builds no Sphinx docs."
 # A Dependabot ecosystem: the key of the list, then the ecosystem.

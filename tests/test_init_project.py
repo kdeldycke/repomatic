@@ -274,7 +274,7 @@ def test_init_help_lists_all_components() -> None:
 
 def test_supported_config_types() -> None:
     """Verify that expected config types are registered as ToolConfigComponent."""
-    for name in ("ty", "ruff", "pytest", "bumpversion", "typos"):
+    for name in ("ruff", "pytest", "bumpversion", "typos"):
         assert isinstance(COMPONENTS_BY_NAME[name], ToolConfigComponent)
 
 
@@ -435,7 +435,6 @@ _TEMPLATE_EXCLUDE_KEYS: dict[str, frozenset[str]] = {
     "coverage": frozenset({"fail_under"}),
     "pytest": frozenset({"addopts"}),
     "ruff": frozenset(),
-    "ty": frozenset(),
     "typos": frozenset(),
 }
 _TEMPLATE_SUPERSET_KEYS: dict[str, frozenset[str]] = {
@@ -444,7 +443,6 @@ _TEMPLATE_SUPERSET_KEYS: dict[str, frozenset[str]] = {
     # A project declares its own markers beside the `once` marker of the template.
     "pytest": frozenset({"markers"}),
     "ruff": frozenset(),
-    "ty": frozenset(),
     "typos": frozenset({"extend-ignore-re"}),
 }
 
@@ -535,7 +533,6 @@ def _lookup(parsed: dict, key: str):
     ("template", "key", "expected"),
     (
         ("ruff.toml", "preview", True),
-        ("ty.toml", "rules.unsound-return", "error"),
         # Collection stays inside the test suite, so pytest never descends into
         # an installed copy of the package.
         ("pytest.toml", "testpaths", ["tests"]),
@@ -623,7 +620,7 @@ def run_init_here(tmp_path: Path, **kwargs) -> InitResult:
 @pytest.mark.parametrize(
     ("config_type", "expected"),
     (
-        pytest.param("ty", "[tool.ty]", id="root-section"),
+        pytest.param("mdformat", "[tool.mdformat]", id="root-section"),
         # tomlrt preserves the template's native dotted-key style.
         pytest.param("coverage", "run.branch", id="dotted-subsection"),
         pytest.param("bumpversion", "[[tool.bumpversion.files]]", id="array-section"),
@@ -903,20 +900,20 @@ def test_preserves_existing_content(toml_file) -> None:
     """Verify that existing content is preserved when adding config."""
     original = '[project]\nname = "test"\nversion = "1.0.0"\n'
     path = toml_file(original)
-    result = init_config("ty", path)
+    result = init_config("mdformat", path)
     assert result is not None
     assert 'name = "test"' in result
     assert 'version = "1.0.0"' in result
-    assert "[tool.ty]" in result
+    assert "[tool.mdformat]" in result
 
 
 @pytest.mark.parametrize(
     ("tables", "config_type", "expected"),
     (
         pytest.param(
+            ("uv", "ruff", "typos", "coverage", "lychee", "orchard"),
+            "pytest",
             ("uv", "ruff", "typos", "pytest", "coverage", "lychee", "orchard"),
-            "ty",
-            ("uv", "ruff", "typos", "ty", "pytest", "coverage", "lychee", "orchard"),
             id="between-ranked-tables",
         ),
         pytest.param(("ruff", "pytest"), "uv", ("uv", "ruff", "pytest"), id="first"),
@@ -3153,13 +3150,13 @@ def test_init_tool_configs_report_pyproject_once_as_updated(tmp_path: Path):
         encoding="UTF-8",
     )
 
-    result = run_init_here(tmp_path, components=("ruff", "ty", "typos"))
+    result = run_init_here(tmp_path, components=("ruff", "coverage", "typos"))
 
     assert result.updated == ["pyproject.toml"]
     assert "pyproject.toml" not in result.created
     content = pyproject.read_text(encoding="UTF-8")
     assert "[tool.ruff]" in content
-    assert "[tool.ty]" in content
+    assert "[tool.coverage]" in content
     assert "papaya" in content
 
 

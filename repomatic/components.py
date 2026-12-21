@@ -943,13 +943,6 @@ COMPONENTS: tuple[Component, ...] = (
         tool_section="tool.coverage",
     ),
     ToolConfigComponent(
-        name="ty",
-        description="ty type checking configuration",
-        init_default=InitDefault.EXPLICIT,
-        source_file="ty.toml",
-        tool_section="tool.ty",
-    ),
-    ToolConfigComponent(
         name="mdformat",
         description="mdformat Markdown formatter configuration",
         init_default=InitDefault.EXPLICIT,
