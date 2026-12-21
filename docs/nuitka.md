@@ -110,22 +110,25 @@ A frame type description is a short string that lists the kinds of the local var
 
 The three targets that only the weekly run builds did not stay warm in that period. In the four weekly runs, `linux-x64`, `windows-x64` and `windows-arm64` found no compile cache to restore in 7 builds of 12. Each of the 12 builds saved its own. GitHub evicts an entry that no run used for 7 days, and the weekly run comes back after 7 days. Of the 5 builds that restored a cache, 4 hit nothing. `linux-x64` started all four builds under a new `setup-uv` key. The one build with hits was `windows-x64`, with 472 files of 530.
 
-The install into the virtualenv did not warm the Windows builds. The weekly run of 2026-10-19 restored on each target the snapshot that a [build of `0e8de9f1e`](https://github.com/kdeldycke/repomatic/actions/runs/38368399116) saved after the install. [`linux-x64`](https://github.com/kdeldycke/repomatic/actions/runs/39203782017/job/117902398572) hit 506 of 512 files, and both Windows targets hit none of 531. The runner image of each Windows target changed between the two builds:
+A Windows build on a newer runner image than its snapshot misses every file. Nuitka's clcache hashes the modification time and the size of the compiler binary into every key ([`getCompilerHash`](https://github.com/Nuitka/Nuitka/blob/8ba9ccdf78268aba8bb21b79ed72fc9a4d44887d/nuitka/build/inline_copy/clcache/clcache/caching.py#L1105-L1116)), so a compiler that a new image installs again changes every key, even at the same version. The Linux builds compile in the `manylinux_2_28` container, whose compiler does not change with the runner image, and ccache hashes the content of that compiler.
 
-| Target                                                                                              | Image                     | Snapshot build, 2026-10-13 | Weekly build, 2026-10-19 |
-| :-------------------------------------------------------------------------------------------------- | :------------------------ | :------------------------- | :----------------------- |
-| [`windows-x64`](https://github.com/kdeldycke/repomatic/actions/runs/39203782017/job/117902398454)   | `windows-2025-vs2026`     | `20260925.250.1`           | `20261007.264.1`         |
-| [`windows-arm64`](https://github.com/kdeldycke/repomatic/actions/runs/39203782017/job/117902398462) | `windows-11-vs2026-arm64` | `20261004.176.1`           | `20261013.183.4`         |
+Two consecutive weekly runs on Nuitka `4.4` show a build on the image of its snapshot, then a build on a newer image:
 
-Nuitka's clcache hashes the modification time and the size of the compiler binary into every key ([`getCompilerHash`](https://github.com/Nuitka/Nuitka/blob/8ba9ccdf78268aba8bb21b79ed72fc9a4d44887d/nuitka/build/inline_copy/clcache/clcache/caching.py#L1105-L1116)), so a compiler that a new image installs again misses every file, even at the same version. That explains a miss after an image change. The Linux builds compile in the `manylinux_2_28` container, whose compiler does not change with the runner image, and ccache hashes the content of that compiler.
+| Build                                                                                               | Image of the snapshot | Image of the build | Cache hits  |
+| :-------------------------------------------------------------------------------------------------- | :-------------------- | :----------------- | :---------- |
+| [`windows-x64`](https://github.com/kdeldycke/repomatic/actions/runs/46386266232/job/141737604364)   | `20261123.321.1`      | `20261123.321.1`   | 357 of 371  |
+| [`windows-arm64`](https://github.com/kdeldycke/repomatic/actions/runs/46386266232/job/141737604368) | `20261123.225.2`      | `20261123.225.2`   | 357 of 371  |
+| [`windows-x64`](https://github.com/kdeldycke/repomatic/actions/runs/47784826398/job/146512759891)   | `20261123.321.1`      | `20261129.326.1`   | none of 374 |
+| [`windows-arm64`](https://github.com/kdeldycke/repomatic/actions/runs/47784826398/job/146512759851) | `20261123.225.2`      | `20261127.230.1`   | none of 374 |
 
-It does not explain every Windows miss. A later weekly build restored, on each target, the snapshot that a [build of `308a11722`](https://github.com/kdeldycke/repomatic/actions/runs/41191898462) saved on the same image. With Nuitka `4.3.3`, it still hit none of 370 files: [`windows-x64`](https://github.com/kdeldycke/repomatic/actions/runs/41402147989/job/125136302942) on `20261021.278.1`, and [`windows-arm64`](https://github.com/kdeldycke/repomatic/actions/runs/41402147989/job/125136302979) on `20261025.196.1`.
+Only the weekly run and a manual dispatch build the Windows targets with the cache. Of the four weekly runs on Nuitka `4.4` to `4.4.3`, three started on a newer image than their snapshot. None of their six Windows builds hit a file.
 
-```{todo}
-Compare the clcache keys of two builds on one image, then state what changes them.
-```
+On the image of its snapshot, a build can also miss every file after a change of Nuitka or CPython. From Nuitka `4.3.3` to `4.4.3`, every Windows build on the image of its snapshot hit, except four:
 
-To inspect a cache, the compile job logs Nuitka's own hit/miss summary (`Cached C files (using ccache) with result …`) plus a per-subdirectory size report. To reset one, delete its entries: `gh cache list --key nuitka-` then `gh cache delete {key}`; the next build re-seeds it.
+- Both targets of a [build on Nuitka `4.3.5`](https://github.com/kdeldycke/repomatic/actions/runs/44095979357) hit none of the 368 files of a `4.3.4` snapshot. Not every Nuitka release does this: a [build on `4.3.4`](https://github.com/kdeldycke/repomatic/actions/runs/43179168954) hit 338 of the 368 files of a `4.3.3` snapshot.
+- Both targets of a [build on CPython `3.14.9`](https://github.com/kdeldycke/repomatic/actions/runs/41402147989) hit none of the 370 files of a `3.14.8` snapshot.
+
+To inspect a cache, the compile job logs Nuitka's own hit/miss summary (`Cached C files (using ccache) with result …` on Linux, `Compiled … C files using clcache with … cache hits` on Windows) plus a per-subdirectory size report. To reset one, delete its entries: `gh cache list --key nuitka-` then `gh cache delete {key}`; the next build re-seeds it.
 
 ## Supply-chain posture
 

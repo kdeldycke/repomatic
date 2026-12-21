@@ -50,6 +50,7 @@
 - The release pull request of a first release now asks to review the root commit and its comparison with `main`.
 - `lint-deps` now names the `lint-deps.allow` exemption in the remedy it prints for a floor inside the cooldown.
 - The bundled awesome template's Chinese contribution guide now matches the English one on where the linter runs and on item order.
+- The bundled `awesome-triage` skill now rejects a GitHub project whose README or recent commits announce its retirement or a successor.
 - The bundled `brand-assets` skill now compares each re-exported PNG with its committed version, pixel by pixel.
 - The bundled `brand-assets` skill now embeds each picture of a contact sheet as a `data:` URI.
 - The bundled `repomatic-changelog` skill now reads the cycle from the freeze commit of a merged release whose tag does not exist yet.
@@ -58,11 +59,17 @@
 - The bundled `repomatic-deps` skill now reads the whole lockfile history when no release tag exists.
 - The bundled `repomatic-ship` skill now chases a sweep agent that stays idle after its own background task ends.
 - The bundled `repomatic-ship` skill now syncs a checkout behind the remote first, and stops on a merged release whose tag does not exist yet.
+- The bundled `repomatic-ship` skill now scopes each design line of a sweep brief, so the code agent still fixes the defects of the cycle.
+- The bundled `repomatic-ship` skill now asks its agents for report messages of at most 3000 characters.
+- The bundled `repomatic-test-matrix` skill now marks a probe unstable on its `full-include` row, never with a partial `include` that rewrites every PR job.
 - The bundled `repomatic-topics` skill now drops a topic whose GitHub page answers 404.
 - The bundled `repomatic-topics` skill now reads the `private` flag, since a private repository gets no visitors from its topics.
 - The bundled `repomatic-upgrade` skill now opens each item of its closing lists with a checkbox: ticked under *Done*, open under *Left to do*.
 - The bundled `repomatic-upgrade` skill now syncs a checkout behind the remote before it reads the adopted pin.
 - The bundled `repomatic-upgrade` skill now waits for the runs of the upgrade commit before it reads the automation pull requests.
+- The bundled `repomatic-upgrade` skill now ports the job changes of upstream's `tests.yaml` between the two tags, which no sync carries.
+- The bundled `repomatic-upgrade` skill now reads upstream from the tags of a sibling checkout, and proves a generator fix with its development CLI.
+- The bundled `repomatic-upgrade` skill now checks that `init` repairs damaged entries in its throwaway copy before it trusts an empty diff.
 - The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
 - The bundled `sphinx-docs` agent now lists `click_extra.config_docstring_heading`, which fails the build on a Markdown heading in a `{click:config}` option docstring.
