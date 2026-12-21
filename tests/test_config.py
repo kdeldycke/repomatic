@@ -29,6 +29,7 @@ from repomatic.cli.repo import (
     format_config_type,
 )
 from repomatic.config import (
+    CLOUDFLARE_WORKER_NAME_RE,
     SITE_DEPLOY_TARGETS,
     Config,
     LintRepoConfig,
@@ -295,6 +296,34 @@ def test_site_cloudflare_worker_rejects_the_names_wrangler_refuses(worker):
         load_repomatic_config({
             "tool": {"repomatic": {"site": {"cloudflare-worker": worker}}}
         })
+
+
+@pytest.mark.parametrize(
+    ("repo_name", "expected"),
+    (
+        pytest.param("papaya", "papaya", id="valid"),
+        pytest.param("Juicy_Fruits.py", "juicy-fruits-py", id="case-and-punctuation"),
+        pytest.param("--Mango--", "mango", id="dashes-at-either-end"),
+        pytest.param("p" * 70, "p" * 63, id="over-the-limit"),
+        pytest.param("p" * 62 + "_q", "p" * 62, id="cut-on-a-dash"),
+        pytest.param("___", "", id="nothing-left"),
+        pytest.param("", "", id="no-repository"),
+    ),
+)
+def test_cloudflare_worker_derives_a_valid_name_from_the_repository(
+    repo_name, expected
+):
+    """A repository name that wrangler would refuse still names a valid Worker."""
+    worker = Config().cloudflare_worker(repo_name)
+    assert worker == expected
+    assert not worker or CLOUDFLARE_WORKER_NAME_RE.fullmatch(worker)
+
+
+def test_cloudflare_worker_prefers_the_declared_name():
+    assert (
+        Config(site_cloudflare_worker="kiwi-site").cloudflare_worker("Papaya_Site")
+        == "kiwi-site"
+    )
 
 
 def test_site_cloudflare_r2_keys_load_from_their_table():

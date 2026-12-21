@@ -8,7 +8,7 @@ Everything here was learned by operating real sites, the expensive way where not
 
 The whole path, given nothing but a domain in a Cloudflare account and a repository currently publishing to GitHub Pages. Six steps, and the order matters: the site has to serve before anything is pointed at it.
 
-1. **Create the Worker**, named after the repository or after `site.cloudflare-worker`, which nothing else does for you. Creating a Worker needs product-level rights, so run it from a terminal logged in with `wrangler login`, not from the CI token:
+1. **Create the Worker**, named after `site.cloudflare-worker`, else after the repository name in lowercase, with a dash for each run of other characters than letters and digits. Nothing else creates it for you. Creating a Worker needs product-level rights, so run it from a terminal logged in with `wrangler login`, not from the CI token:
 
    ```shell
    repomatic cloudflare-workers --create

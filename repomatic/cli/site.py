@@ -139,7 +139,8 @@ def _update_docs_help() -> str:
     default=None,
     help=(
         "Cloudflare Worker to deploy to. Defaults to [tool.repomatic]"
-        " site.cloudflare-worker, then to the repository name."
+        " site.cloudflare-worker, then to the repository name in lowercase,"
+        " with dashes for its other characters."
     ),
 )
 @option(
@@ -283,7 +284,7 @@ def cloudflare_workers(
     help=(
         "Cloudflare Worker of the site, which resolves the account."
         " Defaults to [tool.repomatic] site.cloudflare-worker, then to the"
-        " repository name."
+        " repository name in lowercase, with dashes for its other characters."
     ),
 )
 @option(

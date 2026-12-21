@@ -128,8 +128,12 @@ class DocsConfig:
     """
 
 
+CLOUDFLARE_WORKER_NAME_MAX_LENGTH: Final[int] = 63
+"""Most characters a Worker name holds, per {data}`CLOUDFLARE_WORKER_NAME_RE`."""
+
 CLOUDFLARE_WORKER_NAME_RE: Final[re.Pattern[str]] = re.compile(
-    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", re.ASCII
+    rf"[a-z0-9](?:[a-z0-9-]{{0,{CLOUDFLARE_WORKER_NAME_MAX_LENGTH - 2}}}[a-z0-9])?",
+    re.ASCII,
 )
 """Shape of `site.cloudflare-worker`, per the rules wrangler enforces.
 
@@ -139,6 +143,15 @@ would be bounced by the Workers API far from the `pyproject.toml` line that
 caused it. Transcribed from `checkWorkerNameValidity` of
 [cloudflare/workers-sdk](https://github.com/cloudflare/workers-sdk), which
 wrangler runs on every name it deploys.
+"""
+
+CLOUDFLARE_WORKER_NAME_SEPARATORS_RE: Final[re.Pattern[str]] = re.compile(
+    r"[^a-z0-9]+", re.ASCII
+)
+"""Characters that a Worker name derived from a repository turns into dashes.
+
+The name is in lowercase by then, so this matches each run of anything but a
+lowercase letter or a digit.
 """
 
 SITE_DEPLOY_TARGETS: Final[frozenset[str]] = frozenset((
@@ -1273,11 +1286,11 @@ class Config:
     )
     """Name of the Cloudflare Worker the site deploys into.
 
-    Empty (the default) names the Worker after the repository, which is what
-    the deploy job falls back to. Set it when the Worker predates repomatic or
-    otherwise cannot carry the repository's name. The name takes lowercase
-    letters, digits and dashes, starts and ends with a letter or a digit, and
-    holds at most 63 characters.
+    Empty (the default) names the Worker after the repository: its name in
+    lowercase, with a dash for each run of other characters than letters and
+    digits. Set it when the Worker predates repomatic or carries another name.
+    The name takes lowercase letters, digits and dashes, starts and ends with a
+    letter or a digit, and holds at most 63 characters.
     """
 
     site_cloudflare_r2_bucket: str = field(
@@ -1572,11 +1585,21 @@ class Config:
     def cloudflare_worker(self, repo_name: str) -> str:
         """The Cloudflare Worker the site of *repo_name* deploys into.
 
+        `site.cloudflare-worker` when it names one. Else the repository name in
+        lowercase, with each run of other characters than letters and digits
+        turned into one dash, no dash at either end, and cut to
+        {data}`CLOUDFLARE_WORKER_NAME_MAX_LENGTH` characters. A repository named
+        `Juicy_Fruits.py` deploys into `juicy-fruits-py`, a name wrangler
+        accepts.
+
         :param repo_name: The repository name, which names the Worker when
             `site.cloudflare-worker` does not.
         :return: The Worker name, empty when neither names one.
         """
-        return self.site_cloudflare_worker or repo_name
+        if self.site_cloudflare_worker:
+            return self.site_cloudflare_worker
+        name = CLOUDFLARE_WORKER_NAME_SEPARATORS_RE.sub("-", repo_name.lower())
+        return name.strip("-")[:CLOUDFLARE_WORKER_NAME_MAX_LENGTH].rstrip("-")
 
     def is_enabled(self, key: str) -> bool:
         """Whether the `[tool.repomatic]` setting at the dotted *key* is on.

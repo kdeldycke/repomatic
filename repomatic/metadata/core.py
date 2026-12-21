@@ -427,9 +427,11 @@ class Metadata(
         """The Cloudflare Worker the site deploys into.
 
         `[tool.repomatic] site.cloudflare-worker` when it names one, else the
-        repository name. The `cloudflare-workers` and `cloudflare-r2` commands
-        resolve this key from the checkout's own config when `--worker` is
-        absent, so the deploy job needs no other source for the name.
+        repository name as {meth}`~repomatic.config.Config.cloudflare_worker`
+        turns it into a Worker name. The `cloudflare-workers` and
+        `cloudflare-r2` commands resolve this key from the checkout's own config
+        when `--worker` is absent, so the deploy job needs no other source for
+        the name.
 
         :return: The Worker name, empty when neither source names one.
         """
