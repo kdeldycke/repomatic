@@ -89,9 +89,10 @@ dependencies = [
   # extra-platforms 15.0 adds machine_architecture(), which tooling/registry.py
   # imports to pick the tool binary of the machine: below it, that import fails.
   "extra-platforms>=15",
-  # packaging 20 added the major and minor aliases of Version, which
-  # metadata/project.py compares to decide whether a version bump is allowed.
-  "packaging>=20",
+  # packaging 22 raises InvalidSpecifier on a malformed specifier, which
+  # deps/uv.py and deps/pins.py rely on: below it, a legacy specifier accepts a
+  # `required-version` that uv rejects.
+  "packaging>=22",
   # py-walk 0.3.3 anchors a one-part pattern like `/build` to the root, which
   # 0.3.1 read as `**/build`, and stops its logger installing a handler.
   # XXX Replace py-walk if https://github.com/pacha/py-walk/issues/11 retires it.
@@ -150,10 +151,11 @@ test = [
   # registration order decided who shuffled first, and the same seed replayed a
   # different order on another machine.
   "pytest-randomly>=5",
-  # pytest-xdist 3.7.0 merges every `xdist_group` marker a test carries; before
-  # it the last marker alone chose the group. The [psutil] extra is what
+  # pytest-xdist 3.9.0 honors `--dist=loadgroup` under pytest 9.2 and later:
+  # below it, the tests of tests/test_sphinx_crossrefs.py spread over every
+  # worker, and each waits on the docs build. The [psutil] extra is what
   # `--numprocesses=logical` counts the CPUs with.
-  "pytest-xdist[psutil]>=3.7",
+  "pytest-xdist[psutil]>=3.9",
 ]
 docs = [
   # click-extra 10.3 makes `prep_path` return a replaced `sys.stdout` as it is, so
@@ -389,8 +391,7 @@ addopts = [
   "--numprocesses=logical",
   # `loadgroup` keeps the tests of one `xdist_group` on one worker, so only that
   # worker waits on the docs build of tests/test_sphinx_crossrefs.py. `load`
-  # ignores the marker, and so does a pytest-xdist older than 3.9.0 under
-  # pytest 9.2.0 or later: https://github.com/pytest-dev/pytest-xdist/issues/1407.
+  # ignores the marker.
   "--dist=loadgroup",
   # Import test modules via importlib instead of prepending their root dir to
   # sys.path. Avoids "import file mismatch" collection errors when an installed

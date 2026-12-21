@@ -967,7 +967,7 @@ docs = ">=3.14"
 requires-dist = [
     { name = "click-extra", specifier = ">=10" },
     { name = "extra-platforms", specifier = ">=15" },
-    { name = "packaging", specifier = ">=20" },
+    { name = "packaging", specifier = ">=22" },
     { name = "py-walk", specifier = ">=0.3.3" },
     { name = "pyproject-metadata", specifier = ">=0.9" },
     { name = "pyyaml", specifier = ">=6.0.1" },
@@ -986,7 +986,7 @@ docs = [
     { name = "pytest-cov", marker = "python_full_version >= '3.14'", specifier = ">=7.1" },
     { name = "pytest-github-actions-annotate-failures", marker = "python_full_version >= '3.14'", specifier = ">=0.4.2" },
     { name = "pytest-randomly", marker = "python_full_version >= '3.14'", specifier = ">=5" },
-    { name = "pytest-xdist", extras = ["psutil"], marker = "python_full_version >= '3.14'", specifier = ">=3.7" },
+    { name = "pytest-xdist", extras = ["psutil"], marker = "python_full_version >= '3.14'", specifier = ">=3.9" },
     { name = "sphinx", marker = "python_full_version >= '3.14'", specifier = ">=9.1" },
     { name = "sphinx-autodoc-typehints", marker = "python_full_version >= '3.14'", specifier = ">=3.14" },
     { name = "sphinx-copybutton", marker = "python_full_version >= '3.14'", specifier = ">=0.5.2" },
@@ -1004,7 +1004,7 @@ test = [
     { name = "pytest-cov", specifier = ">=7.1" },
     { name = "pytest-github-actions-annotate-failures", specifier = ">=0.4.2" },
     { name = "pytest-randomly", specifier = ">=5" },
-    { name = "pytest-xdist", extras = ["psutil"], specifier = ">=3.7" },
+    { name = "pytest-xdist", extras = ["psutil"], specifier = ">=3.9" },
 ]
 typing = [{ name = "types-pyyaml", specifier = ">=6.0.12.9" }]
 
