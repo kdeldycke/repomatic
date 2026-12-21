@@ -42,7 +42,6 @@ from datetime import UTC, datetime
 from functools import partial
 from urllib.parse import urlencode
 
-from ..config import Config
 from ..humanize import format_elapsed, parse_iso_datetime, shift_months
 from ..tabular import ReportAction, render_markdown_table
 from ..templating import render_template
@@ -52,6 +51,18 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from typing import Any
+
+DEFAULT_MAX_UNSUBSCRIBES = 200
+"""Threads a run unsubscribes from in each phase, unless told otherwise.
+
+Inspection is not capped: the cutoff filter bounds what is fetched, and a
+batched lookup resolves fifty subjects per request. Each unsubscribe is two
+REST calls and about a second of wall clock, so this is where the budget goes.
+A manual run of the workflow can raise it to drain a backlog faster.
+"""
+
+DEFAULT_MONTHS = 3
+"""Months a closed thread stays inactive before a run unsubscribes from it."""
 
 GRAPHQL_PAGE_SIZE = 25
 """Per-page count for GraphQL search results."""
@@ -276,7 +287,7 @@ class UnsubscribeResult:
     dry_run: bool = False
     """Whether the run only reported."""
 
-    months: int = Config.notification_months
+    months: int = DEFAULT_MONTHS
     """Inactivity threshold of the run, in months."""
 
     phase1: Phase1Result = field(default_factory=Phase1Result)

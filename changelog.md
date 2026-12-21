@@ -14,6 +14,7 @@
 - **Breaking:** `format-shell` now formats Zsh files, and the `shfmt_files` metadata key lists them. A job that passes `shfmt_files` to ShellCheck must leave out the `zsh_files`.
 - **Breaking:** Remove the `pr-body` command: `pr-sync --template` and `--template-file` render the same templates.
 - **Breaking:** Remove `labels.extra-files`. Commit a label file of several profiles under `extra-labels/` instead.
+- **Breaking:** Remove the `cache.*`, `gitignore.location`, `notification.max-unsubscribes` and `notification.months` keys. Set the cache with the `REPOMATIC_CACHE_DIR` and `REPOMATIC_CACHE_MAX_AGE` environment variables instead.
 - **Breaking:** Remove ten `show-metadata` keys that no workflow reads: `active_autodoc`, `cloudflare_project`, `gitignore_exists`, `project_description`, `pyproject_files`, `released_version`, `runner_arch`, `uses_myst`, `workflow_files` and `yaml_files`.
 - **Breaking:** Remove the `debug.yaml` workflow and `debug.sync`: `repomatic init` deletes an unmodified downstream copy. Drop a `workflows/debug.yaml` entry from `[tool.repomatic] exclude`, which `init` now rejects.
 - **Breaking:** The bundled `ruff.toml` now holds only `preview = true`, so Ruff's own default rules apply. A project that needs an exception, like `escape-sequence-in-docstring` for Click's `\b` paragraphs, adds it to its own `[tool.ruff]`, beside `preview = true`.

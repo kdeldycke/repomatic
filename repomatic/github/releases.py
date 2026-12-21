@@ -50,7 +50,6 @@ import re
 from typing import NamedTuple
 
 from ..cache import get_cached_response, store_response
-from ..config import load_repomatic_config
 from ..git_ops import SHORT_SHA_LENGTH
 from ..http import FetchError, get_json
 from ..http import request as http_request
@@ -87,6 +86,13 @@ RELEASES_PAGE_SIZE = 100
 
 RELEASE_TAGS_CACHE = "github-release-tags"
 """HTTP-cache namespace of the release map {func}`get_release_tags` reads."""
+
+RELEASE_TAGS_TTL = 86_400
+"""Seconds a cached release map stays fresh.
+
+New releases can appear at any time, so a day balances freshness with API
+savings. The release notes of a dependency report read the same cached map.
+"""
 
 RELEASE_NOT_FOUND_MARKER = "release not found"
 """What `gh release edit` writes to its error output for a tag with no release."""
@@ -246,7 +252,7 @@ def get_release_tags(
     owner, repo = parsed
 
     cache_key = f"{owner}/{repo}"
-    ttl = load_repomatic_config().cache.github_releases_ttl
+    ttl = RELEASE_TAGS_TTL
     cached = (
         None
         if force_refresh

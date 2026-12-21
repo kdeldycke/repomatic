@@ -2347,25 +2347,9 @@ def test_thin_caller_rendering_has_a_single_seam() -> None:
     }
 
 
-# --- Configurable caller input defaults ---
+# --- Caller inputs ---
 
 UNSUBSCRIBE_WORKFLOW_PATH = PROJECT_ROOT / ".github" / "workflows" / "unsubscribe.yaml"
-
-
-def test_configured_input_reaches_the_generated_caller() -> None:
-    """A `[tool.repomatic]` value lands in the caller, behind the dispatch input.
-
-    `repomatic init` is the only moment it can: the reusable workflow runs with
-    no checkout of the calling repository, so nothing downstream can read
-    `pyproject.toml` at run time. The dispatch input stays in front of the
-    literal, so a manual run still overrides the configured default.
-    """
-    caller = generate_thin_caller(
-        "unsubscribe.yaml", config=Config(notification_max_unsubscribes=600)
-    )
-    assert "max-unsubscribes: ${{ inputs.max-unsubscribes || '600' }}" in caller
-    # Untouched inputs keep the plain passthrough.
-    assert "months: ${{ inputs.months }}" in caller
 
 
 @pytest.mark.parametrize("filename", ("release.yaml", "unsubscribe.yaml"))
@@ -2409,31 +2393,32 @@ def test_synced_header_carries_the_configured_cooldown(filename: str) -> None:
     assert cooldown_env_block() not in header
 
 
-@pytest.mark.parametrize(
-    ("input_name", "field_name"),
-    sorted(ws.CALLER_INPUT_DEFAULTS["unsubscribe.yaml"].items()),
-)
-def test_canonical_input_defaults_match_the_config_field(
-    input_name: str, field_name: str
-) -> None:
-    """The canonical workflow and the config field declare the same default.
+@pytest.mark.parametrize("input_name", ("max-unsubscribes", "months"))
+def test_canonical_input_defaults_match_the_cli_defaults(input_name: str) -> None:
+    """The canonical workflow and the CLI declare the same default.
 
     The literal is spelled twice in `unsubscribe.yaml`: the `workflow_call`
-    input and the `workflow_dispatch` input. A default that moves in the config
-    and not in the YAML would leave a repository configuring nothing on a
-    different value than the one the schema documents.
+    input and the `workflow_dispatch` input. A default that moves in the CLI
+    and not in the YAML would leave a manual run on another value than a
+    scheduled one.
 
     A non-dispatch event leaves `inputs` empty. The step then passes no option
-    at all, so the CLI applies its own default, which the config field sets.
+    at all, so the CLI applies its own default.
     """
-    expected = str(getattr(Config, field_name))
+    option = next(
+        param
+        for param in unsubscribe_threads_cmd.params
+        if param.name == input_name.replace("-", "_")
+    )
+    expected = str(option.default)
     workflow = yaml.safe_load(UNSUBSCRIBE_WORKFLOW_PATH.read_text(encoding="UTF-8"))
     triggers = workflow["on"]
     for trigger in ("workflow_call", "workflow_dispatch"):
         declared = str(triggers[trigger]["inputs"][input_name]["default"])
         assert declared == expected, (
             f"unsubscribe.yaml {trigger}.inputs.{input_name} declares {declared},"
-            f" but Config.{field_name} is {expected}."
+            f" but the --{input_name} option of unsubscribe-threads defaults to"
+            f" {expected}."
         )
     (step,) = (
         step
@@ -2445,10 +2430,5 @@ def test_canonical_input_defaults_match_the_config_field(
     )
     assert f"${{{variable}:+--{input_name} " in step["run"], (
         f"unsubscribe.yaml passes --{input_name} even when the input is empty, so"
-        f" a scheduled run would not fall back to Config.{field_name}."
+        " a scheduled run would not fall back to the CLI default."
     )
-    param_name = input_name.replace("-", "_")
-    option = next(
-        param for param in unsubscribe_threads_cmd.params if param.name == param_name
-    )
-    assert option.default == getattr(Config, field_name)

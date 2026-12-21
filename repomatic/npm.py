@@ -23,7 +23,6 @@ resolve the npm version literals embedded in workflow YAML (like
 
 from __future__ import annotations
 
-from .config import load_repomatic_config
 from .http import get_cached_json
 
 TYPE_CHECKING = False
@@ -37,13 +36,20 @@ NPM_PACKAGE_URL = "https://www.npmjs.com/package/{package}"
 NPM_REGISTRY_URL = "https://registry.npmjs.org/{package}"
 """npm registry metadata URL for a package."""
 
+NPM_TTL = 86_400
+"""Seconds a cached npm registry response stays fresh.
+
+New npm versions can appear at any time, so a day balances freshness with
+request savings.
+"""
+
 
 def _fetch_json(package: str) -> dict[str, Any] | None:
     """Fetch the full JSON metadata for an npm package.
 
-    Results are cached under the `npm` namespace. Freshness TTL is read from
-    `CacheConfig.npm_ttl`. Returns `None` for every failure mode (HTTP error,
-    network error, timeout, JSON parse error).
+    Results are cached under the `npm` namespace, fresh for {data}`NPM_TTL`
+    seconds. Returns `None` for every failure mode (HTTP error, network error,
+    timeout, JSON parse error).
 
     :param package: The npm package name.
     :return: Parsed JSON response, or `None` on any failure.
@@ -52,7 +58,7 @@ def _fetch_json(package: str) -> dict[str, Any] | None:
         "npm",
         package,
         NPM_REGISTRY_URL.format(package=package),
-        ttl=load_repomatic_config().cache.npm_ttl,
+        ttl=NPM_TTL,
         log_label=f"npm lookup failed for {package}",
     )
 

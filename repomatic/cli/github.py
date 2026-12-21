@@ -39,7 +39,6 @@ from click_extra import (
 )
 
 from ..broken_links import manage_combined_broken_links_issue, run_lychee
-from ..config import Config
 from ..github import token as _token_mod
 from ..github.event import (
     get_default_author,
@@ -66,6 +65,8 @@ from ..github.threads import (
     lock_stale_threads,
 )
 from ..github.unsubscribe import (
+    DEFAULT_MAX_UNSUBSCRIBES,
+    DEFAULT_MONTHS,
     render_report,
     unsubscribe_threads,
 )
@@ -983,13 +984,13 @@ def sync_labels(ctx: Context, repo: str | None) -> None:
 @option(
     "--months",
     type=IntRange(min=1),
-    default=Config.notification_months,
+    default=DEFAULT_MONTHS,
     help="Inactivity threshold in months. Threads updated more recently are kept.",
 )
 @option(
     "--max-unsubscribes",
     type=IntRange(min=1),
-    default=Config.notification_max_unsubscribes,
+    default=DEFAULT_MAX_UNSUBSCRIBES,
     help="Maximum unsubscribes per phase. Inspection is not capped.",
 )
 @dry_run_option(default=True)

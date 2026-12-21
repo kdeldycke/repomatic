@@ -31,7 +31,6 @@ from time import sleep
 from typing import NamedTuple
 from urllib.parse import urlencode, urlsplit
 
-from .config import load_repomatic_config
 from .github.urls import parse_github_repo
 from .http import get_cached_json, get_json_soft
 from .humanize import parse_iso_datetime
@@ -68,6 +67,13 @@ def is_pypi_url(url: str) -> bool:
 
 PYPI_API_URL = "https://pypi.org/pypi/{package}/json"
 """PyPI JSON API URL for fetching all release metadata for a package."""
+
+PYPI_TTL = 86_400
+"""Seconds a cached PyPI metadata response stays fresh.
+
+PyPI metadata changes when new versions are published. A day avoids
+redundant API calls while keeping data reasonably current.
+"""
 
 PYPI_PACKAGE_URL = "https://pypi.org/project/{package}/"
 """PyPI project homepage URL for a package (no version pinned)."""
@@ -202,8 +208,8 @@ _SOURCE_URL_KEYS = (
 def _fetch_json(package: str, *, force_refresh: bool = False) -> dict[str, Any] | None:
     """Fetch the full JSON metadata for a PyPI package.
 
-    Results are cached under the `pypi` namespace. Freshness TTL is read
-    from `CacheConfig.pypi_ttl`.
+    Results are cached under the `pypi` namespace, fresh for
+    {data}`PYPI_TTL` seconds.
 
     ```{caution}
     Within that TTL a cached snapshot taken before a release was published
@@ -242,7 +248,7 @@ def _fetch_json(package: str, *, force_refresh: bool = False) -> dict[str, Any] 
         "pypi",
         package,
         PYPI_API_URL.format(package=package),
-        ttl=load_repomatic_config().cache.pypi_ttl,
+        ttl=PYPI_TTL,
         log_label=f"PyPI lookup failed for {package}",
         force_refresh=force_refresh,
     )

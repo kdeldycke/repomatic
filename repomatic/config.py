@@ -47,52 +47,6 @@ if TYPE_CHECKING:
 
 
 @dataclass
-class CacheConfig:
-    """Nested schema for `[tool.repomatic.cache]`."""
-
-    dir: str = ""
-    """Override the binary cache directory path.
-
-    When empty (the default), the cache uses the platform convention:
-    `%LOCALAPPDATA%\\repomatic\\Cache` on Windows. Elsewhere, an absolute
-    `XDG_CACHE_HOME` puts it in `$XDG_CACHE_HOME/repomatic`, else in
-    `~/Library/Caches/repomatic` on macOS and `~/.cache/repomatic` on Linux.
-    The `REPOMATIC_CACHE_DIR` environment variable takes precedence over this
-    setting.
-    """
-
-    github_releases_ttl: int = 86400
-    """Freshness TTL for cached all-releases responses (seconds).
-
-    New releases can appear at any time, so a shorter TTL (24 hours) balances
-    freshness with API savings. The release notes of a dependency report read
-    the same cached listing.
-    """
-
-    max_age: int = 30
-    """Auto-purge cached entries older than this many days.
-
-    Set to `0` to disable auto-purge. The `REPOMATIC_CACHE_MAX_AGE`
-    environment variable takes precedence over this setting.
-    """
-
-    npm_ttl: int = 86400
-    """Freshness TTL for cached npm registry metadata (seconds).
-
-    New npm versions can appear at any time, so a 24-hour TTL balances
-    freshness with request savings. Set to `0` to disable caching for npm
-    lookups.
-    """
-
-    pypi_ttl: int = 86400
-    """Freshness TTL for cached PyPI metadata (seconds).
-
-    PyPI metadata changes when new versions are published. A 24-hour TTL
-    avoids redundant API calls while keeping data reasonably current.
-    """
-
-
-@dataclass
 class DependencyGraphConfig:
     """Nested schema for `[tool.repomatic.dependency-graph]`."""
 
@@ -312,10 +266,6 @@ class GitignoreConfig:
     **/.agents/skills/.trash/
     **/.agents/skills/.staging/
     ```
-    """
-
-    location: str = "./.gitignore"
-    """File path of the `.gitignore` to update, relative to the root of the repository.
     """
 
     sync: bool = True
@@ -999,9 +949,6 @@ class Config:
     the autofix job to overwrite it can set this to `false`.
     """
 
-    cache: CacheConfig = field(default_factory=CacheConfig)
-    """Binary cache configuration."""
-
     changelog_archive_location: str = field(
         default="",
         metadata={CONFIG_PATH_METADATA_KEY: "changelog.archive-location"},
@@ -1179,34 +1126,6 @@ class Config:
     `uv.lock` records the span the workflows install with. Accepts the same
     friendly durations (`8 days`, `2 weeks`, `36 hours`). Set to `0 days` to
     adopt releases immediately.
-    """
-
-    notification_max_unsubscribes: int = field(
-        default=200,
-        metadata={CONFIG_PATH_METADATA_KEY: "notification.max-unsubscribes"},
-    )
-    """Threads the unsubscribe workflow unsubscribes from per scheduled run.
-
-    Inspection is not capped: the cutoff filter bounds what is fetched, and a
-    batched lookup resolves fifty subjects per request. Each unsubscribe is two
-    REST calls and about a second of wall clock, so this is where the budget
-    goes. Raise it where a backlog needs more than one run to drain.
-
-    Read at `repomatic init` time, not at run time: the unsubscribe job checks
-    out nothing, so no `pyproject.toml` is on the runner to read. The value is
-    baked into the generated thin caller, and a manual dispatch still overrides
-    it.
-    """
-
-    notification_months: int = field(
-        default=3,
-        metadata={CONFIG_PATH_METADATA_KEY: "notification.months"},
-    )
-    """Inactivity a closed thread must reach before the unsubscribe workflow
-    acts on it.
-
-    Baked into the generated thin caller for the reason
-    `notification.max-unsubscribes` is.
     """
 
     notification_unsubscribe: bool = field(

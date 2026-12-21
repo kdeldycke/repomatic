@@ -59,7 +59,6 @@ from typing import ClassVar
 
 from click_extra import ColumnSpec, get_cache_dir
 
-from .config import load_repomatic_config
 from .file_ops import atomic_write
 from .humanize import SECONDS_PER_DAY, format_age, format_file_size
 
@@ -86,6 +85,14 @@ CONFIG_DIGEST_LENGTH = 16
 Sixty-four bits: enough to keep apart every config one cache ever holds.
 """
 
+MAX_AGE_DAYS = 30
+"""Age in days past which {func}`auto_purge` deletes a cached entry.
+
+The `REPOMATIC_CACHE_MAX_AGE` environment variable sets another age, and `0`
+there turns the purge off. The cache serves every repository on the machine,
+so no `[tool.repomatic]` key sets it.
+"""
+
 SIDECAR_SUFFIX = ".sha256"
 """Suffix of the digest sidecar stored beside each cached binary.
 
@@ -102,8 +109,7 @@ def cache_dir() -> Path:
     Precedence (highest to lowest):
 
     1. `REPOMATIC_CACHE_DIR` environment variable.
-    2. `cache.dir` in `[tool.repomatic]`.
-    3. Platform-specific default, from {func}`click_extra.get_cache_dir`.
+    2. Platform-specific default, from {func}`click_extra.get_cache_dir`.
 
     :return: Absolute path to the cache root (may not exist yet).
     """
@@ -112,12 +118,7 @@ def cache_dir() -> Path:
     if env_override:
         return Path(env_override).expanduser().resolve()
 
-    # 2. Config from [tool.repomatic].
-    config = load_repomatic_config()
-    if config.cache.dir:
-        return Path(config.cache.dir).expanduser().resolve()
-
-    # 3. Platform default.
+    # 2. Platform default.
     return get_cache_dir("repomatic")
 
 
@@ -672,8 +673,7 @@ def _max_age_days() -> int:
     Precedence (highest to lowest):
 
     1. `REPOMATIC_CACHE_MAX_AGE` environment variable.
-    2. `cache.max-age` in `[tool.repomatic]`.
-    3. `CacheConfig.max_age` field default.
+    2. {data}`MAX_AGE_DAYS`.
 
     :return: TTL in days. `0` means auto-purge is disabled.
     """
@@ -684,12 +684,11 @@ def _max_age_days() -> int:
             return int(raw)
         except ValueError:
             logging.warning(
-                f"Invalid REPOMATIC_CACHE_MAX_AGE={raw!r}, using config default."
+                f"Invalid REPOMATIC_CACHE_MAX_AGE={raw!r}, using {MAX_AGE_DAYS} days."
             )
 
-    # 2 + 3. Config from [tool.repomatic] (falls back to field default).
-    config = load_repomatic_config()
-    return config.cache.max_age
+    # 2. Default.
+    return MAX_AGE_DAYS
 
 
 _PURGED_ROOTS: set[Path] = set()
@@ -707,9 +706,8 @@ def auto_purge() -> None:
 
     Called automatically after every store, and runs at most once per cache
     root per process (see `_PURGED_ROOTS`). Purges every cache. Resolves the
-    TTL from `REPOMATIC_CACHE_MAX_AGE` env var, then `cache.max-age` in
-    `[tool.repomatic]`, then the `CacheConfig.max_age` field default. Set to
-    `0` to disable.
+    TTL from the `REPOMATIC_CACHE_MAX_AGE` environment variable, else from
+    {data}`MAX_AGE_DAYS`. Set the variable to `0` to disable.
     """
     root = cache_dir()
     if root in _PURGED_ROOTS:

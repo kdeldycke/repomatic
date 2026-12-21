@@ -68,6 +68,7 @@ from ..components import (
 from ..config import (
     config_reference,
 )
+from ..file_inventory import GITIGNORE_PATH
 from ..file_ops import generated_header, strip_generated_header
 from ..github.outputs import AnnotationLevel, emit_annotation, emit_report
 from ..github.pr import carry_pr_branch_paths
@@ -1049,10 +1050,7 @@ def fix_long_lines_cmd(line_length: int | None, paths: tuple[Path, ...]) -> None
         ("Preview on stdout", "repomatic sync-gitignore --output -"),
     ),
 )
-@output_option(
-    "Write the .gitignore to this file. Defaults to [tool.repomatic]"
-    " gitignore.location."
-)
+@output_option("Write the .gitignore to this file. Defaults to ./.gitignore.")
 @option(
     "--drop-orphans/--no-drop-orphans",
     default=False,
@@ -1067,8 +1065,7 @@ def sync_gitignore(ctx: Context, output: Path | None, drop_orphans: bool) -> Non
 
     Fetches templates for a base set of categories plus any extras from
     [tool.repomatic] config, then appends gitignore.extra-content.
-    Writes to the path specified by gitignore.location (default
-    ./.gitignore).
+    Writes to ./.gitignore, or to the path --output names.
 
     The generated file is the whole file: nothing is read back from the copy on
     disk. A rule added there by hand is therefore dropped on the next sync, so
@@ -1085,7 +1082,7 @@ def sync_gitignore(ctx: Context, output: Path | None, drop_orphans: bool) -> Non
 
     # Resolve output path.
     if output is None:
-        output = Path(config.gitignore.location)
+        output = GITIGNORE_PATH
 
     # Compare against what is already there before overwriting it. Skipped for
     # stdout, which destroys nothing, and for a first run, which has nothing to

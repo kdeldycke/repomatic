@@ -28,6 +28,7 @@ from click_extra.testing import CliRunner
 from extra_platforms.pytest import skip_windows
 
 from repomatic.cache import (
+    MAX_AGE_DAYS,
     BinaryCacheEntry,
     ConfigCacheEntry,
     HttpCacheEntry,
@@ -46,7 +47,6 @@ from repomatic.cache import (
     store_response,
 )
 from repomatic.cli.main import repomatic
-from repomatic.config import CacheConfig, Config
 
 # ---------------------------------------------------------------------------
 # cache_dir
@@ -89,7 +89,6 @@ def test_cache_dir_env_override_tilde(monkeypatch):
 def test_cache_dir_platform_default(monkeypatch, platform, environ, expected):
     """An absolute `XDG_CACHE_HOME` comes first, except on Windows."""
     monkeypatch.delenv("REPOMATIC_CACHE_DIR", raising=False)
-    monkeypatch.setattr("repomatic.cache.load_repomatic_config", Config)
     # click_extra.get_cache_dir() imports both from extra_platforms on each call.
     monkeypatch.setattr("extra_platforms.is_macos", lambda: platform == "macos")
     monkeypatch.setattr("extra_platforms.is_windows", lambda: platform == "windows")
@@ -102,48 +101,6 @@ def test_cache_dir_platform_default(monkeypatch, platform, environ, expected):
         monkeypatch.setenv(name, value)
 
     assert cache_dir() == Path(expected)
-
-
-def test_cache_dir_from_config(monkeypatch, tmp_path):
-    """cache.dir in [tool.repomatic] overrides platform default."""
-    monkeypatch.delenv("REPOMATIC_CACHE_DIR", raising=False)
-    config_dir = tmp_path / "config-cache"
-    monkeypatch.setattr(
-        "repomatic.cache.load_repomatic_config",
-        lambda: Config(cache=CacheConfig(dir=str(config_dir))),
-    )
-    assert cache_dir() == config_dir
-
-
-def test_cache_dir_env_beats_config(monkeypatch, tmp_path):
-    """REPOMATIC_CACHE_DIR env var takes precedence over config."""
-    env_dir = tmp_path / "env-cache"
-    monkeypatch.setenv("REPOMATIC_CACHE_DIR", str(env_dir))
-    monkeypatch.setattr(
-        "repomatic.cache.load_repomatic_config",
-        lambda: Config(cache=CacheConfig(dir=str(tmp_path / "config-cache"))),
-    )
-    assert cache_dir() == env_dir
-
-
-def test_max_age_days_from_config(monkeypatch):
-    """cache.max-age in [tool.repomatic] overrides field default."""
-    monkeypatch.delenv("REPOMATIC_CACHE_MAX_AGE", raising=False)
-    monkeypatch.setattr(
-        "repomatic.cache.load_repomatic_config",
-        lambda: Config(cache=CacheConfig(max_age=7)),
-    )
-    assert _max_age_days() == 7
-
-
-def test_max_age_days_env_beats_config(monkeypatch):
-    """REPOMATIC_CACHE_MAX_AGE env var takes precedence over config."""
-    monkeypatch.setenv("REPOMATIC_CACHE_MAX_AGE", "3")
-    monkeypatch.setattr(
-        "repomatic.cache.load_repomatic_config",
-        lambda: Config(cache=CacheConfig(max_age=90)),
-    )
-    assert _max_age_days() == 3
 
 
 # ---------------------------------------------------------------------------
@@ -473,9 +430,9 @@ def test_auto_purge_keeps_fresh_entries(monkeypatch, tmp_path, cache_env):
 
 
 def test_max_age_days_default(monkeypatch):
-    """Returns CacheConfig.max_age when env var is not set."""
+    """Returns MAX_AGE_DAYS when the env var is not set."""
     monkeypatch.delenv("REPOMATIC_CACHE_MAX_AGE", raising=False)
-    assert _max_age_days() == CacheConfig.max_age
+    assert _max_age_days() == MAX_AGE_DAYS
 
 
 def test_max_age_days_custom(monkeypatch):
@@ -493,7 +450,7 @@ def test_max_age_days_zero_disables(monkeypatch):
 def test_max_age_days_invalid_fallback(monkeypatch):
     """Invalid value falls back to default with a warning."""
     monkeypatch.setenv("REPOMATIC_CACHE_MAX_AGE", "not-a-number")
-    assert _max_age_days() == CacheConfig.max_age
+    assert _max_age_days() == MAX_AGE_DAYS
 
 
 # ---------------------------------------------------------------------------

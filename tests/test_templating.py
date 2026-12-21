@@ -502,7 +502,6 @@ def test_render_prepare_release_without_review_steps():
                 "[tool.repomatic]",
                 "gitignore.extra-categories",
                 "gitignore.extra-content",
-                "gitignore.location",
             ),
             id="sync-gitignore",
         ),

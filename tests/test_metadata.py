@@ -1938,7 +1938,6 @@ def test_repomatic_config_defaults(tmp_path, monkeypatch):
         monkeypatch,
         '[project]\nname = "test-project"\nversion = "1.0.0"\n',
     )
-    assert metadata.config.gitignore.location == "./.gitignore"
     assert metadata.config.gitignore.extra_categories == []
     assert metadata.config.gitignore.extra_content == (
         "# Claude Code local files.\n"
@@ -2082,7 +2081,6 @@ name = "test-project"
 version = "1.0.0"
 
 [tool.repomatic]
-gitignore.location = "./custom/.gitignore"
 gitignore.extra-categories = ["terraform", "go"]
 gitignore.extra-content = '''
 *.tmp
@@ -2146,7 +2144,6 @@ os = ["custom-runner"]
 click-version = ["released", "stable", "main"]
 """
     metadata = metadata_from_pyproject(tmp_path, monkeypatch, pyproject_content)
-    assert metadata.config.gitignore.location == "./custom/.gitignore"
     assert metadata.config.gitignore.extra_categories == [
         "terraform",
         "go",

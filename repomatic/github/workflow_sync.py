@@ -68,32 +68,6 @@ if TYPE_CHECKING:
     from typing import Any, Final
 
 
-CALLER_INPUT_DEFAULTS: Final[dict[str, dict[str, str]]] = {
-    "unsubscribe.yaml": {
-        "max-unsubscribes": "notification_max_unsubscribes",
-        "months": "notification_months",
-    },
-}
-"""Caller inputs whose default a repository may set in `[tool.repomatic]`.
-
-Maps a canonical workflow to its configurable inputs, and each input to the
-{class}`~repomatic.config.Config` field that overrides it.
-
-`repomatic init` is the only moment the value can be applied: a reusable
-workflow runs on the caller's runner with no checkout of the caller's
-repository, so nothing downstream can read `pyproject.toml` at run time. The
-generated caller therefore carries the literal, behind the dispatch input so a
-manual run still wins:
-
-```yaml
-    with:
-      max-unsubscribes: ${{ inputs.max-unsubscribes || '600' }}
-```
-
-A repository leaving the default alone gets the plain passthrough, so adding a
-configurable input churns no existing caller.
-"""
-
 COOLDOWN_DOCS_URL: Final[str] = "https://repomatic.net/workflows#install-time-cooldown"
 """Published section holding the rationale of the workflow-level cooldown.
 
@@ -685,36 +659,6 @@ def _as_workflow_file(lines: list[str]) -> str:
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
-def _configured_input_defaults(
-    filename: str,
-    call_inputs: dict[str, Any],
-    config: Config | None,
-) -> dict[str, str]:
-    """Caller inputs *config* moves off the canonical default, as literals.
-
-    Only a value that actually differs is reported, so a repository that
-    configures nothing keeps the plain passthrough its caller already has and a
-    new configurable input churns nobody's file.
-
-    :param filename: Canonical workflow filename.
-    :param call_inputs: The workflow's declared `workflow_call` inputs.
-    :param config: The target repository's configuration, or `None` to render
-        the canonical defaults.
-    :return: Input name to the literal to inline, empty when nothing differs.
-    """
-    if config is None:
-        return {}
-    overrides = {}
-    for input_name, field_name in CALLER_INPUT_DEFAULTS.get(filename, {}).items():
-        if input_name not in call_inputs:
-            continue
-        value = str(getattr(config, field_name))
-        canonical = str((call_inputs[input_name] or {}).get("default", ""))
-        if value != canonical:
-            overrides[input_name] = value
-    return overrides
-
-
 def generate_thin_caller(
     filename: str,
     repo: str = DEFAULT_REPO,
@@ -777,8 +721,8 @@ def generate_thin_caller(
         `release.yaml` reads it, to carry over the extra `needs:` edges of its
         `release` lane; every other caller regenerates whole.
     :param config: The target repository's configuration, which sets the
-        defaults of the configurable inputs and the cooldown window of
-        `release.yaml`. `None` renders the canonical defaults.
+        cooldown window of `release.yaml`. `None` renders the canonical
+        defaults.
     :return: Complete YAML content for the thin caller workflow.
     :raises ValueError: If the workflow does not support `workflow_call`.
     """
@@ -861,17 +805,10 @@ def generate_thin_caller(
     # (schedule, push) the caller's `inputs` context is null, and GitHub does
     # not document how a null passed to a boolean-typed input behaves.
     if info.call_inputs:
-        configured = _configured_input_defaults(filename, info.call_inputs, config)
         lines.append("    with:")
         for input_name, input_config in info.call_inputs.items():
             if (input_config or {}).get("type") == "boolean":
                 input_value = f"${{{{ inputs.{input_name} == true }}}}"
-            elif input_name in configured:
-                # The repository set this one in `[tool.repomatic]`. The literal
-                # has to travel in the caller: see CALLER_INPUT_DEFAULTS.
-                input_value = (
-                    f"${{{{ inputs.{input_name} || '{configured[input_name]}' }}}}"
-                )
             else:
                 input_value = f"${{{{ inputs.{input_name} }}}}"
             lines.append(f"      {input_name}: {input_value}")

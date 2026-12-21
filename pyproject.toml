@@ -562,9 +562,10 @@ exclude = [
   # Local intra-docs fragments, which lychee cannot judge. It reads the Markdown
   # source, which holds neither MyST `(target)=` labels nor the anchors that
   # directives like `{click:config}` generate at build time. And it computes
-  # GitHub's slug (`cachedir` for `cache.dir`), where `docs/conf.py` pins
-  # docutils' `make_id` (`cache-dir`). The Sphinx build checks these links
-  # instead: `docs/conf.py` fails it on a `myst.xref_missing` warning.
+  # GitHub's slug (`changeloglocation` for `changelog.location`), where
+  # `docs/conf.py` pins docutils' `make_id` (`changelog-location`). The Sphinx
+  # build checks these links instead: `docs/conf.py` fails it on a
+  # `myst.xref_missing` warning.
   # Anchored to `file://` so external `.../docs/*.md#` URLs stay checked.
   # XXX: re-test once `lychee` ships lycheeverse/lychee#2250. See the `{todo}`
   # in `repomatic/tooling/registry.py`.

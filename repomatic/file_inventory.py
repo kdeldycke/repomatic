@@ -85,12 +85,11 @@ tracks: git keeps a tracked file, but the inventory would drop it.
 """
 
 GITIGNORE_PATH = Path(".gitignore")
-"""Path of the `.gitignore` file whose rules filter every inventory lookup.
+"""Path of the root `.gitignore`: `sync-gitignore` writes it, and its rules
+filter every inventory lookup.
 
-Fixed at the repository root, unlike the configurable
-`[tool.repomatic.gitignore] location` that `sync-gitignore` writes: the glob
-filter has to match what git itself honors, and git reads the root
-`.gitignore` from this path alone.
+Fixed at the repository root: the glob filter has to match what git itself
+honors, and git reads the root `.gitignore` from this path alone.
 """
 
 VIRTUALENV_MARKER = "pyvenv.cfg"

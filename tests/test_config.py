@@ -215,7 +215,7 @@ def test_load_repomatic_config_with_preloaded_data():
     config = load_repomatic_config(data)
     assert config.dependency_graph.output == "./custom/deps.mmd"
     # Other defaults are still present.
-    assert config.gitignore.location == "./.gitignore"
+    assert config.changelog_location == "./changelog.md"
 
 
 @pytest.mark.parametrize("target", sorted(SITE_DEPLOY_TARGETS))

@@ -17,7 +17,6 @@ pypi-package-history = ["old-name", "older-name"]
 awesome-template.sync = false
 binaries.sync = false
 bumpversion.sync = false
-cache.max-age = 14
 dep-sources.sync = false
 dev-release.sync = false
 gitignore.sync = false
@@ -44,7 +43,6 @@ dependency-graph.level = 0
 metrics.sync = true
 metrics.store = "./docs/assets/metrics.csv"
 
-gitignore.location = "./.gitignore"
 gitignore.extra-categories = ["terraform", "go"]
 gitignore.extra-content = '''
 # Claude Code

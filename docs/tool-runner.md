@@ -223,12 +223,12 @@ A download is verified against the SHA-256 checksum the registry records, then c
 
 The cache also holds the configs repomatic generates from `[tool.X]` sections and bundled defaults, one file per distinct content, so two checkouts with different settings never share a file. Entries older than 30 days are auto-purged.
 
-Both settings are configurable via `[tool.repomatic]` (see [`cache.dir`](configuration.md#cache-dir) and [`cache.max-age`](configuration.md#cache-max-age)) or environment variables. The env var takes precedence over the config.
+Two environment variables change these settings for every repository on the machine:
 
-| Environment variable      | Config key                                        | Default               | Description                                                 |
-| :------------------------ | :------------------------------------------------ | :-------------------- | :---------------------------------------------------------- |
-| `REPOMATIC_CACHE_DIR`     | [`cache.dir`](configuration.md#cache-dir)         | *(platform-specific)* | Override the cache directory path.                          |
-| `REPOMATIC_CACHE_MAX_AGE` | [`cache.max-age`](configuration.md#cache-max-age) | `30`                  | Auto-purge entries older than this many days. `0` disables. |
+| Environment variable      | Default               | Description                                                 |
+| :------------------------ | :-------------------- | :---------------------------------------------------------- |
+| `REPOMATIC_CACHE_DIR`     | *(platform-specific)* | Override the cache directory path.                          |
+| `REPOMATIC_CACHE_MAX_AGE` | `30`                  | Auto-purge entries older than this many days. `0` disables. |
 
 Cache management commands:
 
