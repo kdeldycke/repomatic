@@ -70,6 +70,7 @@
 - The bundled `repomatic-upgrade` skill now ports the job changes of upstream's `tests.yaml` between the two tags, which no sync carries.
 - The bundled `repomatic-upgrade` skill now reads upstream from the tags of a sibling checkout, and proves a generator fix with its development CLI.
 - The bundled `repomatic-upgrade` skill now checks that `init` repairs damaged entries in its throwaway copy before it trusts an empty diff.
+- The bundled `repomatic-upgrade` skill now syncs every extra and dependency group before it runs ty, as the `lint-types` job does.
 - The bundled `sphinx-docs` agent now sets the copy button to keep the continuation lines of a command.
 - The bundled `sphinx-docs` agent now says to add the `> ` prompt to the copy button only where no code block starts a line with `> `.
 - The bundled `sphinx-docs` agent now lists `click_extra.config_docstring_heading`, which fails the build on a Markdown heading in a `{click:config}` option docstring.
