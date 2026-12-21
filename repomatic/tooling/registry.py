@@ -2563,6 +2563,11 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             bare `# type: ignore` still suppresses the whole line. Drop the comment
             where ty reports nothing: ty warns about an unused `# ty: ignore` as
             `unused-ignore-comment`.
+
+            A `# ty: ignore` comment silences only the findings that ty reports on its
+            own line. Inside brackets, `ruff format` puts each element on its own line,
+            and a trailing comment stays after the last element of its line: put the
+            comment after the element that ty reports.
             """),
     ),
     "typos": ToolSpec(
