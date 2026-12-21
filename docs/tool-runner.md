@@ -307,6 +307,10 @@ $ repomatic run typos --no-fail-on-findings
 
 Every other failure, like a config error or a crash, keeps its exit code. The flag applies only to a tool that keeps one exit code for its findings, and the section of that tool in [Tool details](#tool-details) names the code. To still fail the job on the findings, run the tool again without the flag in a later step: the `fix-typos` job does so after it syncs its pull request.
 
+```{todo}
+Give `format-python`, `format-markdown`, `format-shell` and `format-json` the same sync-then-fail shape as `fix-typos`. A file their tool cannot handle still stops each job before its sync, which leaves a stale pull request open. Each of those tools spends one exit code on both that file and a real error: `ruff format` `0.17.7` exits `2` for an unparsable file and for an unknown flag, mdformat `1.0.0` and shfmt `3.15.0` exit `1`, and so does Biome `2.6.11`. So no `findings_exit_code` can tell the two apart. Declare one for each tool that gains a distinct exit code, or parse the tool's output in the runner to separate them.
+```
+
 ## A known mdformat defect
 
 mdformat deletes the content of a backtick code span inside the alt-text of a Markdown image. It keeps the words around it and leaves a double space:
