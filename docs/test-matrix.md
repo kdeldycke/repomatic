@@ -248,18 +248,14 @@ The same reasoning is what keeps `3.16` flagged `unstable` while these runners a
 
 ### Speed tendencies
 
-Relative speed is workload-dependent, so the only authoritative numbers are your own. The tendencies below come from `repomatic`'s own full test suite, taken as the median across the five most recent successful runs on all six runners. Two numbers matter and can disagree: **job wall-clock** (the `startedAt`/`completedAt` delta, what you pay in CI minutes) and **compute** (just the test-execution steps, with checkout and environment setup stripped out). When they diverge, a non-compute step is the cause.
+Relative speed is workload-dependent, so the only authoritative numbers are your own. The tendencies below come from `repomatic`'s own full test suite at `9.0.0`, as medians across ten successful runs on all six runners. Each ratio pairs two cells that differ only in their runner. Two numbers matter and can disagree: **job wall-clock** (the `startedAt`/`completedAt` delta, what you pay in CI minutes) and **compute** (just the test-execution steps, with checkout and environment setup stripped out). When they diverge, a non-compute step is the cause.
 
-- **Linux: ARM is much faster.** ARM Linux ran the suite two to three times faster than the lean `ubuntu-slim` that used to hold the x86 axis (median 2.9x on job wall-clock, at every Python version), and the gap holds on compute alone. That lean image was the slowest tier overall for a heavy suite: its free-threaded `3.14t` cell was the single slowest cell in the matrix at ~250s. That is why the flavor smoke test moved to ARM Linux (see [§ Smoke-test released build flavors on one runner](#smoke-test-released-build-flavors-on-one-runner)), and it was the first sign of a gap later measured across the whole fleet ([§ The lean-image question, settled](#the-lean-image-question-settled)).
-- **macOS: Apple silicon beats Intel** by roughly 1.8-2x (about 1.8x on job wall-clock, about 2x on compute), not a single-digit margin. `macos-26` is in fact one of the *fastest* runners overall; `macos-26-intel` is the slow one. macOS as a tier does not gate the matrix; the slowest x86 Linux cell does.
-- **Windows: compute is a tie.** On test-execution time the two images sit within ~6% (ARM is marginally ahead on the prerelease Python). The two used to diverge on per-job wall-clock, but that gap came from a coverage-upload step no job runs any more. `windows-2025` stays the PR-set Windows pick.
+- **Linux: ARM leads by about 1.2x.** `ubuntu-26.04-arm` ran the suite 1.17x faster than `ubuntu-26.04` on job wall-clock and 1.16x on compute, with a lead from 1.1x to 1.5x across Python versions. It is the fastest runner of the matrix, which is why the flavor smoke test runs there (see [§ Smoke-test released build flavors on one runner](#smoke-test-released-build-flavors-on-one-runner)). The 2.9x measured earlier set it against the lean `ubuntu-slim` image that held the x86 axis then, since retired (see [§ The lean-image question, settled](#the-lean-image-question-settled)).
+- **macOS: Apple silicon is twice as fast as Intel**: 2.0x on job wall-clock and 2.1x on compute, and at least 1.8x at every Python version. `macos-26-intel` is the slowest runner and gates the matrix: its median job took 250s, and its slowest 563s. `macos-26` comes third, after the two Linux runners, at 1.6x the job time of `ubuntu-26.04-arm`.
+- **Windows: compute is a tie.** On test-execution time the two images sit within ~7%, and neither leads at every Python version. The two used to diverge on per-job wall-clock, but that gap came from a coverage-upload step no job runs any more. `windows-2025` stays the PR-set Windows pick.
 
 ```{caution}
-These figures are one project's, and they drift. Runner images are re-provisioned, new images appear and old ones are retired, and an outlier can be a transient stall rather than a property of the image. Some gaps are systematic, though: the 2-3x ARM-versus-x86 Linux ratio above shows up in every run. Per-job wall-clock also folds in checkout and setup, so isolate the test steps before attributing a gap to the image's compute. Treat all of this as a starting hypothesis, not a constant, and re-confirm against your own timings.
-```
-
-```{todo}
-In `9.0.0`, measure the suite again with `repomatic job-timings --limit 10`, and with the test steps alone. Then rewrite the Linux and macOS bullets above, the caution below them, and the ARM ratio of the PR-slot decision in [§ Architecture speed is workload-dependent](#architecture-speed-is-workload-dependent). Ten runs of `tests.yaml` on `main` already contradict them. `ubuntu-26.04-arm` took a median of 1m15s a job, against 1m30s on `ubuntu-26.04`: a 1.2x lead, not 2-3x. `macos-26-intel` was the slowest runner, with a median of 3m51s and the slowest job at 9m23s, so macOS gates the matrix.
+These figures are one project's, and they drift. Runner images are re-provisioned, new images appear and old ones are retired, and an outlier can be a transient stall rather than a property of the image. Some gaps are systematic, though: the 2x Intel-versus-Apple-silicon macOS ratio above shows up at every Python version. Per-job wall-clock also folds in checkout and setup, so isolate the test steps before attributing a gap to the image's compute. Treat all of this as a starting hypothesis, not a constant, and re-confirm against your own timings.
 ```
 
 (architecture-speed-is-workload-dependent)=
@@ -285,7 +281,7 @@ Of the 1.43x end-to-end gain, most is architecture (1.26x) and a little is leann
 
 The decisions that follow:
 
-- **Test PR slot uses `ubuntu-26.04-arm`.** The heavy parallel suite genuinely runs ~2-3x faster on ARM, so PR feedback is quicker; x86 Linux stays covered in the full matrix.
+- **Test PR slot uses `ubuntu-26.04-arm`.** The suite runs about 1.2x faster on ARM than on `ubuntu-26.04`, so PR feedback is quicker; x86 Linux stays covered in the full matrix.
 - **`Format Markdown` stays on x86.** `mdformat-config` pulls `taplo`, which ships no linux-aarch64 wheel and has a broken `0.9.3` sdist, so a fresh ARM install fails to build it. That constraint is the job's alone, and it is the reason the fleet's x86 axis is worth keeping rather than going ARM-only.
 
 ```{caution}
@@ -321,7 +317,7 @@ $ repomatic job-timings --workflow tests.yaml --limit 5
 
 That reports the median whole-job wall-clock per runner image across the most recent successful runs, attributing each job to the image its name carries. Only successful runs are sampled: a failed run's jobs stop early and time where the failure landed rather than what the image costs. The median across several runs is what turns a queue stall into noise rather than a verdict.
 
-Whole-job is the figure that matters and the one this reads, because the jobs API reports a start and an end timestamp and nothing finer. That is deliberate: timing the tool pass alone is exactly the measurement that kept the lean image in place for years (see [§ The lean-image question, settled](#the-lean-image-question-settled)), and it is not expressible through this command.
+Whole-job is the figure that matters and the one this reads. The jobs API also times each step, which is where the compute figures above come from, but the command leaves steps out on purpose: timing the tool pass alone is exactly the measurement that kept the lean image in place for years (see [§ The lean-image question, settled](#the-lean-image-question-settled)).
 
 Pass `--output` to write the table as Markdown, which is how the inventory above is refreshed. It is regenerated by hand rather than by a job: these numbers move on every run, so a workflow rewriting them would open a pull request forever and never converge.
 
