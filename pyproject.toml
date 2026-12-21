@@ -231,11 +231,6 @@ dependency-groups.docs = { requires-python = ">= 3.14" }
 # sentinel timestamp to uv.lock for relative spans, so re-resolving never
 # produces churn.
 exclude-newer = "1 week"
-# Per-package cooldown exemptions: AGENTS.md lists the ones this repository
-# claims. The `repomatic` entry names this project, which uv never resolves
-# from an index, so it changes no resolution. Its editable source has no
-# release date, so `sync-uv-lock` keeps the span instead of freezing it.
-exclude-newer-package = { repomatic = "0 day" }
 # Package is at root level, not in "./src/".
 build-backend.module-root = ""
 build-backend.source-exclude = [
