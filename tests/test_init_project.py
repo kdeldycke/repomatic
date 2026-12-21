@@ -5500,8 +5500,16 @@ def test_removed_asset_digest_ignores_trailing_whitespace(variant: str):
 
 @pytest.mark.parametrize("asset", REMOVED_ASSETS, ids=lambda a: a.target)
 def test_removed_assets_are_from_this_major_line(asset: RemovedAsset):
-    """A tombstone older than the current major release is pruned."""
-    assert Version(asset.removed_in) >= Version("9.0.0"), asset.removed_in
+    """A tombstone older than the current major release is pruned.
+
+    The floor follows `__version__`, so the version bump that opens the next
+    major fails here until it drops the tombstones of the current one.
+    """
+    floor = Version(f"{Version(__version__).major}.0.0")
+    assert Version(asset.removed_in) >= floor, (
+        f"{asset.target} was removed in {asset.removed_in}, before {floor}:"
+        " drop its tombstone from REMOVED_ASSETS."
+    )
 
 
 def test_init_cli_delete_removed_modified_forces_deletion(

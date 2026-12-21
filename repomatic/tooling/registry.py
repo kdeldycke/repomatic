@@ -67,6 +67,12 @@ comment on [rhysd/actionlint#623](https://github.com/rhysd/actionlint/issues/623
 the same request to `actionlint`, to say that the fork supports it. Delete this
 item if jdx declines the idea.
 ```
+
+```{todo}
+Delete the hand-pin note above the `version` of the `arbitre` entry once
+`sync-tool-versions` moves that pin past `3.1.0`. The note declares a pin set
+ahead of the cooldown, and a pin that the sync job proposes is not one.
+```
 """
 
 from __future__ import annotations
@@ -1687,8 +1693,9 @@ def typos_params(metadata: Metadata) -> list[str]:
 TOOL_REGISTRY: dict[str, ToolSpec] = {
     "arbitre": ToolSpec(
         name="arbitre",
-        # Pinned by hand before it clears the cooldown, on 2026-12-25: `3.0.0`
-        # renamed jactionlint, and `3.1.0` fixes a regression of the rewrite.
+        # `3.1.0` is pinned by hand ahead of the cooldown, which it clears on
+        # 2026-12-25: `3.0.0` renamed jactionlint, and `3.1.0` fixes a
+        # regression of the rewrite.
         version="3.1.0",
         # arbitre also reads the config files of jactionlint and actionlint,
         # after its own.
