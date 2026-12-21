@@ -59,6 +59,7 @@ from repomatic.lint_repo.workflows import (
     check_workflow_permissions,
 )
 from repomatic.pyproject import derive_source_paths, resolve_source_paths
+from repomatic.release.protocol import VERSION_BUMP_BRANCHES
 from repomatic.tooling.runner import run_tool
 from repomatic.upstream import (
     DEFAULT_REPO,
@@ -1563,6 +1564,24 @@ def test_thin_caller_lint_no_paths_with_source_paths() -> None:
     push_config = triggers.get("push", {})
     # lint.yaml has no paths filter in canonical, so none in thin caller.
     assert "paths" not in push_config
+
+
+def test_thin_caller_docs_builds_pull_requests() -> None:
+    """The `docs.yaml` caller runs on a pull request, filtered like a push.
+
+    A reusable workflow runs only on the events of its caller, so the
+    `build-docs` job needs the trigger in the caller. Both filters take the
+    same adaptation, so a downstream pull request builds on the files that a
+    downstream push deploys from.
+    """
+    spec = PathsSpec(extra_paths=["recipes/**"])
+    triggers = workflow_triggers(
+        yaml.safe_load(generate_thin_caller("docs.yaml", paths_spec=spec))
+    )
+    pull_request = triggers["pull_request"]
+    assert pull_request["paths"] == triggers["push"]["paths"]
+    assert "recipes/**" in pull_request["paths"]
+    assert set(pull_request["branches-ignore"]) == set(VERSION_BUMP_BRANCHES)
 
 
 # ---------------------------------------------------------------------------

@@ -33,7 +33,7 @@ name: 📚 Docs
     # `code-of-conduct`, `contributing` and `license` pages include from outside `docs/`. Without an entry of its
     # own, a push touching just one of them skips the workflow, and its page stays stale. `.github/*.md` also
     # covers the contribution guides and the pull request template of an awesome list, which the crawl reads too.
-    paths:
+    paths: &docs-paths
       - .claude/agents/*.md
       - .github/*.md
       - .github/workflows/docs.yaml
@@ -47,6 +47,21 @@ name: 📚 Docs
       - readme.md
       - uv.lock
       - "**/*.py"
+  # A pull request runs the `build-docs` job alone: it builds the site the way
+  # the deploy jobs do, and publishes nothing.
+  pull_request:
+    branches-ignore:
+      # This filter matches the PR's *base* branch (always `main`), not its
+      # head, so it does not actually exclude these PRs: see
+      # https://github.com/actions/runner/issues/1591. Kept here as
+      # documentation of intent, since the skip only becomes real through the
+      # `github.head_ref` check of the `metadata` job below.
+      - major-version-increment
+      - minor-version-increment
+      - prepare-release
+    # The files of the push trigger above: a pull request fails on the build
+    # that the push after its merge would run.
+    paths: *docs-paths
   # A monthly run, mirrored into every downstream caller. It is the heartbeat
   # for two things a push-only trigger cannot surface on a quiet repository:
   # a Cloudflare API token that lapsed (Cloudflare warns about neither an
@@ -62,9 +77,10 @@ permissions: {}
 
 # A newer run always supersedes an older one: its deploy publishes a later tree.
 # Sparing the run of a release push would let its deploy finish last and put the
-# older site back live.
+# older site back live. A pull request runs in a group of its own, keyed on its
+# number, so its build never cancels a deploy.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # Supply-chain cooldown: no package published within the window can be resolved by
@@ -83,6 +99,14 @@ jobs:
 
   metadata:
     name: 🧬 Project metadata
+    # Skipping this job skips every job below, which all need it. A version-bump
+    # pull request passes the `branches-ignore` filter above, so it is skipped
+    # here, on its head branch. The branch list mirrors
+    # `repomatic.release.protocol.VERSION_BUMP_BRANCHES` and is pinned by
+    # repomatic's own test suite.
+    if: >
+      !contains(fromJSON('["major-version-increment","minor-version-increment","prepare-release"]'),
+      github.head_ref)
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     outputs:
@@ -111,9 +135,11 @@ jobs:
     # different permissions, and GitHub Pages needs a job-level `environment:`
     # that would be a lie on the other path. Only ever one of them runs, so the
     # build is never done twice. Both jobs run the same two build steps, defined
-    # once here as YAML anchors.
+    # once here as YAML anchors. A pull request deploys nothing: the `build-docs`
+    # job below runs the same steps for it.
     if: >-
-      fromJSON(needs.metadata.outputs.metadata).builds_sphinx
+      github.event_name != 'pull_request'
+      && fromJSON(needs.metadata.outputs.metadata).builds_sphinx
       && fromJSON(needs.metadata.outputs.metadata).site_deploy == 'github-pages'
     runs-on: ubuntu-26.04
     # Wider than the default: this job provisions a toolchain, so its runtime tracks how much it has to install.
@@ -222,7 +248,8 @@ jobs:
     needs:
       - metadata
     if: >-
-      fromJSON(needs.metadata.outputs.metadata).builds_sphinx
+      github.event_name != 'pull_request'
+      && fromJSON(needs.metadata.outputs.metadata).builds_sphinx
       && fromJSON(needs.metadata.outputs.metadata).site_deploy == 'cloudflare-workers'
     runs-on: ubuntu-26.04
     # Same toolchain as the job above, so the same wider cap.
@@ -296,6 +323,31 @@ jobs:
         if: steps.offload.outcome == 'failure'
         run: exit 1
 
+  build-docs:
+    name: 📖 Build Sphinx doc
+    needs:
+      - metadata
+    # The build of the deploy jobs above, for a pull request, and nothing
+    # published: a change that breaks the build fails its pull request instead
+    # of the deploy after the merge. It holds `contents: read` alone, and reads
+    # no secret. See `builds_sphinx` in repomatic/metadata/project.py for why
+    # it runs whatever `sphinx.fail-on-warning` says.
+    if: >-
+      github.event_name == 'pull_request'
+      && fromJSON(needs.metadata.outputs.metadata).builds_sphinx
+    runs-on: ubuntu-26.04
+    # Same toolchain as the deploy jobs above, so the same wider cap.
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+      - *install-docs-toolchain
+      - *build-docs
+
   check-broken-links:
     name: 💔 Check broken links
     needs:
@@ -303,10 +355,12 @@ jobs:
     permissions:
       contents: read
       issues: write
+    # Skip pull requests: the crawl files an issue on the repository.
     # Skip the prepare-release branch as it contains URLs pointing to tags that don't exist yet.
     # Skip any push containing a post-release bump commit as a precautionary measure.
     if: >
-      github.ref != 'refs/heads/prepare-release'
+      github.event_name != 'pull_request'
+      && github.ref != 'refs/heads/prepare-release'
       && (! contains(toJSON(github.event.commits.*.message), '[changelog] Post-release bump'))
       && (fromJSON(needs.metadata.outputs.metadata).doc_files
         || fromJSON(needs.metadata.outputs.metadata).builds_sphinx)

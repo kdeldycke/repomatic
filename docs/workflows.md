@@ -415,6 +415,8 @@ A fifth updater, [`sync-tool-versions`](#github-workflows-sync-tool-versions-yam
 
 Beside its push triggers, the workflow runs monthly, and the thin callers mirror that schedule downstream. The cron is the heartbeat for two things a push-only trigger cannot surface on a quiet repository: a lapsed Cloudflare API token (Cloudflare warns about neither an approaching expiry nor a passed one, so the first symptom must be a red run and its email), and the link rot `check-broken-links` only sees when it runs.
 
+A pull request that touches the same files runs the `build-docs` job alone, and deploys nothing.
+
 These jobs require a `docs` [dependency group](https://docs.astral.sh/uv/concepts/projects/dependencies/#dependency-groups) in `pyproject.toml` so they can determine the right Sphinx version to install and its dependencies:
 
 ```toml
@@ -433,7 +435,7 @@ docs = [
 - Builder is `sphinx.builder` in `[tool.repomatic]`, defaulting to `html`; set it to `dirhtml` to publish extension-less URLs (`/page/` instead of `/page.html`)
 - Set `sphinx.fail-on-warning` to `true` in `[tool.repomatic]` to fail the build on any Sphinx warning: the job then passes `--fail-on-warning` to `sphinx-build`, and a warning stops the deploy
 - Reads the sources in parallel with `--jobs auto`. An extension that does not declare itself safe for a parallel read makes Sphinx warn and read serially, and `sphinx.fail-on-warning` turns that warning into a failure
-- Runs only when `site.deploy` is `github-pages`, its default. The other target has its own job below, and exactly one of the two ever runs
+- Runs only when `site.deploy` is `github-pages`, its default. The other target has its own job below, and exactly one of the two ever runs. A pull request runs neither: it runs the `build-docs` job below instead
 - **Requires**:
   - Python project with a `pyproject.toml` file
   - `docs` dependency group
@@ -455,6 +457,16 @@ docs = [
 - `CLOUDFLARE_API_TOKEN` is a prerequisite, not an enhancement: the job fails without it, so `lint-repo` warns about the gap and the setup guide issue stays open until it is set. Give the token a one-year TTL and let the machinery watch it: the deploy warns a month before the token expires, and the workflow's monthly run turns a lapsed token into a red run and an email
 - The account resolves from the token at run time, from the `CLOUDFLARE_ACCOUNT_ID` variable when the token cannot name it, and by which account owns the Worker when a credential reaches several. See [§ The token](cloudflare.md#the-token)
 
+### 📖 Build Sphinx doc (`build-docs`)
+
+- Runs the build of the deploy jobs above on a pull request, and publishes nothing. A change that breaks the build then fails its pull request, not the deploy after the merge: a dependency update that only `uv.lock` carries is the usual case
+- Reads `sphinx.builder` and `sphinx.fail-on-warning` like the deploy jobs, so a warning fails the pull request whenever it would stop the deploy. The job runs with the flag off too: an error fails the build in both modes
+- Holds `contents: read` alone and reads no secret
+- **Requires**:
+  - Everything the GitHub Pages job requires, minus the Pages deployment source
+- **Skipped for**:
+  - Version-bump pull requests: `major-version-increment`, `minor-version-increment` and `prepare-release`
+
 ### 💔 Check broken links (`check-broken-links`)
 
 - Checks for broken links in documentation with two complementary scanners, then files a single combined issue via [`repomatic broken-links`](https://github.com/kdeldycke/repomatic/blob/main/repomatic/broken_links.py):
@@ -465,6 +477,7 @@ docs = [
   - Documentation files (`**/*.{markdown,mdown,mkdn,mdwn,mkd,md,mdtxt,mdtext,mdx,rst,tex}`) in the repository
   - For the Sphinx linkcheck step: a Python project with a `pyproject.toml` file, a `docs` dependency group and a Sphinx configuration file at `docs/conf.py`
 - **Skipped for**:
+  - Pull requests
   - `prepare-release` branch
   - Post-release bump commits
 

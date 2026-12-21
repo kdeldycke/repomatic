@@ -27,6 +27,7 @@
 - Add the `blame-ignore-revs` check to `lint-repo`, which fails when an entry of `.git-blame-ignore-revs` is not the full SHA of a commit of the history.
 - Add the `setup-uv-required-version` check to `lint-repo`, which fails when an `astral-sh/setup-uv` step pins a uv outside `[tool.uv] required-version`.
 - Add the `test-matrix-pull-requests` check to `lint-repo`, which warns while a test matrix value follows a merged or closed pull request.
+- Add the `build-docs` job to `docs.yaml`, which builds the Sphinx site of a pull request without deploying it.
 - Add the `repomatic-blame-ignore` skill, which writes the first `.git-blame-ignore-revs` of a repository.
 - Add `[tool.repomatic] site.path-prefix` and `cloudflare-workers --nest`, which serve a Cloudflare Workers site under a folder of its host through a route on its own Worker, its `_redirects` and `_headers` rules included.
 - Raise the `wcmatch` floor to `10.1`, the first release with the `fnmatch.compile()` that the `path-filter-*` checks of `lint-repo` call.

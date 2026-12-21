@@ -152,6 +152,7 @@ WORKFLOWS_WITH_CONCURRENCY = tuple(
 # trigger-level filter matches the PR's *base* branch, not its head) and
 # gates its `metadata` job on `github.head_ref` (the actual skip mechanism).
 WORKFLOWS_IGNORING_VERSION_BUMPS = frozenset((
+    "docs.yaml",
     "labels.yaml",
     "lint.yaml",
     "tests.yaml",
@@ -1463,6 +1464,73 @@ def test_docs_trigger_covers_translated_readmes() -> None:
         f"docs.yaml push paths {paths} match no translated readme "
         f"({translated!r}), so a translation-only push skips the link crawl."
     )
+
+
+DOCS_PULL_REQUEST_OPT_OUT = "github.event_name != 'pull_request'"
+"""The clause of a job `if:` that keeps a `docs.yaml` job off pull requests."""
+
+
+def test_docs_pull_request_trigger_watches_the_push_paths() -> None:
+    """A pull request runs `docs.yaml` on the files that a push to `main` does.
+
+    The pull request build fails before the merge on the build that the push
+    after the merge runs, so the two filters name the same files. Downstream
+    thin callers mirror both triggers.
+    """
+    triggers = workflow_triggers(load_workflow("docs.yaml"))
+    assert "pull_request" in triggers, "docs.yaml builds no pull request."
+    assert triggers["pull_request"]["paths"] == triggers["push"]["paths"]
+
+
+def test_docs_pull_request_jobs_hold_no_write_scope() -> None:
+    """Each `docs.yaml` job that a pull request runs only reads the repository.
+
+    A pull request can come from a fork, so its run gets no deploy, no secret
+    and no issue write. A job keeps off pull requests with the
+    `DOCS_PULL_REQUEST_OPT_OUT` clause on its `if:`. Every other job holds
+    `contents: read` alone, reads no secret and names no environment, and one
+    of them builds the Sphinx site.
+    """
+    workflow = load_workflow("docs.yaml")
+    assert "pull_request" in workflow_triggers(workflow), (
+        "docs.yaml builds no pull request."
+    )
+    reachable = {
+        job_id: job
+        for job_id, job in workflow["jobs"].items()
+        if DOCS_PULL_REQUEST_OPT_OUT not in str(job.get("if", ""))
+    }
+    for job_id, job in reachable.items():
+        assert job.get("permissions") == {"contents": "read"}, (
+            f"docs.yaml:{job_id} runs on a pull request with the scopes"
+            f" {job.get('permissions')}: keep it off pull requests, or drop"
+            " every scope but `contents: read`."
+        )
+        assert "environment" not in job, f"docs.yaml:{job_id} names an environment."
+        assert "secrets." not in json.dumps(job), f"docs.yaml:{job_id} reads a secret."
+    assert any(
+        "sphinx-build" in str(step.get("run", ""))
+        for job in reachable.values()
+        for step in job.get("steps") or ()
+    ), "No docs.yaml job builds the Sphinx site of a pull request."
+
+
+@pytest.mark.parametrize(
+    "step_name", ("Install Graphviz and mandoc", "Build documentation")
+)
+def test_docs_pull_request_build_is_the_deploy_build(step_name: str) -> None:
+    """The pull request build runs the toolchain and build steps of the deploy.
+
+    A copy that drifts from the deploy would pass a pull request whose merge
+    then fails the deploy, which is the failure the `build-docs` job exists to
+    catch.
+    """
+    jobs = load_workflow("docs.yaml")["jobs"]
+    steps = {
+        job_id: next(s for s in jobs[job_id]["steps"] if s.get("name") == step_name)
+        for job_id in ("build-docs", "deploy-docs")
+    }
+    assert steps["build-docs"] == steps["deploy-docs"]
 
 
 def test_cloudflare_deploy_fails_after_publishing_a_dropped_file() -> None:

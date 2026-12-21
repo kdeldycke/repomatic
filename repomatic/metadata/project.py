@@ -403,6 +403,12 @@ class ProjectMetadata:
 
         The build installs the project to run Sphinx, so it needs a Python
         project as well as a Sphinx configuration.
+
+        The same gate opens the `build-docs` job, which runs the build of the
+        deploy on a pull request and publishes nothing. It opens whether
+        `sphinx.fail-on-warning` is set or not: an error fails the build in
+        both modes, and the flag adds warnings only. So a pull request sees the
+        result that the deploy after its merge would see.
         """
         return self.is_python_project and self.is_sphinx
 
