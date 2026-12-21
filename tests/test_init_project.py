@@ -40,7 +40,8 @@ from repomatic.bundle import get_data_content
 from repomatic.changelog import CHANGELOG_HEADER, HEADING_PARTS_PATTERN, Changelog
 from repomatic.checks import CheckResult
 from repomatic.cli.main import repomatic
-from repomatic.cli.repo import _emit_upgrade_report, init as init_command
+from repomatic.cli.repo import _emit_upgrade_report
+from repomatic.cli.repo import init as init_command
 from repomatic.components import (
     ALL_WORKFLOW_FILES,
     BARE_INIT_COMPONENTS,
@@ -68,7 +69,9 @@ from repomatic.components import (
 from repomatic.config import Config, WorkflowConfig, load_repomatic_config
 from repomatic.deps.pins import Candidate, UpstreamRefPin
 from repomatic.http import FetchError
-from repomatic.init import run as init_run, tool_config, upgrade as init_upgrade
+from repomatic.init import run as init_run
+from repomatic.init import tool_config
+from repomatic.init import upgrade as init_upgrade
 from repomatic.init.local_edits import shipped_files
 from repomatic.init.removed_assets import detect_removed_assets
 from repomatic.init.run import (
@@ -431,7 +434,7 @@ _TEMPLATE_EXCLUDE_KEYS: dict[str, frozenset[str]] = {
     # its author never picked. This repository sets its own.
     "coverage": frozenset({"fail_under"}),
     "pytest": frozenset({"addopts"}),
-    "ruff": frozenset({"extend-include"}),
+    "ruff": frozenset(),
     "ty": frozenset(),
     "typos": frozenset(),
 }
@@ -440,9 +443,7 @@ _TEMPLATE_SUPERSET_KEYS: dict[str, frozenset[str]] = {
     "coverage": frozenset(),
     # A project declares its own markers beside the `once` marker of the template.
     "pytest": frozenset({"markers"}),
-    # The flake8-copyright rule checks for the GPL header of this repository's
-    # own copyright holder, so the rule and its pattern stay out of the template.
-    "ruff": frozenset({"extend-select"}),
+    "ruff": frozenset(),
     "ty": frozenset(),
     "typos": frozenset({"extend-ignore-re"}),
 }
@@ -534,11 +535,6 @@ def _lookup(parsed: dict, key: str):
     ("template", "key", "expected"),
     (
         ("ruff.toml", "preview", True),
-        ("ruff.toml", "fix", True),
-        ("ruff.toml", "unsafe-fixes", False),
-        ("ruff.toml", "show-fixes", True),
-        ("ruff.toml", "lint.future-annotations", True),
-        ("ruff.toml", "format.docstring-code-format", True),
         ("ty.toml", "rules.unsound-return", "error"),
         # Collection stays inside the test suite, so pytest never descends into
         # an installed copy of the package.
@@ -564,8 +560,6 @@ def test_template_setting(template: str, key: str, expected) -> None:
 @pytest.mark.parametrize(
     ("template", "key", "member"),
     (
-        ("ruff.toml", "lint.ignore", "D400"),
-        ("ruff.toml", "lint.ignore", "ERA001"),
         ("pytest.toml", "addopts", "--durations=10"),
         ("pytest.toml", "addopts", "--cov-report=term"),
         ("pytest.toml", "addopts", "--numprocesses=logical"),
@@ -631,7 +625,7 @@ def run_init_here(tmp_path: Path, **kwargs) -> InitResult:
     (
         pytest.param("ty", "[tool.ty]", id="root-section"),
         # tomlrt preserves the template's native dotted-key style.
-        pytest.param("ruff", "lint.ignore", id="dotted-subsection"),
+        pytest.param("coverage", "run.branch", id="dotted-subsection"),
         pytest.param("bumpversion", "[[tool.bumpversion.files]]", id="array-section"),
         # The bumpversion template carries inline comments on its config values.
         pytest.param(
@@ -864,8 +858,6 @@ def test_full_ruff_init(toml_file) -> None:
     assert "tool" in parsed
     assert "ruff" in parsed["tool"]
     assert parsed["tool"]["ruff"].get("preview") is True
-    assert "lint" in parsed["tool"]["ruff"]
-    assert "format" in parsed["tool"]["ruff"]
 
 
 def test_adds_config_to_empty_pyproject(toml_file) -> None:
@@ -877,10 +869,6 @@ def test_adds_config_to_empty_pyproject(toml_file) -> None:
         assert result is not None
         assert "[tool.ruff]" in result
         assert "preview = true" in result
-        # Verify dotted keys are preserved (ruff.toml uses dotted keys, not
-        # sections).
-        assert "lint.ignore" in result
-        assert "format.docstring-code-format" in result
     finally:
         path.unlink()
 
@@ -3234,7 +3222,7 @@ replace = 'version = "{new_version}"'
 filename = "./changelog.md"
 search = "## [{current_version} (unreleased)]("
 replace = "## [{new_version} (unreleased)]("
-"""  # ruff: ignore[E501]
+"""
 
 
 # Mirrors the motivating downstream case (kdeldycke/dotfiles): a non-Python repo

@@ -129,7 +129,8 @@ if TYPE_CHECKING:
     # Click's own context type, distinct from the click_extra subclass: the
     # `ParamType` overrides must accept any click context, or ty flags the
     # narrowing as a Liskov violation.
-    from click import Context as ClickContext, Parameter
+    from click import Context as ClickContext
+    from click import Parameter
     from click_extra import Context
 
     from ..config import Config

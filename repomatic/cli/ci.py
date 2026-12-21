@@ -64,7 +64,8 @@ from ..github.job_timings import (
     summarize,
 )
 from ..github.outputs import AnnotationLevel, report_finding
-from ..github.pr import list_automation_prs, release_pr as release_pr_status
+from ..github.pr import list_automation_prs
+from ..github.pr import release_pr as release_pr_status
 from ..github.runs import cancel_superseded_runs
 from ..github.workflow_files import (
     WORKFLOW_DIR,

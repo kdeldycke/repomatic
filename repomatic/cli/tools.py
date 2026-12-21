@@ -42,8 +42,8 @@ from ..cache import (
     CACHE_LIST_HEADER_DEFS,
     cache_dir,
     cache_rows,
-    clean as clean_cache,
 )
+from ..cache import clean as clean_cache
 from ..http import FetchError
 from ..humanize import format_file_size
 from ..tooling import registry as tool_registry

@@ -18,7 +18,8 @@
 
 from __future__ import annotations
 
-from dataclasses import MISSING, fields as dc_fields
+from dataclasses import MISSING
+from dataclasses import fields as dc_fields
 
 import pytest
 

@@ -43,10 +43,10 @@ from ..humanize import (
 from ..markdown import demote_markdown_headings, sanitize_markdown_mentions
 from ..pypi import (
     PYPI_PACKAGE_URL,
-    get_changelog_url as get_pypi_changelog_url,
-    get_source_url as get_pypi_source_url,
     pypi_release_dates,
 )
+from ..pypi import get_changelog_url as get_pypi_changelog_url
+from ..pypi import get_source_url as get_pypi_source_url
 from ..tabular import render_markdown_table
 
 TYPE_CHECKING = False

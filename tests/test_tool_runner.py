@@ -310,7 +310,7 @@ def test_tool_spec_integrity(name, spec):
 
         # Every URL must contain a {version} placeholder.
         for key, url in spec.binary.urls.items():
-            assert "{version}" in url, (  # ruff: ignore[RUF027]  # A literal placeholder.
+            assert "{version}" in url, (  # ruff: ignore[possibly-missing-f-string-prefix]  # A literal placeholder.
                 f"{name}/{key}: URL missing {{version}} placeholder"
             )
 

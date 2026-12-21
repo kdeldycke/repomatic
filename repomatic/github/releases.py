@@ -43,7 +43,8 @@ from typing import NamedTuple
 from ..cache import get_cached_response, store_response
 from ..config import load_repomatic_config
 from ..git_ops import SHORT_SHA_LENGTH
-from ..http import FetchError, get_json, request as http_request
+from ..http import FetchError, get_json
+from ..http import request as http_request
 from ..versions import parse_tag_version
 from .gh import GhCommandError, api_headers, run_gh_command
 from .urls import parse_github_repo

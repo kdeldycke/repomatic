@@ -52,7 +52,8 @@ from click_extra import (
 from click_extra.testing import CliRunner
 
 from repomatic.claude_plugin import ARCHIVE_NAME, pack_plugin
-from repomatic.cli import main as cli_main, release as cli_release
+from repomatic.cli import main as cli_main
+from repomatic.cli import release as cli_release
 from repomatic.cli.main import (
     COMMANDS,
     repo_option,

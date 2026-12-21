@@ -189,7 +189,7 @@ jobs:
         # and the GitHub annotation still surfaces whatever it could not fix.
         run: |
           uv --no-progress run --frozen -- repomatic run ruff -- \
-            check --output-format github --exit-zero
+            check --fix --output-format github --exit-zero
           uv --no-progress run --frozen -- repomatic run ruff -- \
             format --output-format github
       # Ruff wraps code but not prose: https://github.com/astral-sh/ruff/issues/7414.

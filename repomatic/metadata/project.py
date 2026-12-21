@@ -43,10 +43,10 @@ from ..git_ops import (
 )
 from ..pyproject import (
     get_current_version,
-    is_python_package as _is_python_package,
-    is_python_project as _is_python_project,
     read_pyproject_toml,
 )
+from ..pyproject import is_python_package as _is_python_package
+from ..pyproject import is_python_project as _is_python_project
 from ..versions import BUMP_PARTS
 
 TYPE_CHECKING = False

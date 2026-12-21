@@ -1872,14 +1872,11 @@ def test_line_length_option_adds_e501(tmp_path, monkeypatch):
 
 @pytest.mark.once
 @pytest.mark.real_http
-def test_bundled_config_applies_to_a_project_with_none(tmp_path, monkeypatch):
-    """With no Ruff configuration, the bundled default checks `E501` at 88."""
+def test_bundled_config_leaves_long_lines_alone(tmp_path, monkeypatch):
+    """Without a Ruff config, the bundled default leaves `E501` out: no line wraps."""
     skip_unless_tool_runs("ruff")
     orchard = tmp_path / "orchard.py"
     orchard.write_text(f"{LONG_COMMENT}\nx = 1\n", encoding="UTF-8")
     monkeypatch.chdir(tmp_path)
-    assert fix_long_lines([orchard]) == {orchard: 1}
-    assert orchard.read_text(encoding="UTF-8") == (
-        "# The apples ripen in the late summer sun of the valley, then the pears"
-        " follow them in\n# the autumn rain.\nx = 1\n"
-    )
+    assert fix_long_lines([orchard]) == {}
+    assert orchard.read_text(encoding="UTF-8") == f"{LONG_COMMENT}\nx = 1\n"

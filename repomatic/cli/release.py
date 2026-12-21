@@ -141,7 +141,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Literal
 
-    from click import Context as ClickContext, Parameter
+    from click import Context as ClickContext
+    from click import Parameter
     from click_extra import Context
 
     from .main import FC

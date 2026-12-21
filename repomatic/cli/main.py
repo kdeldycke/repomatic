@@ -70,7 +70,8 @@ if TYPE_CHECKING:
     # Click's own context type, distinct from the click_extra subclass: the
     # `ParamType` overrides and the parameter callbacks must accept any click
     # context, or ty flags the narrowing as a Liskov violation.
-    from click import Context as ClickContext, Parameter
+    from click import Context as ClickContext
+    from click import Parameter
     from click_extra import Command, Context
 
     FC = TypeVar("FC", bound="Callable[..., Any]")
@@ -583,7 +584,7 @@ class ProjectChoice(LazyChoice):
         logging.disable(logging.CRITICAL)
         try:
             resolved = self.resolve()
-        except Exception:  # ruff: ignore[BLE001]
+        except Exception:  # ruff: ignore[catch-exception-or-base-exception]
             # Deliberately not logged: this runs mid-render, so a report would
             # land in the middle of the help text it is apologising for.
             resolved = ()

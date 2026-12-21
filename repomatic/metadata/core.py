@@ -52,7 +52,7 @@ not a JSON array: workflow `if:` conditions test membership with a padded
 The full key inventory is generated from this module rather than listed here, so
 it cannot go stale: run `repomatic show-metadata --list-keys`, or read the rendered
 table in [the workflows documentation](https://repomatic.net/workflows).
-"""  # ruff: ignore[E501]
+"""
 
 from __future__ import annotations
 

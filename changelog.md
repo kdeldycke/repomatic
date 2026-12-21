@@ -16,6 +16,7 @@
 - **Breaking:** Remove `labels.extra-files`. Commit a label file of several profiles under `extra-labels/` instead.
 - **Breaking:** Remove ten `show-metadata` keys that no workflow reads: `active_autodoc`, `cloudflare_project`, `gitignore_exists`, `project_description`, `pyproject_files`, `released_version`, `runner_arch`, `uses_myst`, `workflow_files` and `yaml_files`.
 - **Breaking:** Remove the `debug.yaml` workflow and `debug.sync`: `repomatic init` deletes an unmodified downstream copy. Drop a `workflows/debug.yaml` entry from `[tool.repomatic] exclude`, which `init` now rejects.
+- **Breaking:** The bundled `ruff.toml` now holds only `preview = true`, so Ruff's own default rules apply. A project that needs an exception, like `escape-sequence-in-docstring` for Click's `\b` paragraphs, adds it to its own `[tool.ruff]`, beside `preview = true`.
 - Add the `superseded-dependabot-updates` check to `lint-repo`, which warns while `dependabot.yml` asks for updates that `sync-action-pins` or `sync-uv-lock` already run.
 - Add the `retired-tool-sections` check to `lint-repo`, which warns while `pyproject.toml` keeps the section of a tool repomatic dropped, like `[tool.mypy]`.
 - Remove the `superseded-local-excludes` check of `lint-repo`, which no repository trips any more.
@@ -69,8 +70,7 @@
 - The bundled `sphinx-docs` agent now places a `## Requirements` and a `## Shell completion` section on the install page, and adds the Downloads badge once Pepy lists the package.
 - The bundled `sphinx-docs` agent now covers the edit link of a generated page, and the sidebar icons of the GitHub and Funding links.
 - The bundled `lychee.toml` now excludes the `*.medium.com` blogs of Medium authors and publications, which answer a link checker with `403` like `medium.com`.
-- The bundled `ruff.toml` now ignores `RUF201`, which ruff `0.17.8` turns on to rewrite the rule codes of a config as rule names.
-- The bundled `ruff.toml` now selects `RUF105` and ignores `RUF106`, so `format-python` rewrites `# noqa: F401` as `# ruff: ignore[F401]`.
+- The `format-python` job now applies Ruff's safe fixes even where the project's own `[tool.ruff]` leaves `fix` unset.
 - The bundled `typos` config now accepts `unparseable`, a valid spelling of `unparsable`.
 - The bundled `typos` config no longer rewrites `Contents/MacOS`, the folder that holds the executable of a macOS app bundle.
 - `repomatic init` no longer warns about the local edits of a skill or agent copy when the new copy already holds them.

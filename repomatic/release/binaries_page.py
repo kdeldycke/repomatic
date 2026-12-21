@@ -163,7 +163,7 @@ The table is searchable and sortable on the documentation site; the raw data liv
 :header-rows: 1
 :class: sphinx-datatable
 ```
-"""  # ruff: ignore[E501]
+"""
 """Initial page content, used when the page does not exist yet.
 
 The ``{repo_url}`` placeholder is substituted with `str.replace` (not

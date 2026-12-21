@@ -256,7 +256,7 @@ class ChartSpec:
             # ValueError, not the TypeError ruff proposes: this reports a value
             # a human wrote in `pyproject.toml`, and every other configuration
             # fault here raises ValueError for one CLI handler to catch.
-            raise ValueError(msg)  # ruff: ignore[TRY004]
+            raise ValueError(msg)  # ruff: ignore[type-check-without-type-error]
         mode = str(entry.get("mode") or cls.mode)
         scale = str(entry.get("scale") or cls.scale)
         return cls(
@@ -734,7 +734,7 @@ def render_chart(
   {body}
   <text class="tick" x="{left}" y="{height - 10}">{escape(axis)} · sampled on {stamp}</text>
 </svg>
-"""  # ruff: ignore[E501]
+"""
 
 
 def write_chart(
