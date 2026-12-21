@@ -1515,6 +1515,14 @@ class Config:
         bare hostname: the offload builds ``https://{domain}/{key}`` URLs from
         it. A path prefix needs the Cloudflare target, whose deploy job alone
         nests the tree, and the shape of {data}`SITE_PATH_PREFIX_RE`.
+
+        ```{caution}
+        A value rejected here also stops the upgrade of each repository that
+        still sets it: `init --upgrade` runs the new release on the old
+        configuration, so the `sync-repomatic` job fails and no upgrade pull
+        request opens. Ship such a removal with a runbook that moves the pin by
+        hand, in the commit of the configuration edit.
+        ```
         """
         if self.site_deploy not in SITE_DEPLOY_TARGETS:
             targets = ", ".join(sorted(SITE_DEPLOY_TARGETS))
