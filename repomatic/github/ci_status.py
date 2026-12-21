@@ -261,7 +261,9 @@ class RunStatus:
     """Whether the run was created for the tip of its branch.
 
     {func}`read_ci_status` sets it. Only a newer push moves the tip, so no newer
-    push stopped a run on it: {attr}`stopped_required` relies on that.
+    push stopped a run on it: {attr}`stopped_required` relies on that. The commit
+    listing can lag behind such a push, so a cancelled run whose branch already
+    has a newer run, for a commit the listing does not hold yet, is not on it.
     """
 
     @property
@@ -512,7 +514,9 @@ class CIStatus:
     tip_sha: str = ""
     """Commit at the tip of the branch when the runs were read.
 
-    Empty when the branch history lists no commit.
+    Empty when the branch history lists no commit. The commit of a newer run when
+    the history lags behind the push that cancelled the runs of the commit it
+    names: no run read sits on it then.
     """
 
     runs: list[RunStatus] = field(default_factory=list)
@@ -797,6 +801,39 @@ def _runs_on_commit(
     return ran, skipped
 
 
+def _unlisted_tip(
+    history: list[str],
+    branch: str,
+    stopped: list[RunStatus],
+    recent: Callable[[], list[dict[str, Any]]],
+) -> str:
+    """The commit of a push that *history* does not list yet, when a run shows one.
+
+    A push cancels the runs of the commit under it, but the commit listing that
+    *history* comes from can lag behind that push, and still name that commit as
+    the tip. The unfiltered run listing lists a new run first: a run of the
+    branch newer than every run of *stopped*, for a commit *history* does not
+    hold, belongs to that push.
+
+    :param history: SHAs of the newest commits of the branch, tip first.
+    :param branch: Branch the runs must belong to.
+    :param stopped: The cancelled runs of the tip that *history* names.
+    :param recent: Reads {func}`~repomatic.github.runs.recent_runs`.
+    :return: The SHA of the newest such run, empty when there is none.
+    """
+    newest = max(run.run_id for run in stopped)
+    for entry in recent():
+        sha = str(entry.get("head_sha") or "")
+        if (
+            entry.get("head_branch") == branch
+            and sha
+            and sha not in history
+            and int(entry.get("id") or 0) > newest
+        ):
+            return sha
+    return ""
+
+
 def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
     """Read the latest run of each workflow on *branch*.
 
@@ -813,6 +850,12 @@ def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
     that. A workflow with nothing but skipped runs in the window is reported on
     the newest of them. Each run records whether it sits on the tip, which
     decides whether a cancelled job in it blocks.
+
+    The commit listing can lag behind a push that already cancelled the runs of
+    the commit it names as the tip. A cancelled run there would read as one that
+    GitHub stopped, which blocks a merge. When the unfiltered run listing holds
+    a newer run of the branch, for a commit the history does not list yet, that
+    commit is the tip instead, and no run read sits on it.
 
     ```{warning}
     The branch-wide run listing can answer with a stale snapshot: runs from
@@ -878,6 +921,19 @@ def read_ci_status(workflows: Iterable[str], branch: str) -> CIStatus:
             continue
         on_tip = bool(status.tip_sha) and run.head_sha == status.tip_sha
         status.runs.append(replace(run, on_tip=on_tip))
+    stopped = [
+        run for run in status.runs if run.on_tip and run.conclusion == "cancelled"
+    ]
+    newer = _unlisted_tip(history, branch, stopped, recent) if stopped else ""
+    if newer:
+        logging.info(
+            f"A push to {branch} cancelled the runs of {status.tip_sha[:8]}, which"
+            f" the commit listing still names as the tip: reading {newer[:8]} as"
+            " the tip."
+        )
+        status.tip_sha = newer
+        status.skipped_on_tip = []
+        status.runs = [replace(run, on_tip=False) for run in status.runs]
     return status
 
 

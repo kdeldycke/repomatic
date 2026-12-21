@@ -82,6 +82,7 @@
 - Fix `sync-workflow-pins` moving only the first package of an `npm install`, past the peer range that the next packages declare for it.
 - Fix `ci-status --wait` ending when a GitHub API call hits a connection reset, a network drop, a lost route, a failed DNS lookup, a timeout, an answer cut short or a proxy's `Bad Gateway`: it now polls again.
 - Fix `ci-status --wait` ending after three polls that GitHub rate-limits: it now waits until the limit lifts, then polls again.
+- Fix `ci-status` blocking on the jobs that a newer push cancelled, while GitHub's commit listing still names the commit under that push as the tip.
 - Fix `ci-status` failing with `HTTP 404` on a workflow file that the checkout holds but GitHub does not: it now skips that workflow.
 - Fix `fix-vulnerable-deps` bumping a package past its cooldown without fixing any of its advisories, like when uv keeps the vulnerable release for older Pythons.
 - Fix `repomatic audit` naming the wrong version for a Dependabot alert on a package locked at several versions, and listing an alert whose fix the lock already holds.

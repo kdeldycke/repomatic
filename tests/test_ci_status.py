@@ -528,6 +528,7 @@ def test_monitored_workflows_skips_unparsable_file(tmp_path):
 TIP_SHA = "a" * 40
 PARENT_SHA = "b" * 40
 STALE_SHA = "c" * 40
+NEWER_SHA = "d" * 40
 
 BAD_GATEWAY = (
     "HTTP 502: Server Error"
@@ -944,6 +945,46 @@ def test_read_ci_status_stops_at_a_cancelled_run():
     assert status.blocking == status.runs
     assert status.skipped_on_tip == []
     assert not _called(mock, PARENT_SHA)
+
+
+@pytest.mark.parametrize(
+    ("newer_run", "moved"),
+    (
+        pytest.param(
+            _run_entry(50, "tests.yaml", sha=NEWER_SHA), True, id="newer-push"
+        ),
+        pytest.param(
+            _run_entry(50, "tests.yaml", branch="v1.2.3", sha=NEWER_SHA),
+            False,
+            id="tag-run",
+        ),
+        pytest.param(
+            _run_entry(41, "tests.yaml", sha=NEWER_SHA), False, id="older-run"
+        ),
+        pytest.param(
+            _run_entry(50, "tests.yaml", sha=PARENT_SHA), False, id="listed-commit"
+        ),
+    ),
+)
+def test_read_ci_status_moves_past_a_tip_a_newer_push_cancelled(newer_run, moved):
+    """A run that a newer push cancelled does not block, though the history lags.
+
+    The commit listing can still name the commit under that push as the tip,
+    while the unfiltered run listing already holds a run of the new commit. A run
+    of a tag, an older run, or a run of a commit the history lists is not one.
+    """
+    runs_by_sha = {TIP_SHA: [_run_entry(42, "tests.yaml", conclusion="cancelled")]}
+    details = {42: _detail(TIP_SHA, CANCELLED_JOB, conclusion="cancelled")}
+    with patch(
+        "repomatic.github.gh.run_gh_command",
+        side_effect=_gh(
+            [TIP_SHA, PARENT_SHA], runs_by_sha, details=details, recent=[newer_run]
+        ),
+    ):
+        status = read_ci_status(["tests.yaml"], "main")
+    assert status.tip_sha == (NEWER_SHA if moved else TIP_SHA)
+    assert status.runs[0].on_tip is not moved
+    assert bool(status.blocking) is not moved
 
 
 def test_read_ci_status_reports_a_workflow_that_only_skipped():
