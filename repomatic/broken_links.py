@@ -409,14 +409,12 @@ def generate_markdown_report(
 
         table_rows = []
         for result in group_iter:
-            # Escape pipe characters in info to avoid breaking the table.
-            escaped_info = result.info.replace("|", "\\|")
             if source_url:
                 file_url = f"{source_url}/{result.filename}"
                 line_cell = f"[{result.lineno}]({file_url}?plain=1#L{result.lineno})"
             else:
                 line_cell = str(result.lineno)
-            table_rows.append((line_cell, result.uri, escaped_info))
+            table_rows.append((line_cell, result.uri, result.info))
         lines.extend((
             render_markdown_table(
                 ("Line", "URI", "Info"),

@@ -395,6 +395,20 @@ def test_render_detail_table_exact():
     assert _render_detail_table(rows) == expected
 
 
+def test_render_detail_table_keeps_a_piped_title_in_its_cell():
+    """A `|` in a title stays in the title cell, even inside a code span.
+
+    Left raw, it splits the title into extra cells, and GFM drops the link, the
+    last activity and the action off the end of the row.
+    """
+    row = _make_row(title="Pack `papaya | mango` crates")
+    assert _render_detail_table([row]).splitlines()[-1] == (
+        "| Pack `papaya \\| mango` crates"
+        " | [`fruits/apple#1`](https://example.com/apple/1)"
+        " | - | \U0001f515 Unsubscribed |"
+    )
+
+
 def test_render_detail_table_humanizes_timestamp():
     """A real timestamp renders a relative string, not the '-' placeholder."""
     row = _make_row(updated_at=datetime(2020, 1, 1, tzinfo=UTC))

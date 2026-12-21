@@ -14,7 +14,7 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Tests for the shared CSV helpers and the report outcome vocabulary."""
+"""Tests for the CSV helpers, the Markdown table renderer and report actions."""
 
 from __future__ import annotations
 
@@ -23,7 +23,13 @@ from pathlib import Path
 import pytest
 
 from repomatic.file_ops import write_if_changed
-from repomatic.tabular import ReportAction, read_csv, render_csv, write_csv
+from repomatic.tabular import (
+    ReportAction,
+    read_csv,
+    render_csv,
+    render_markdown_table,
+    write_csv,
+)
 
 REPO_ROOT = Path(__file__).parent.parent
 
@@ -132,6 +138,25 @@ def test_committed_stores_are_readable(relative):
     rendered = render_csv(columns, [[row[key] for key in columns] for row in rows])
     assert rendered == path.read_text(encoding="UTF-8"), (
         f"{relative} is not in canonical CSV form"
+    )
+
+
+def test_render_markdown_table_escapes_a_pipe_in_a_cell():
+    """Check a `|` in a cell cannot split it, inside a code span too.
+
+    GFM splits a row at every unescaped pipe and drops the cells past the
+    header's count, so a raw one pushes the cells after it out of the row.
+    """
+    table = render_markdown_table(
+        ("Basket | crate", "Count"),
+        [("Pack `papaya | mango` | pears", 2), ("Apricot", 12)],
+        align=("left", "right"),
+    )
+    assert table == (
+        "| Basket \\| crate | Count |\n"
+        "| :-- | --: |\n"
+        "| Pack `papaya \\| mango` \\| pears | 2 |\n"
+        "| Apricot | 12 |"
     )
 
 

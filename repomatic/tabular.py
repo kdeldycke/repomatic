@@ -113,9 +113,12 @@ def render_markdown_table(
     """Render a GitHub-flavored Markdown table.
 
     Cells are used as given: a caller wanting a code span, a link or an emoji
-    renders it into the cell first. Nothing is escaped, matching what every
-    report renderer did by hand before this existed: none of them ever feeds a
-    cell carrying a `|`.
+    renders it into the cell first. The one exception is `|`, which is escaped
+    to `\\|` in every cell. GFM splits a row at each unescaped pipe, even one
+    inside a code span, and drops the cells past the header's count. A cell
+    like `` Pack `papaya | mango` `` would otherwise push the cells after it
+    out of the row. The table parser removes the backslash before it parses
+    the inline markup, so the pipe renders as typed, inside a code span too.
 
     :param headers: Column titles, in order.
     :param rows: One sequence of cells per row, in the same order.
@@ -132,11 +135,18 @@ def render_markdown_table(
         for index in range(len(headers))
     ]
     lines = [
-        "| " + " | ".join(str(header) for header in headers) + " |",
+        "| " + " | ".join(_escape_cell(header) for header in headers) + " |",
         "| " + " | ".join(markers) + " |",
     ]
-    lines.extend("| " + " | ".join(str(cell) for cell in row) + " |" for row in rows)
+    lines.extend(
+        "| " + " | ".join(_escape_cell(cell) for cell in row) + " |" for row in rows
+    )
     return "\n".join(lines)
+
+
+def _escape_cell(cell: object) -> str:
+    """Render *cell* as text with each `|` escaped, so it cannot split the row."""
+    return str(cell).replace("|", "\\|")
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
