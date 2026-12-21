@@ -2544,19 +2544,29 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             standard library: fine for standalone scripts, but dependency imports then
             report `import-not-found`.
 
-            `uv run` provisions only the default dependency groups, so a module that
-            imports a dependency declared solely in a non-default group (`docs`,
-            `typing`, …) sees it as missing, and ty reports `import-not-found`. Either
-            move the dependency somewhere ty resolves, or allow the import:
+            The `lint-types` job syncs every extra and dependency group before it
+            runs ty. `uv run` provisions only the default groups, so sync the same
+            way before a local run. Otherwise ty reports `import-not-found` for each
+            module that imports a dependency of a non-default group (`docs`,
+            `typing`, …):
+
+            ```shell-session
+            $ uv sync --all-extras --all-groups
+            ```
+
+            Allow an import that no extra and no group declares, like an optional
+            one:
 
             ```toml
             [tool.ty]
-            analysis.allowed-unresolved-imports = ["the_docs_only_package.**"]
+            analysis.allowed-unresolved-imports = ["the_optional_package.**"]
             ```
 
             ty skips each code of a mypy-style `# type: ignore[code]` comment, so
             such a comment suppresses nothing: write `# ty: ignore[rule]` instead. A
-            bare `# type: ignore` still suppresses the whole line.
+            bare `# type: ignore` still suppresses the whole line. Drop the comment
+            where ty reports nothing: ty warns about an unused `# ty: ignore` as
+            `unused-ignore-comment`.
             """),
     ),
     "typos": ToolSpec(
