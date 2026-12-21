@@ -24,15 +24,14 @@ collapsible `<details>` block of workflow metadata, read from an injected
 module import-cycle-free: `Metadata` pulls in half the package).
 
 {func}`build_pr_body` and {func}`fit_github_body` keep a body within GitHub's
-size limit, and {func}`temp_body_file` hands it to `gh` as a file.
+size limit, and {func}`~repomatic.github.gh.temp_body_file` hands it to `gh` as
+a file.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-import tempfile
-from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -47,7 +46,7 @@ from .releases import release_review_steps
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping
+    from collections.abc import Callable, Mapping
 
     from ..config import Config
     from ..metadata.core import Metadata
@@ -248,30 +247,6 @@ def fit_github_body(body: str) -> str:
     if not trimmed:
         return tail.lstrip()
     return f"{trimmed}{tail}"
-
-
-@contextmanager
-def temp_body_file(body: str) -> Generator[Path, None, None]:
-    """Materialize a rendered body as a temporary file, then remove it.
-
-    The `gh` CLI takes a body only through `--body-file`, so every write path
-    against an issue or a pull request needs one on disk. Owning the temp file
-    at this layer keeps callers working in the currency they actually produce
-    (rendered markdown) instead of each repeating the same write / `try` /
-    `unlink` envelope.
-    """
-    with tempfile.NamedTemporaryFile(
-        mode="w",
-        suffix=".md",
-        delete=False,
-        encoding="UTF-8",
-    ) as handle:
-        handle.write(body)
-        path = Path(handle.name)
-    try:
-        yield path
-    finally:
-        path.unlink(missing_ok=True)
 
 
 def _arg_sources(

@@ -46,7 +46,7 @@ import logging
 from ..changelog import Changelog
 from ..release.binary import BINARY_ASSET_SUFFIXES, PYTHON_DIST_SUFFIXES
 from ..versions import DEV_SUFFIX_RE
-from .gh import gh_json, run_gh_command
+from .gh import gh_json, run_gh_command, temp_body_file
 from .release_sync import build_expected_body
 from .releases import edit_release_notes, upload_release_files
 
@@ -163,21 +163,22 @@ def sync_dev_release(
         # A draft targeting main stays mutable, so the workflow can upload
         # binaries and packages after creation, and immutable releases block
         # neither those uploads nor a later deletion.
-        run_gh_command([
-            "release",
-            "create",
-            tag,
-            "--draft",
-            "--prerelease",
-            "--target",
-            "main",
-            "--title",
-            version,
-            "--notes",
-            body,
-            "--repo",
-            repository,
-        ])
+        with temp_body_file(body) as notes_file:
+            run_gh_command([
+                "release",
+                "create",
+                tag,
+                "--draft",
+                "--prerelease",
+                "--target",
+                "main",
+                "--title",
+                version,
+                "--notes-file",
+                str(notes_file),
+                "--repo",
+                repository,
+            ])
         logging.info(f"Created dev draft pre-release {tag}.")
 
     if asset_dir is not None:

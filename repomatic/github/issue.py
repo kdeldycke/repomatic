@@ -37,8 +37,8 @@ from operator import itemgetter
 from typing import NamedTuple
 
 from ..metadata.core import Metadata
-from .gh import gh_json, parse_create_output, run_gh_command
-from .pr_body import fit_github_body, generate_pr_metadata_block, temp_body_file
+from .gh import gh_json, parse_create_output, run_gh_command, temp_body_file
+from .pr_body import fit_github_body, generate_pr_metadata_block
 from .threads import add_labels, repo_args, run_unlocking
 
 TYPE_CHECKING = False

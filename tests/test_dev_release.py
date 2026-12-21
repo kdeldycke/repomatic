@@ -35,6 +35,7 @@ from repomatic.github.dev_release import (
     sync_dev_release,
     upload_release_assets,
 )
+from tests.conftest import notes_file_text
 from tests.conftest import patch_gh as shared_patch_gh
 
 TYPE_CHECKING = False
@@ -296,13 +297,16 @@ def test_sync_dev_release_empty_body(tmp_path):
 
 def test_sync_dev_release_body_content(unreleased_changelog):
     """Verifies the release body includes changelog changes."""
+    notes: list[str] = []
+
+    def gh(args: list[str], **kwargs: Any) -> str | None:
+        if args[:2] != ["release", "create"]:
+            return json.dumps([])  # List releases for cleanup.
+        notes.append(notes_file_text(args))
+        return None
+
     with (
-        patch_gh(
-            side_effect=[
-                json.dumps([]),  # list releases for cleanup
-                None,  # create new release
-            ],
-        ) as mock_gh,
+        patch_gh(side_effect=gh) as mock_gh,
         patch("repomatic.github.dev_release.edit_release_notes") as mock_edit,
     ):
         sync_dev_release(
@@ -313,11 +317,10 @@ def test_sync_dev_release_body_content(unreleased_changelog):
         )
 
     mock_edit.assert_not_called()
-    # The create call's --notes argument should contain changes.
-    create_args = mock_gh.call_args_list[1][0][0]
-    notes_idx = create_args.index("--notes")
-    body = create_args[notes_idx + 1]
-    assert "New feature in progress." in body
+    assert mock_gh.call_count == 2
+    # The notes file of the create call should hold the changes.
+    assert len(notes) == 1
+    assert "New feature in progress." in notes[0]
 
 
 # --- cleanup_dev_releases() tests ---

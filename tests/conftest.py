@@ -679,6 +679,15 @@ def patch_gh(module: str, **mock_kwargs):
         yield mock_gh
 
 
+def notes_file_text(argv: list[str]) -> str:
+    """The release notes that a `gh release` argv passes with `--notes-file`.
+
+    The file lives only while the call runs: read it from inside the mocked
+    call, never after the call returns.
+    """
+    return Path(argv[argv.index("--notes-file") + 1]).read_text(encoding="UTF-8")
+
+
 def attribute_docstrings(body: list[ast.stmt]):
     """Yield `(line, owner, text)` for each attribute docstring in *body*.
 

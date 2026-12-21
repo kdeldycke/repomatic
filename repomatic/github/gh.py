@@ -43,7 +43,10 @@ import json
 import logging
 import os
 import re
+import tempfile
+from contextlib import contextmanager
 from functools import cache
+from pathlib import Path
 from subprocess import TimeoutExpired, run
 from time import sleep, time
 
@@ -53,7 +56,7 @@ from .status import with_status_annotation
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping, Sequence
+    from collections.abc import Generator, Iterator, Mapping, Sequence
     from subprocess import CompletedProcess
     from typing import Any
 
@@ -559,6 +562,32 @@ def run_gh_command(
         raise GhCommandError(message, stdout=process.stdout, stderr=stderr)
 
     return process.stdout
+
+
+@contextmanager
+def temp_body_file(body: str) -> Generator[Path, None, None]:
+    """Materialize a rendered body as a temporary file, then remove it.
+
+    Every write path hands its body to `gh` as a file: `--body-file` for an
+    issue or a pull request, `--notes-file` for a release. An inline body is one
+    argument, which Linux caps at 128 KiB: see
+    {data}`repomatic.github.outputs.MAX_STEP_OUTPUT_BYTES`. Owning the temp
+    file at this layer keeps callers working in the currency they actually
+    produce (rendered markdown) instead of each repeating the same write /
+    `try` / `unlink` envelope.
+    """
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        suffix=".md",
+        delete=False,
+        encoding="UTF-8",
+    ) as handle:
+        handle.write(body)
+        path = Path(handle.name)
+    try:
+        yield path
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def parse_create_output(output: str, kind: str) -> tuple[int, str]:

@@ -71,8 +71,14 @@ from ..git_ops import LeaseRejected
 from ..release.protocol import RELEASE_PR_BRANCH, VERSION_BUMP_BRANCHES, bump_branch
 from ..templating import PrTemplate, get_template_names
 from .event import get_default_branch
-from .gh import gh_api_pages, gh_json, parse_create_output, run_gh_command
-from .pr_body import fit_github_body, temp_body_file
+from .gh import (
+    gh_api_pages,
+    gh_json,
+    parse_create_output,
+    run_gh_command,
+    temp_body_file,
+)
+from .pr_body import fit_github_body
 from .threads import ThreadKind, add_labels, run_unlocking
 
 TYPE_CHECKING = False

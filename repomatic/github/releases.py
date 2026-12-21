@@ -30,16 +30,9 @@ arguments and failure contract: {func}`edit_release_notes`, the shared
 `gh release edit` path behind the dev pre-release sync
 ({mod}`repomatic.github.dev_release`) and the changelog-to-release-notes sync
 ({mod}`repomatic.github.release_sync`), {func}`create_release` behind the
-release draft, and {func}`upload_release_files` behind every asset upload.
-
-```{todo}
-Once {func}`repomatic.github.pr_body.temp_body_file` moves to a module below both
-`pr_body` and this one, pass the notes of {func}`create_release`,
-{func}`edit_release_notes` and {mod}`repomatic.github.dev_release` to `gh`
-through `--notes-file`. The helper cannot come from `pr_body`, which imports this
-module. An inline `--notes` body is one argument, which Linux caps at 128 KiB:
-see {data}`repomatic.github.outputs.MAX_STEP_OUTPUT_BYTES`.
-```
+release draft, and {func}`upload_release_files` behind every asset upload. Each
+writer hands its notes to `gh` through `--notes-file`, written by
+{func}`~repomatic.github.gh.temp_body_file`.
 """
 
 from __future__ import annotations
@@ -54,7 +47,7 @@ from ..git_ops import SHORT_SHA_LENGTH
 from ..http import FetchError, get_json
 from ..http import request as http_request
 from ..versions import parse_tag_version
-from .gh import GhCommandError, api_headers, run_gh_command
+from .gh import GhCommandError, api_headers, run_gh_command, temp_body_file
 from .urls import parse_github_repo
 
 TYPE_CHECKING = False
@@ -586,17 +579,26 @@ def edit_release_notes(
         transient failure is not an absence: a caller reading it as one would
         create a second release for the same tag.
     """
-    args = ["release", "edit", tag, "--repo", repository, "--notes", body]
-    if title:
-        args += ["--title", title]
-    try:
-        run_gh_command(args)
-    except GhCommandError as error:
-        if _is_missing_release(error):
-            logging.debug(f"No release carries {tag} in {repository}.")
-            return False
-        logging.warning(f"Could not edit the release notes of {tag}: {error}")
-        raise
+    with temp_body_file(body) as notes_file:
+        args = [
+            "release",
+            "edit",
+            tag,
+            "--repo",
+            repository,
+            "--notes-file",
+            str(notes_file),
+        ]
+        if title:
+            args += ["--title", title]
+        try:
+            run_gh_command(args)
+        except GhCommandError as error:
+            if _is_missing_release(error):
+                logging.debug(f"No release carries {tag} in {repository}.")
+                return False
+            logging.warning(f"Could not edit the release notes of {tag}: {error}")
+            raise
     return True
 
 
@@ -662,24 +664,25 @@ def create_release(
     if release_exists(tag, repository):
         logging.info(f"Release {tag} already exists, skipping creation.")
         return False
-    run_gh_command(
-        [
-            "release",
-            "create",
-            tag,
-            "--draft",
-            "--target",
-            target,
-            "--title",
-            tag,
-            "--repo",
-            repository,
-            "--notes",
-            notes,
-            *(str(path) for path in files),
-        ],
-        transfer=bool(files),
-    )
+    with temp_body_file(notes) as notes_file:
+        run_gh_command(
+            [
+                "release",
+                "create",
+                tag,
+                "--draft",
+                "--target",
+                target,
+                "--title",
+                tag,
+                "--repo",
+                repository,
+                "--notes-file",
+                str(notes_file),
+                *(str(path) for path in files),
+            ],
+            transfer=bool(files),
+        )
     logging.info(f"Created release draft {tag}.")
     return True
 

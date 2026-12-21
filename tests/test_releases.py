@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 from http.client import IncompleteRead
+from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import URLError
 
@@ -45,7 +46,7 @@ from repomatic.github.releases import (
     upload_release_files,
 )
 from repomatic.http import FetchError
-from tests.conftest import FakeResponse
+from tests.conftest import FakeResponse, notes_file_text
 
 
 def _release_payload(version: str, date: str = "2026-01-01") -> dict:
@@ -409,23 +410,29 @@ def test_fetch_github_release_notes_honors_tag_pattern():
 
 def test_edit_release_notes_success():
     """Edits an existing release, title included, and returns True."""
-    with patch("repomatic.github.releases.run_gh_command") as mock_gh:
+    notes: list[str] = []
+    with patch(
+        "repomatic.github.releases.run_gh_command",
+        side_effect=lambda args: notes.append(notes_file_text(args)),
+    ) as mock_gh:
         result = edit_release_notes(
             "v6.1.1.dev0", "user/repo", "body", title="6.1.1.dev0"
         )
 
     assert result is True
-    mock_gh.assert_called_once_with([
+    mock_gh.assert_called_once()
+    args = mock_gh.call_args.args[0]
+    assert args[:6] == [
         "release",
         "edit",
         "v6.1.1.dev0",
         "--repo",
         "user/repo",
-        "--notes",
-        "body",
-        "--title",
-        "6.1.1.dev0",
-    ])
+        "--notes-file",
+    ]
+    assert args[7:] == ["--title", "6.1.1.dev0"]
+    assert notes == ["body"]
+    assert not Path(args[6]).exists()
 
 
 def test_edit_release_notes_keeps_title():
@@ -505,15 +512,21 @@ def test_release_exists_raises_on_a_transient_failure():
 
 def test_create_release_creates_a_draft_with_its_assets(tmp_path):
     wheel = tmp_path / "papaya-1.2.3-py3-none-any.whl"
-    with patch(
-        "repomatic.github.releases.run_gh_command",
-        side_effect=[GhCommandError("release not found"), ""],
-    ) as mock_gh:
+    notes: list[str] = []
+
+    def gh(args: list[str], **kwargs: bool) -> str:
+        if args[:2] != ["release", "create"]:
+            raise GhCommandError("release not found")
+        notes.append(notes_file_text(args))
+        return ""
+
+    with patch("repomatic.github.releases.run_gh_command", side_effect=gh) as mock_gh:
         created = create_release(
             "v1.2.3", "user/repo", target="abc123", notes="Notes.", files=[wheel]
         )
     assert created is True
-    assert mock_gh.call_args.args[0] == [
+    args = mock_gh.call_args.args[0]
+    assert args[:11] == [
         "release",
         "create",
         "v1.2.3",
@@ -524,10 +537,11 @@ def test_create_release_creates_a_draft_with_its_assets(tmp_path):
         "v1.2.3",
         "--repo",
         "user/repo",
-        "--notes",
-        "Notes.",
-        str(wheel),
+        "--notes-file",
     ]
+    assert args[12:] == [str(wheel)]
+    assert notes == ["Notes."]
+    assert not Path(args[11]).exists()
     assert mock_gh.call_args.kwargs == {"transfer": True}
 
 

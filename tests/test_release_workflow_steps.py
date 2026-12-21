@@ -46,7 +46,13 @@ from repomatic.github.pr_body import PrContent
 from repomatic.github.threads import BOT_ISSUE_LABEL
 from repomatic.metadata.core import Metadata
 from repomatic.upstream import DEFAULT_REPO
-from tests.conftest import load_workflow, run_git, seed_commit, write_bundle
+from tests.conftest import (
+    load_workflow,
+    notes_file_text,
+    run_git,
+    seed_commit,
+    write_bundle,
+)
 
 REPO_ROOT = Path(__file__).parent.parent
 
@@ -274,14 +280,19 @@ def test_create_release_step(project):
     wheel.touch()
     step = find_step(ENGINE, "create-release", "Create GitHub release draft")
     argv = step_argv(step, {"CURRENT_VERSION": VERSION, "COMMIT": COMMIT})
+    notes: list[str] = []
 
-    with patch(
-        "repomatic.github.releases.run_gh_command",
-        side_effect=[GhCommandError("release not found"), ""],
-    ) as mock_gh:
+    def gh(args: list[str], **kwargs: bool) -> str:
+        if args[:2] != ["release", "create"]:
+            raise GhCommandError("release not found")
+        notes.append(notes_file_text(args))
+        return ""
+
+    with patch("repomatic.github.releases.run_gh_command", side_effect=gh) as mock_gh:
         result = invoke(argv)
 
     assert result.exit_code == 0, result.output
+    assert mock_gh.call_count == 2
     create = mock_gh.call_args.args[0]
     assert create[:8] == [
         "release",
@@ -293,9 +304,9 @@ def test_create_release_step(project):
         "--title",
         f"v{VERSION}",
     ]
-    notes = create[create.index("--notes") + 1]
-    assert "- Add a juicer." in notes
-    assert f"https://pypi.org/project/papaya/{VERSION}/" in notes
+    assert len(notes) == 1
+    assert "- Add a juicer." in notes[0]
+    assert f"https://pypi.org/project/papaya/{VERSION}/" in notes[0]
     assert create[-1] == str(wheel)
 
 
