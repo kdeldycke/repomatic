@@ -36,6 +36,7 @@
 - `repomatic init --delete-unmodified`, which the `sync-repomatic` job passes, now deletes a `dependabot.yml` that asks only for updates repomatic jobs run.
 - `repomatic init` now writes a new `[tool.*]` section at the place `pyproject-fmt` sorts it to, instead of after the last table.
 - `repomatic init` now seeds `[tool.ruff]`, `[tool.pytest]` and `[tool.coverage]` in the form `pyproject-fmt` writes, so `format-pyproject` leaves them unchanged.
+- `repomatic init` no longer prunes the files that `8.x` releases dropped: upgrade to `8.6.0` first to remove them.
 - The Dependabot step of `setup-guide` now stays open while `dependabot.yml` asks for an update that a repomatic job runs.
 - Generated callers of `changelog.yaml` and `labels.yaml` now cap the cache access of the workflow they call with `cache-mode: read`.
 - Jobs that use no cache, like the release jobs that hold a write scope, now set `cache-mode: none`, so GitHub gives them no cache token.

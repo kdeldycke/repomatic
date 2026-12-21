@@ -595,7 +595,7 @@ class RemovedAsset:
     removed_in: str
     """Bare package version that first stopped shipping the asset (like
     `7.11.0`). The test suite ties it to a section of the changelog, released or
-    in preparation, and fails on a tombstone older than the previous major
+    in preparation, and fails on a tombstone older than the current major
     release, which is due for removal."""
 
     hashes: tuple[str, ...] = ()
@@ -1007,83 +1007,13 @@ def _removed_workflow(
     )
 
 
-REMOVED_ASSETS: tuple[RemovedAsset, ...] = (
-    RemovedAsset(
-        "awesome-template",
-        ".github/pull_request_template.md",
-        "8.6.0",
-        (
-            "38daedfc5b013301b59a7f5ea8207c145e12d8b6cbb0d28c898352a31fc54dba",
-            "fe62276159cc9e2f21a866c9b996a8f7a2b2d6700d6005db6f98f05e0946f96d",
-            "6983297b54bcd42ed38c4a2a4d007fb92188efb1c9f38e5dae180184dcf39707",
-        ),
-        successor="outside link suggestions now go through the new-link issue form",
-    ),
-    RemovedAsset(
-        "publish-pypi-action",
-        ".github/actions/publish-pypi/action.yaml",
-        "8.4.0",
-        (
-            "ea9785adff820d8c3c716b892a1e5ce4cae394b760a4dbde1b5b3d1452aea1df",
-            "96c07890038649838fcb4251df424407c5bf5af8ead7015d97554c353567e6ca",
-            "a5aa3af65e1d12a182d6614fda2eb66ed025a2850f530c7a898be16c07a84f99",
-            "41138539ce5c6e329b441ed69048d9051bc39eed6e4a44d79e62f3e6b90b7d4c",
-            "5c66a3613d1b9b6d2c34e7e1fa0c6cce1c60c20154574dfa6070bdeb03d3af33",
-            "0b4262d0a8fa57faea6f39d89c9f0e192b2da90bb0d78fffdd0caecca65a2c32",
-            "6f6f71a2675508a1506bf6585dd0f7afb85d9631dc1336412689f737bd79c710",
-            "95a19bc413e105b1af707bf4329e8f328a14fef642428f64b20df4ee3179224d",
-            "03fcbe04c3d7d2d2d8c7628805dcaf9feed3d24d53acad17a9d4bb866269fa26",
-            "56924939412abc64ea9c478c2c6708296c5567c0d05832ce3899daa53f6bdb89",
-            "61b62c10ead394bb5887e75e6476de9f75fc8a9d1c5ad566da0ba9cca05e5607",
-            "e012195f4e3d48cd18a5f320c1fbc4c5533f3ef154ee9dc9fd34e06c03749635",
-            "9a814822e6e507ab707e7de527aca5ecb3cd9bf787c9f4f80aa054531e3eaa1b",
-            "a5ca9e4bdde0b89559ffb749f08427e3a0ead8494c4f8a6d357cacf9adb84ff3",
-            "0fee935486a03e62811202eed8ff54a4b17083a949170833017390d2e10d6ffa",
-            "e59478b19dc8a61674c777fced33691602e8dbc129a9434776a3db65d39179b6",
-            "eb4e394c163573c9ca92199cbd49ee9d15223b1d817a8340c07ff344fb26320d",
-            "d6b82ba7c14a5e787672930c89e12ce398ceaa51f6e11860d5e575e875c3cc27",
-            "8fba26a5f692d9842980864f16cee43ecab0623b7d9be45172013a689670fd5a",
-        ),
-        successor="release.yaml calls the upstream copy by its cross-repo ref",
-    ),
-    RemovedAsset(
-        "skills",
-        _skill_target("repomatic-audit"),
-        "8.1.0",
-        (
-            "ce94a912b86823711034d64401239c50e1876363da29077e78b1048e03986811",
-            "d086cf0405fa3cc98a0a3bb04bbb3e9961b8f594f5a0d5b676aabca40c653ea1",
-            "ca0953cbc2a0e8d01e6ed317727af78b043a7f1ae2bc1b9787e1f6c61d3e27f5",
-            "e95b6c8b8ae7d7997c0abc6728caad2e73288af36bf95b9e8055af341201dbd4",
-            "60bf43f9dfb7f064e851c066e99cff8ec7bf5cd31b229840d1da53e3fac86c62",
-            "243b2e71c5499c845d24bae85f991948026ac7f561ef15507559ff5688990b37",
-            "9f42d010c7930c7bcdf022463e3c252aa8f3c7b8d5e046a504d090c431710426",
-            "9ad2ecdedbcbc790b635775b2bf5ae35a4ce32851b54cdadd93f5290b44dc0d7",
-            "68a35406468ab70b80556798d93d25d4273cdac612bac17aa58dc1d0a1b6c358",
-            "63b527db547b0a36d73df14230d8ff59b874e3be952168abe41f8852dc9a7d7d",
-            "88927704e2aa8983d3f8b27c5eff6b759899cf5d67decc5f5fd52b8934ee4d67",
-            "b48c10aa62115c3ae22d1ff324631315aa1630427810f3cbf0d4d8215be47d95",
-            "e0b980a40dd7a13dc59703164757266842884b96e852c9ed4d074436a7097a1f",
-            "451feda5cd3ee24c107ab9ada143210d209b0c9f3c5cc6f89bdaeaa4e3ed367b",
-            "62f6e3cf75ef5a47a3b14838bf536a23c93f18687fa7a827b1ae3509eae3e0da",
-            "fda329756f0dbe1b862e3dde02c2a91a7e2f8a92a9bcaf1a1ec18ab7c00c0a1b",
-            "4884ea05cae9b294a29ad6dcaa23493682d68492127c38f6c4fbea33504e9bb3",
-            "77c4eaeab72f6bfb6874f792e286fffca8b16a05c9b328e5f01c66efbf326f3c",
-            "48afd1ff84dfea0a89cd532d5862fbdf05eb80befeda4c4af0ccc57876aae03c",
-            "494ae11fab6858286104cf2e8c2582946c59981a1807f55717876a651d6b773b",
-            "f6db0218084f26dadf182614185798a709d41991a3d54a598b4597465e9f4dac",
-        ),
-        owned_dir=_skill_dir("repomatic-audit"),
-        successor="folded into repomatic-upgrade",
-    ),
-    _removed_workflow("debug.yaml", "9.0.0"),
-)
+REMOVED_ASSETS: tuple[RemovedAsset, ...] = (_removed_workflow("debug.yaml", "9.0.0"),)
 """Tombstones for assets repomatic has dropped (see {class}`RemovedAsset`).
 
 `init` prunes orphaned copies of these from downstream repos. Ordered by
-`(component, target)`. A tombstone stays for the major releases a downstream
-repository may still upgrade from: the ones of assets dropped before `8.0.0`
-are gone.
+`(component, target)`. A tombstone stays until the next major release. A
+repository on an older major series upgrades to the last release of that series
+first: its `init` prunes what the series dropped.
 
 When you drop a bundled asset from {data}`COMPONENTS`, add an entry here so
 the removal propagates downstream on the next `init` instead of leaving an

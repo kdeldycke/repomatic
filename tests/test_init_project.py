@@ -5296,7 +5296,7 @@ def test_detect_removed_assets_reverses_the_awesome_template_url_rewrite(
 
 
 def test_detect_removed_assets_leaves_a_code_project_its_own_template(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A pull request template that no awesome list wrote is the repository's own.
 
@@ -5306,6 +5306,11 @@ def test_detect_removed_assets_leaves_a_code_project_its_own_template(
     awesome list stays an edited copy, for review.
     """
     rel = ".github/pull_request_template.md"
+    shipped = "Search https://github.com/kdeldycke/awesome-template/issues first.\n"
+    asset = RemovedAsset(
+        "awesome-template", rel, "1.0.0", (RemovedAsset.digest(shipped),)
+    )
+    monkeypatch.setattr("repomatic.init.removed_assets.REMOVED_ASSETS", (asset,))
     target = tmp_path / rel
     target.parent.mkdir(parents=True)
     target.write_text("## Recipe\n\nWhich fruit does it add?\n", encoding="UTF-8")
@@ -5494,9 +5499,9 @@ def test_removed_asset_digest_ignores_trailing_whitespace(variant: str):
 
 
 @pytest.mark.parametrize("asset", REMOVED_ASSETS, ids=lambda a: a.target)
-def test_removed_assets_are_from_this_major_line_or_the_last(asset: RemovedAsset):
-    """A tombstone older than the previous major release is pruned."""
-    assert Version(asset.removed_in) >= Version("8.0.0"), asset.removed_in
+def test_removed_assets_are_from_this_major_line(asset: RemovedAsset):
+    """A tombstone older than the current major release is pruned."""
+    assert Version(asset.removed_in) >= Version("9.0.0"), asset.removed_in
 
 
 def test_init_cli_delete_removed_modified_forces_deletion(
