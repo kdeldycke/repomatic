@@ -5,7 +5,7 @@
 > [!WARNING]
 > This version is **not released yet** and is under active development.
 
-- **Breaking:** Replace the `cloudflare-pages` site target with `cloudflare-workers`, which deploys the built site to a Cloudflare Worker with static assets. Move each site with the migration steps of the Cloudflare page.
+- **Breaking:** Replace the `cloudflare-pages` site target with `cloudflare-workers`, which deploys the built site to a Cloudflare Worker with static assets. Move each site by hand with the migration steps of the Cloudflare page.
 - **Breaking:** Rename `repomatic cloudflare-pages` to `repomatic cloudflare-workers`, which adds `--deploy` and drops `--apply`, `--check` and `--dump`.
 - **Breaking:** Rename `site.cloudflare-project` to `site.cloudflare-worker`, and `cloudflare-r2 --project` to `--worker`.
 - **Breaking:** Remove `site.cloudflare-compatibility-date`, `site.cloudflare-placement`, the `cloudflare-config-drift` job and the `wrangler-toml` check of `lint-repo`.

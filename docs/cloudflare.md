@@ -89,9 +89,9 @@ Create the replacement before revoking the incumbent, so no window exists where 
 
 ## Moving a site from Cloudflare Pages
 
-The runbook, run from the site's checkout once the `repomatic` upgrade pull request is merged. The CLI comes from the release being adopted, and the site can be down for a couple of hours: these are low-traffic documentation sites.
+The runbook, run from the site's checkout. No upgrade pull request opens for such a site: `repomatic` `9.0.0` rejects `site.deploy = "cloudflare-pages"`, and the releases before it reject `cloudflare-workers`. So the config edit of step 1 and the pin move of step 3 go in one commit. Until that commit, the `sync-repomatic` job of the site fails on every push, once the release clears the cooldown. The CLI comes from the release being adopted, and the site can be down for a couple of hours: these are low-traffic documentation sites.
 
-1. Edit the config: set `site.deploy = "cloudflare-workers"`, rename `site.cloudflare-project` to `site.cloudflare-worker`, and delete `site.cloudflare-compatibility-date` and `site.cloudflare-placement`, which the generated config replaces.
+1. Edit the config: set `site.deploy = "cloudflare-workers"`, rename `site.cloudflare-project` to `site.cloudflare-worker`, and delete `site.cloudflare-compatibility-date` and `site.cloudflare-placement`, which the generated config replaces. Do not push this edit alone: the workflows of the site still run the release that rejects it.
 
 2. From a `wrangler login` session, create the Worker:
 
@@ -103,7 +103,13 @@ The runbook, run from the site's checkout once the `repomatic` upgrade pull requ
 
    Then give the deploy token its new role. The short route edits the old *Cloudflare Pages → Edit* token in place, in the account's token list: delete its Pages policy, and add the role of [the token](#the-token). The secret keeps its value, so nothing is stored again, and step 9 has nothing to revoke. A new token takes `gh secret set CLOUDFLARE_API_TOKEN --repo {owner}/{repo}` instead.
 
-3. Merge the upgrade pull request and let the Docs run deploy the Worker. The Worker now serves the site at no public hostname yet.
+3. Move the pin by hand, with `init` of the release being adopted, `{version}`:
+
+   ```shell
+   uvx --exclude-newer '{minimum-release-age}' --exclude-newer-package repomatic=P0D 'repomatic=={version}' init --no-cooldown
+   ```
+
+   Commit its changes together with the config edit of step 1, and push. Let the Docs run deploy the Worker. The Worker now serves the site at no public hostname yet.
 
 4. Delete the Pages project, through the API. Cloudflare refuses to delete a project that holds more than 100 deployments (code `8000076`) or a custom domain (code `8000028`), so empty it first. Any credential holding *Cloudflare Pages → Edit* works, like the OAuth token of `wrangler login` ({func}`~repomatic.cloudflare.api.wrangler_config_paths` says where it lives), which expires an hour after the wrangler command that last refreshed it. Every path below starts with `/accounts/{account_id}/pages/projects/{project}`:
 
@@ -124,7 +130,7 @@ The runbook, run from the site's checkout once the `repomatic` upgrade pull requ
 
 A site under `site.path-prefix` deviates twice. It skips step 5, since the record of its host belongs to the site at the root. And before step 6, it deletes the Worker that holds the routes of the prefix, because `--attach-domain` stops with a message naming it otherwise. The attach then adds the routes `{domain}/{prefix}/*` and `{domain}/{prefix}` to the site's own Worker, which serves the prefix the nest step moved the tree into.
 
-A site deployed by its own workflow, not by the Docs workflow, takes another: its deploy command in that workflow changes from `wrangler pages deploy` to `repomatic cloudflare-workers --deploy`, any committed `wrangler.toml` is deleted, and the `repomatic` the workflow calls is repinned to the release that carries the Workers lane. Once every site of the account has moved, `wrangler pages project list` answers empty: that is the end state, and the last old *Cloudflare Pages → Edit* token is revoked with it.
+A site deployed by its own workflow, not by the Docs workflow, takes another: its deploy command in that workflow changes from `wrangler pages deploy` to `repomatic cloudflare-workers --deploy`, any committed `wrangler.toml` is deleted, and the `repomatic` the workflow calls is repinned to the release that carries the Workers lane, in the commit of step 3. Once every site of the account has moved, `wrangler pages project list` answers empty: that is the end state, and the last old *Cloudflare Pages → Edit* token is revoked with it.
 
 ## Files over 25 MiB
 
