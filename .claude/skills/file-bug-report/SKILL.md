@@ -21,6 +21,8 @@ A reply on an existing issue or pull request keeps the evidence rules, with a sh
 - Apply step 3 in full. Run every code example and paste its real output, and run each console session as a doctest. Test the oldest release the reply claims to support, and state that floor.
 - Write the draft outside the checkout, in the session's scratch directory, as `{repo}-{number}-reply.md`. A file at the repository root does not belong to the project, and a broad `git add` can stage it.
 - Keep the prose under 150 words. Code and quoted evidence do not count.
+- Open the draft with a reply of one or two sentences, ready to post as is. Hold it to the evidence rules: it keeps the one fact that reproduces the finding, and names where it ran, like the release or the browser.
+- Put the rest of the evidence below that reply: the console session, the diff, the links, a table or a reproducer. The user posts the short reply alone, so the maintainer speaks first, and keeps the rest for a follow-up when someone asks. A new report still carries all its evidence.
 
 The writing, rendering and code block rules below apply to replies too.
 

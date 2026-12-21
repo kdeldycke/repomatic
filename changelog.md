@@ -56,6 +56,7 @@
 - The bundled `awesome-triage` skill now rejects a GitHub project whose README or recent commits announce its retirement or a successor.
 - The bundled `brand-assets` skill now compares each re-exported PNG with its committed version, pixel by pixel.
 - The bundled `brand-assets` skill now embeds each picture of a contact sheet as a `data:` URI.
+- The bundled `file-bug-report` skill now opens each reply draft with one or two sentences ready to post, and keeps the evidence below them.
 - The bundled `repomatic-changelog` skill now reads the cycle from the freeze commit of a merged release whose tag does not exist yet.
 - The bundled `repomatic-changelog` skill gains an `archive` mode, which `repomatic-ship` runs on a major release to move the old major series to the changelog archive.
 - The bundled `repomatic-deps` skill now builds the docs at the floors of the `docs` group.
