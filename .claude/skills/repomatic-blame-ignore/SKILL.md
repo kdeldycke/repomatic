@@ -50,7 +50,9 @@ Build the list of candidates from three sources:
 
 Skip each candidate that the file already mentions. Then review each remaining one:
 
+- **Sort a long candidate list with parsers first.** A layout-only change leaves each file parsing to the same value: compare the Python AST and comments, the JSON, YAML or TOML data and comments, and the HTML of Markdown. Read the diffs that no parser covers, and a sample of the proven ones.
 - **Read the diff of each candidate.** Use `git show --stat {sha}`, then `git show {sha}`. For a large diff, read `git show --ignore-all-space {sha}` first: what remains is what a reader must check.
+- **Read a whitespace-only diff too.** Whitespace is content in a `.gitignore` pattern, like the trailing carriage returns of its `Icon` rule, in a Python, YAML or Markdown indent, and inside a string.
 - **Keep a commit whose changes are all layout.** Whitespace, line wraps, quote style, import order, trailing commas and sorted keys qualify.
 - **Leave out a commit that changes anything else.** A value, a name, a word of prose, a dependency or a configuration key disqualifies the whole commit.
 - **Leave out a commit when you cannot decide.** A missing entry costs a noisier blame. A wrong entry hides the real author of a line.
