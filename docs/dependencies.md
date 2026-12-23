@@ -234,6 +234,18 @@ The exemption also does not extend to what the exempted release pulls in: its ow
 
 To deliberately adopt a release that is still inside the cooldown (a feature migration to a just-published version, the counterpart to the security fix that `audit --fix` automates), add a freeze timestamp by hand: set it to the start of the second UTC day after the target version shipped (the same convention the automatic freezes follow), so `uv lock` resolves up to and including that release. Because the cutoff is a whole-day boundary, it holds a window rather than one exact version: a patch published between the target and that boundary (later the same day, or on the next calendar day) is adopted alongside the target on the next lock. To hold the target and reject even a same-day patch, set the cutoff to the exact upload instant plus a second instead of the day boundary. The hand-written entry is then managed like any other: `sync-uv-lock` prunes it automatically once the adopted version ages past `exclude-newer`. Do not keep one longer than that: a fixed timestamp replaces the window for its package, so uv resolves no release uploaded after it.
 
+A dependency that the repository's own maintainer publishes takes a `"0 day"` span instead, with the reason beside it:
+
+```toml
+[tool.uv]
+# apricot is published by this repository's own maintainer: the cooldown guards
+# against a compromised upstream, which does not apply here, and it otherwise
+# holds each release back a week from the one repository that consumes it.
+exclude-newer-package = { apricot = "0 day" }
+```
+
+The entry admits one release. `sync-uv-lock` rewrites the span as a freeze timestamp that holds the locked release, then prunes the entry once that release clears the window: add it again for the next release that must not wait. Declare it in `pyproject.toml`, not in the `uv.toml` of one machine, so a new clone resolves the same way and a diff shows the exemption.
+
 To run *unreleased* code while waiting for the next release, track the upstream branch with a `[tool.uv.sources]` git override and declare a `.dev` version floor naming the awaited release (like `mango>=2.1.0.dev0`). That pair is a managed idiom: the `sync-dep-sources` updater watches PyPI and, once a stable release satisfying the floor ships, opens a PR that drops the override, tightens the floor to the released version, and freezes the adoption through the cooldown, so the whole excursion ends without manual cleanup. While the wait lasts, the `Cooldown bypasses` table flags the package as `🚧 unreleased:` with a *needs release* expiry.
 
 For each `exclude-newer-package` entry, check:

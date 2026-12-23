@@ -521,6 +521,7 @@ None of these jobs read a label config committed to the repository, except the h
   print(repo_check_reference())
   ```
 - Runs on every repository, Python project or not. A check whose subject the repository lacks, like a package name or a Sphinx site, is skipped
+- A check that cannot read its subject is skipped too, on an `ℹ` line, and never fails the job. Several checks read a repository setting through an endpoint that needs a permission of `REPOMATIC_PAT`, like `Administration: Read-only`: when that call fails, the setting goes unchecked. Do not read a skipped check as a passing one. The `pat-permissions` check does fail on a token with a missing permission, and the issue of the [`setup-guide` job](#setup-guide-setup-guide) then gives the pre-filled link that makes the token again
 - Fetches the whole history in a repository that has a `.git-blame-ignore-revs` file, for the `blame-ignore-revs` check to look up each of its entries
 - **Skipped for**:
   - `prepare-release` branch
@@ -1063,6 +1064,14 @@ GitHub Actions and npm packages are pinned directly in YAML files:
 
 GitHub Actions are pinned to full commit SHAs, with the semver tag preserved as a trailing comment. The `sync-action-pins` updater reads the comment, fetches the latest release, and rewrites the `uses:` line with the new SHA. The `sync-workflow-pins` updater handles the npm and PyPI version literals.
 
+Give each tool that a workflow calls an exact version in a shape one of these updaters reads: a SHA-pinned `uses:` ref, a `uvx 'pkg==x.y.z'` or `--with 'pkg==x.y.z'` literal, an `npm install pkg@x.y.z` or `npx pkg@x.y.z` literal, the tag of `gh release download vX.Y.Z --repo owner/repo`, or the `version:` input of `astral-sh/setup-uv`. Three kinds of tool escape them:
+
+- A tool with no version resolves to the newest release on every run, outside the cooldown.
+- A tool that the runner image provides has no version in the repository for a job to bump. Use a pinned dependency that already does the same work.
+- A version literal in another shape looks maintained, and no job reads it. A `gh release download vX.Y.Z` with no `--repo` is the usual one. Where a pin cannot take a recognized shape, write a comment beside it that names who bumps it. A job that such a pin breaks stays red on every run, which teaches readers to ignore the red runs of its workflow.
+
+Write the tag of a release once. `sync-workflow-pins` rewrites that literal alone, so an asset name or a checksum lookup that repeats the version breaks on the next bump: match the asset with a glob.
+
 #### Cooldowns
 
 Every updater respects a cooldown, whether it runs inside `sync-deps` or on its own. `sync-action-pins`, `sync-workflow-pins`, and `sync-tool-versions` share [`minimum-release-age`](configuration.md#minimum-release-age) (default `"1 week"`): a release is only adopted once it has been public for at least that long, giving upstream time to yank a bad cut. uv's `--exclude-newer` is its counterpart guarding `sync-uv-lock`, and `sync-dep-sources` adopts a fresh release through that same window with an explicit `exclude-newer-package` freeze.
@@ -1085,6 +1094,14 @@ The cooldowns above gate what gets *written into a pin or a lockfile*. A separat
 
 The block sits at workflow level rather than on each job or each command because the gap it closes is the command nobody thought to protect: a debugging step, a one-off experiment, a job added next year. Its window is a literal rather than a `metadata` job output, since a workflow-level `env:` block cannot reference `needs`, and the `metadata` job itself runs `uvx` to compute its outputs. `tests/test_workflows.py` holds that literal equal to [`minimum-release-age`](configuration.md#minimum-release-age).
 
+uv takes the window as a friendly duration (`1 week`), an ISO 8601 span (`P7D`) or an absolute date. npm counts whole days and needs `11.10.0` or newer: an older npm ignores the setting without an error. A knob with such a version floor needs a floor check beside it, so `repomatic run` reads the version of the npm that installs a tool, and warns when the cooldown does not apply.
+
+A client of a live registry with no cooldown knob gets no floating version range. Pin an exact version that a cooldown-gated updater already vetted, or route the install through a client that has a knob. [meta-package-manager's inventory](https://kdeldycke.github.io/meta-package-manager/cooldown.html#supported-managers) lists the clients that have one, and they keep gaining it: `pip` got `--uploaded-prior-to` in `26.1`, and `pipx` inherits it from the pip inside each environment it manages.
+
+A cooldown is not a hash. A cooldown proves that a version has been public long enough for a compromise to show. A pin proves that everyone resolves the same version. A checksum proves that the bytes are the ones that version shipped. A tree that `uvx` resolves has the cooldown and no checksum, because a `uvx` environment has no lockfile: `uv.lock` is the only place where a Python dependency is pinned by hash.
+
+A resolution that the cooldown filtered is not a dependency conflict, and no exit code tells the two apart. Read the `hint:` line of a uv `No solution found` error first: it names the filtered package, the cutoff it hit and the version uv would otherwise pick. The cooldown can also hold back the release that fixes a bug, so compare the version that resolved against the newest release before you trace the bug into the dependency.
+
 Five installs opt out, each as narrowly as it can:
 
 | Install                                    | Scope       | Why                                                                                                                                                                                                                                                                                                                             |
@@ -1095,9 +1112,13 @@ Five installs opt out, each as narrowly as it can:
 | A dependency its own maintainer publishes  | One package | The cooldown guards against a compromised upstream, which does not apply when the publisher and the consumer are one person. A zero-span `exclude-newer-package` entry admits one release: `sync-uv-lock` freezes the span to a date, then prunes the entry once that release clears the window.                                |
 | The `test-package-install` job             | One job     | Its subject *is* the fresh release, so a cooldown makes the question it answers unanswerable. It holds no secrets and inherits `permissions: {}`.                                                                                                                                                                               |
 
-The handful of `apt-get install` steps are not a sixth exemption: a distro archive is not a live registry. It is frozen at release and moves only through the distribution's own staging, so the delay a cooldown adds is already built in one layer down, and a distro version string names the maintainer's build rather than an upstream publish date, leaving a publish-date filter nothing to filter on. [meta-package-manager's inventory](https://kdeldycke.github.io/meta-package-manager/cooldown.html#supported-managers) marks these managers N/A rather than unsupported for that reason. A third-party repository added by hand (a PPA, a vendor `.repo` file) is the real exception, since it is a single-publisher registry with none of that staging behind it.
+A consuming repository holds its own exemptions to the same rule, and usually has none. Each one carries a comment that names what breaks without it, at the narrowest scope that still works: a package before a job, a job before a workflow.
+
+The handful of `apt-get install` steps are not a sixth exemption: a distro archive is not a live registry. It is frozen at release and moves only through the distribution's own staging, so the delay a cooldown adds is already built in one layer down, and a distro version string names the maintainer's build rather than an upstream publish date, leaving a publish-date filter nothing to filter on. [meta-package-manager's inventory](https://kdeldycke.github.io/meta-package-manager/cooldown.html#supported-managers) marks these managers N/A rather than unsupported for that reason. A third-party repository added by hand (a PPA, a vendor `.repo` file) is the real exception, since it is a single-publisher registry with none of that staging behind it: pin the version there, or fetch an artifact with a checksum.
 
 Each of those steps refreshes the Ubuntu archive alone, with `apt-get update -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-`. The runner image also ships third-party sources, like `packages.microsoft.com`, and a fault in one of them would otherwise fail a job that installs nothing from it.
+
+Prefer the [tool registry](tool-runner.md) to `apt-get` when both can supply a binary: the registry version is pinned, verified against a checksum, and the same on every runner and every developer machine. For a tool that a plugin shells out to, declare it in the `path_tools` of the plugin's host, as `mdformat` does for `shfmt`. Write the calls that remain with `apt-get`, which the `apt(8)` man page prefers to `apt` in a script, and with `--no-install-recommends`. Then name each package that the dropped Recommends provided.
 
 #### Tagged workflow URLs
 
