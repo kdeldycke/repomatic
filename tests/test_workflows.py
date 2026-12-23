@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import Any
@@ -26,8 +27,10 @@ from typing import Any
 import pytest
 import tomlrt
 import yaml
+from click_extra.testing import CliRunner
 
 from repomatic.claude_plugin import ARCHIVE_NAME
+from repomatic.cli.main import COMMANDS, repomatic
 from repomatic.components import (
     ALL_WORKFLOW_FILES,
     COMPONENTS,
@@ -2709,6 +2712,112 @@ def test_checkout_precedes_artifact_download(workflow_name: str, job_name: str) 
         f"{workflow_name} ({job_name}): downloads a run artifact before "
         "`actions/checkout`, which then deletes it. Move the checkout above "
         "the download."
+    )
+
+
+def _scan_job_steps() -> list[dict[str, Any]]:
+    """The steps of the `scan-virustotal` job of the release engine, in order."""
+    job = load_workflow("_release-engine.yaml")["jobs"]["scan-virustotal"]
+    steps: list[dict[str, Any]] = job["steps"]
+    return steps
+
+
+def _split_checkouts(
+    steps: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split the checkout steps of a job by where they put the repository.
+
+    :return: The checkouts of the workspace root, which take no `path`, then the
+        checkouts beside it, which take one.
+    """
+    checkouts = [
+        step
+        for step in steps
+        if str(step.get("uses", "")).startswith("actions/checkout@")
+    ]
+    roots = [step for step in checkouts if "path" not in (step.get("with") or {})]
+    beside = [step for step in checkouts if "path" in (step.get("with") or {})]
+    return roots, beside
+
+
+def _cli_arguments(command: str) -> list[str] | None:
+    """The arguments a `run:` command gives `repomatic`, `None` if it never calls it.
+
+    Reads both spellings of the invocation: the `uv run -- repomatic` of this
+    repository, and the `uvx 'repomatic==1.2.3'` that the release freeze writes.
+    """
+    tokens = shlex.split(command)
+    for index, token in enumerate(tokens):
+        if token == UPSTREAM_PACKAGE or token.startswith(f"{UPSTREAM_PACKAGE}=="):
+            return tokens[index + 1 :]
+    return None
+
+
+def test_scan_job_reads_the_configuration_of_its_code(tmp_path, monkeypatch):
+    """Each CLI step of the scan job reads the configuration checkout, never the tip.
+
+    The job checks out the default branch tip for its pull request. A commit can
+    reach that tip during the release and set a `[tool.repomatic]` value that only
+    a later release accepts. A step that reads the tip then fails validation
+    before it scans anything. Here the tip sets a `site.deploy` target that no
+    release knows, and each step must still load its configuration.
+
+    The `repomatic` group loads the configuration before the body of any command
+    runs. So `sync-binaries`, which stops once it reads `binaries.sync`, stands in
+    for the command of each step, with the group options of that step.
+    """
+    steps = _scan_job_steps()
+    _, configs = _split_checkouts(steps)
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.repomatic]\nsite.deploy = "papaya-pages"\n', encoding="UTF-8"
+    )
+    for step in configs:
+        config_dir = tmp_path / step["with"]["path"]
+        config_dir.mkdir()
+        (config_dir / "pyproject.toml").write_text(
+            "[tool.repomatic]\nbinaries.sync = false\n", encoding="UTF-8"
+        )
+    invocations = [
+        arguments
+        for step in steps
+        if (arguments := _cli_arguments(step.get("run") or "")) is not None
+    ]
+    assert invocations, "The scan job runs no repomatic command."
+    monkeypatch.chdir(tmp_path)
+
+    for arguments in invocations:
+        index = next(i for i, token in enumerate(arguments) if token in COMMANDS)
+        result = CliRunner().invoke(
+            repomatic, [*arguments[:index], "sync-binaries", "--repo", "orchard/papaya"]
+        )
+        assert result.exit_code == 0, (
+            f"`repomatic {shlex.join(arguments[: index + 1])}` reads the "
+            f"configuration of the default branch tip:\n{result.output}"
+        )
+
+
+def test_scan_job_configuration_checkout_takes_the_commit_of_its_code():
+    """The configuration checkout of the scan job takes the commit whose code runs.
+
+    Downstream, the workflow of `github.sha` pins the release that runs, so the
+    `pyproject.toml` of that commit is the one written for that release. In this
+    repository, the unfrozen `uv run` runs the source of the default branch tip.
+    That code can reject a value that `github.sha` still sets, like a
+    `site.deploy` target that a later commit retired. So upstream, the checkout
+    takes the commit of the tip checkout.
+    """
+    tips, configs = _split_checkouts(_scan_job_steps())
+
+    assert len(tips) == 1 and len(configs) == 1, (
+        "The scan job needs one checkout of the default branch tip and one "
+        f"checkout of its configuration, with a `path`: found {len(tips)} and "
+        f"{len(configs)}."
+    )
+    tip, config = tips[0], configs[0]
+    assert tip["with"]["ref"] == "${{ github.event.repository.default_branch }}"
+    assert config["with"]["ref"] == (
+        f"${{{{ github.repository == '{DEFAULT_REPO}'"
+        f" && steps.{tip['id']}.outputs.commit || github.sha }}}}"
     )
 
 

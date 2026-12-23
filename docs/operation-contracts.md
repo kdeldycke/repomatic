@@ -133,6 +133,7 @@ Every `scan-*` operation submits release artifacts to an external analysis servi
 - Idempotent: re-running a scan upserts result records (no duplicate snapshots), and regenerating the catalog is convergent.
 - The recording only ever touches generated data files (scan history CSV, catalog CSV, generated page), never user-authored content.
 - **The accrual survives an unmerged pull request.** A run restores its scan history from its own branch before appending, so records awaiting review are added to rather than replaced. See [§ Scanning accumulates in one pull request](#scanning-accumulates-in-one-pull-request).
+- **The CLI reads the configuration written for the code that runs.** The job checks out the default branch tip for its pull request. A commit can reach that tip during the release and set a `[tool.repomatic]` value that only a later release accepts. Each command would then fail when it loads its configuration. A second checkout puts the `pyproject.toml` of the commit whose code runs beside the tip. Each command reads that file through `--config`. Downstream, that commit is `github.sha`, whose workflow pins the release for every cell of the matrix. In `kdeldycke/repomatic` itself, `uv run` runs the source of the tip, so the second checkout takes the commit of the tip.
 
 ### Scanning accumulates in one pull request
 
@@ -148,7 +149,7 @@ What makes that affordable is what the history is *for*. A detection count is a 
 
 The mechanism is the one [§ Sampling accumulates in one pull request](#sampling-accumulates-in-one-pull-request) uses, through the same {func}`repomatic.github.pr.carry_pr_branch_paths`. Only the scan history accrues, so only it is carried: the catalog CSV is regenerated wholesale from the GitHub Releases API and the page renders from those two, so both converge on their own from the restored history.
 
-Two details the release lane adds. The publishing step names its paths with `--add-path`, because the job downloads the release binaries into its own checkout and that directory must not ride along. And `max-parallel: 1` on the matrix is what serializes the carry-append-publish cycle across a multi-release run: raising it would drop whichever cell published first.
+Two details the release lane adds. The publishing step names its paths with `--add-path`, because the job writes two folders into its own checkout that must not ride along: the release binaries it downloads, and the configuration checkout. And `max-parallel: 1` on the matrix is what serializes the carry-append-publish cycle across a multi-release run: raising it would drop whichever cell published first.
 
 ```{note}
 Merging the pull request while a release is running does not fail the cell. If the merge deletes the branch after `pr-sync` read its tip, the `--force-with-lease` push loses its lease, and `pr-sync` pushes the branch again instead of failing. The new pull request sits on the base read before the merge, so it can conflict with the default branch until the next run rebuilds it.

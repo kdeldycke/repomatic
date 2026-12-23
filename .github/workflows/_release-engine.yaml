@@ -695,12 +695,26 @@ jobs:
           HAS_KEY: ${{ secrets.VIRUSTOTAL_API_KEY && 'true' || '' }}
         run: echo "has_key=${HAS_KEY}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: default-branch
         if: steps.vt-key.outputs.has_key
         with:
           # Scan records and the binaries page are built on top of the default
           # branch tip, not the release commit, so the pull request opens
           # against a branch rather than a detached `HEAD`.
           ref: ${{ github.event.repository.default_branch }}
+      - name: Check out the configuration that the CLI reads
+        # The CLI steps below read [tool.repomatic] from this checkout, not from the default branch tip: a commit that
+        # reaches the tip during the release can set a value that only a later release accepts. This checkout takes the
+        # commit whose code runs: downstream, `github.sha`, whose workflow pins the release; upstream, the tip, whose
+        # source `uv run` runs. See docs/operation-contracts.md § Scan job contract.
+        if: steps.vt-key.outputs.has_key
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && steps.default-branch.outputs.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: steps.vt-key.outputs.has_key
         with:
@@ -715,7 +729,8 @@ jobs:
           VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
           CURRENT_VERSION: ${{ matrix.current_version }}
         run: >
-          uv --no-progress run --frozen -- repomatic scan-virustotal
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml scan-virustotal
           --tag "v${CURRENT_VERSION}"
           --download
           --repo "${{ github.repository }}"
@@ -733,7 +748,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          uv --no-progress run --frozen -- repomatic sync-binaries
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml sync-binaries
           --repo "${{ github.repository }}"
           --page docs/binaries.md
           --records docs/assets/virustotal-scans.csv
@@ -749,7 +765,7 @@ jobs:
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
         run: >
           uv --no-progress run --frozen -- repomatic
-          pr-sync --template scan-virustotal
+          --config .cli-config/pyproject.toml pr-sync --template scan-virustotal
           --add-path docs/binaries.md
           --add-path docs/assets/binaries.csv
           --add-path docs/assets/virustotal-scans.csv
