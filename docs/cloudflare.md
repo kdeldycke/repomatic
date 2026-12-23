@@ -136,20 +136,20 @@ The runbook, run from the site's checkout. No upgrade pull request opens for suc
 
    Commit its changes together with the config edit of step 1, and push. Let the Docs run deploy the Worker. The Worker now serves the site at no public hostname yet. A Docs run that deploys before step 2 fails with `No access to the specified resource` on `…/workers/scripts/{worker}/deployments`. Rerun its failed jobs once step 2 is done: `gh run rerun {run-id} --failed --repo {owner}/{repo}`.
 
-4. Delete the Pages project, through the API. Cloudflare refuses to delete a project that holds more than 100 deployments (code `8000076`) or a custom domain (code `8000028`), so empty it first. Any credential holding *Cloudflare Pages → Edit* works, like the OAuth token of `wrangler login` ({func}`~repomatic.cloudflare.api.wrangler_config_paths` says where it lives), which expires an hour after the wrangler command that last refreshed it. Every path below starts with `/accounts/{account_id}/pages/projects/{project}`:
+4. Delete the Pages project, through the API. Cloudflare refuses to delete a project that holds more than 100 deployments (code `8000076`) or a custom domain (code `8000028`), so empty it first. Any credential holding *Cloudflare Pages → Edit* works, like the OAuth token of `wrangler login` ({func}`~repomatic.cloudflare.api.wrangler_config_paths` says where it lives), which expires an hour after the wrangler command that last refreshed it, like `wrangler whoami`. Every path below starts with `/accounts/{account_id}/pages/projects/{project}`:
 
    1. `GET` the project, and keep its `canonical_deployment.id`: the production deployment.
    2. `GET …/deployments?per_page=25`, then `DELETE …/deployments/{id}?force=true` for each one but production. Repeat until production is the last one. The site serves meanwhile. The [known issues](https://developers.cloudflare.com/pages/platform/known-issues/) page of Cloudflare holds scripts for this loop.
-   3. `DELETE …/domains/{domain}` for each custom domain that `GET …/domains` lists. From this call on, the site is down.
+   3. `DELETE …/domains/{domain}` for each custom domain that `GET …/domains` lists. From this call on, the site is down: it answers `403` with `error code: 1014`.
    4. `DELETE` the project.
 
-5. Delete the record that the Pages setup left on the hostname, a proxied `CNAME` to `{project}.pages.dev`, in the DNS settings of the zone. The attach cannot replace it: Cloudflare refuses with code `100117` whatever the override flags ask, and a `wrangler login` session cannot read DNS records to name it.
+5. Delete the record that the Pages setup left on the hostname, a proxied `CNAME` to `{project}.pages.dev`, in the DNS settings of the zone. The attach cannot replace it: Cloudflare refuses with code `100117` whatever the override flags ask, and a `wrangler login` session cannot read DNS records to name it. Until step 6, the site then answers `530` with `error code: 1016`.
 
-6. Attach the domain: `repomatic cloudflare-workers --attach-domain {domain}`. The site comes back within minutes.
+6. Attach the domain from the `wrangler login` session, since the deploy token cannot change a custom domain: `repomatic cloudflare-workers --attach-domain {domain}`. The site comes back within minutes.
 
-7. Turn on **Always Use HTTPS** for the zone, if it is off. Without it, the custom domain of a Worker answers plain HTTP with the page itself.
+7. Turn on **Always Use HTTPS** for the zone, on the **Edge Certificates** page of **SSL/TLS**, if it is off. Without it, the custom domain of a Worker answers plain HTTP with the page itself.
 
-8. Check the URLs that must survive: the home page over `http://` (it must redirect to HTTPS), a deep page, a legacy `.html` link, a legacy `github.io` link, a missing page (it must serve `404.html` with status `404`), and one `_redirects` rule each. Then run `lint-repo`.
+8. Check the URLs that must survive: the home page over `http://` (it must redirect to HTTPS), a deep page, a legacy `.html` link, a legacy `github.io` link, a missing page (it must serve `404.html` with status `404`), and one `_redirects` rule each. Then run `lint-repo`. A probe on Python's `urllib` must send its own `User-Agent`: Cloudflare answers the default one with `403` and `error code: 1010`, and serves the page to the agents of `curl` and `repomatic`.
 
 9. Revoke the old *Cloudflare Pages → Edit* token, unless step 2 edited it in place.
 

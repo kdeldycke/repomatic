@@ -29,6 +29,7 @@
 - Document why the Workers lane builds each site in GitHub Actions, and what Workers Builds would change.
 - Document the rerun that recovers a Docs deploy run before the token edit, and where the token form lists the Workers role.
 - Document that a new Worker can take the name of a Pages project that still exists.
+- Document the error codes a site answers during its move to Workers, and the credential that attaches its domain.
 
 ## [`9.0.0` (2026-12-22)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v9.0.0)
 
