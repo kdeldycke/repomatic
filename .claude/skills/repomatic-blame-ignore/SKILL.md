@@ -55,6 +55,7 @@ Skip each candidate that the file already mentions. Then review each remaining o
 - **Read a whitespace-only diff too.** Whitespace is content in a `.gitignore` pattern, like the trailing carriage returns of its `Icon` rule, in a Python, YAML or Markdown indent, and inside a string.
 - **Keep a commit whose changes are all layout.** Whitespace, line wraps, quote style, import order, trailing commas and sorted keys qualify.
 - **Leave out a commit that changes anything else.** A value, a name, a word of prose, a dependency or a configuration key disqualifies the whole commit.
+- **Leave out a commit that changes only binary files.** `git blame` does not read them, so the `sync-blame-ignore-revs` job skips the `format-images` pull requests too.
 - **Leave out a commit when you cannot decide.** A missing entry costs a noisier blame. A wrong entry hides the real author of a line.
 
 ### Step 3: write the entries

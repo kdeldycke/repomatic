@@ -11,6 +11,8 @@
 - Add to the `sphinx-docs` agent a warning that the `replacements` extension turns `(c)`, `(r)` and `(tm)` into symbols.
 - Add to the `sphinx-docs` agent how a CLI that does not use Click renders its help live with `{python:run}`.
 - Add to the `sphinx-docs` agent the doctest pattern that runs the `pycon` examples of a readme and of the docs pages.
+- Add to the `repomatic-upgrade` skill that a hand pin move commits the fix of each value the release rejects.
+- Add to the `repomatic-blame-ignore` skill that a commit changing only binary files stays out of the list.
 - The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill when the session has it.
 - `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
 - The error for `site.deploy = "cloudflare-pages"` now links the runbook that moves a site to Cloudflare Workers.
@@ -22,6 +24,8 @@
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
 - Document that only an `include` entry keeps `[tool.lychee]` in sync outside awesome-list repositories.
 - Document why the Workers lane builds each site in GitHub Actions, and what Workers Builds would change.
+- Document the rerun that recovers a Docs deploy run before the token edit, and where the token form lists the Workers role.
+- Document that a new Worker can take the name of a Pages project that still exists.
 
 ## [`9.0.0` (2026-12-22)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v9.0.0)
 

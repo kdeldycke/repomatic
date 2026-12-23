@@ -51,6 +51,7 @@ $ uvx --no-progress --exclude-newer '{window}' --exclude-newer-package repomatic
 - **Regenerate, never search and replace the version.** A generator change, like a new job permission or a reshaped trigger, then arrives with the pin and not one release late.
 - **Pass `--no-cooldown`.** Without it, `init` holds the pin back while the release is inside the window, and writes or deletes no file. `init --upgrade` cannot do this job: it skips a release inside the window, and it takes no components.
 - **Name each component.** A bare `init` also writes whatever else is in scope, like a labels config or a changelog, and a bare `workflows` selector bypasses the scope gates. Name each tool config to sync again too, like `typos`: workflows alone leave those sections one release behind.
+- **Fix each value the release rejects, and commit the fix with the pin move.** `init` names such a value in a `Configuration validation error`, then exits `1` and writes no file. A pin move pushed without the fix fails every workflow at `show-metadata`.
 - **Close the pull request of a renamed autofix job.** Its branch stays open, attached to a job that no longer exists.
 
 Then run the two passes below on the result.
