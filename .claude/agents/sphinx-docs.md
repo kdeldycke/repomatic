@@ -285,6 +285,7 @@ extensions = [
     # UI/UX add-ons.
     "sphinx_copybutton",
     "sphinx_design",
+    "sphinx_sitemap",
     "sphinxext.opengraph",
     # MyST and live CLI rendering.
     "myst_parser",
@@ -324,7 +325,7 @@ The `myst_enable_extensions` this lineage draws from, alphabetized. Enable one o
 - `colon_fence` — enables `:::`-delimited directives. This lineage prefers backtick fences: an `mdformat` run outside `repomatic run` escapes a colon fence (see § MyST docstrings and admonitions). Enable it only when a project genuinely uses `:::` syntax.
 - `deflist`
 - `fieldlist`
-- `replacements`
+- `replacements`: turns `(c)`, `(r)` and `(tm)` in prose into ©, ® and ™, a list label like `(c)` included. Write such a label with digits, like `(1)`, or in a code span. `mdformat` `1.0.0` removes a backslash escape, so do not use one.
 - `smartquotes`
 - `strikethrough` — `~~text~~`. Triggers `myst.strikethrough` warnings when building non-HTML; suppress those (see § `suppress_warnings` governance) rather than dropping the extension.
 - `substitution`
@@ -398,6 +399,8 @@ Mechanical safeguards:
 
 - A canary test asserting the `{click:tree}` block is present in the page. Per-command coverage is by construction; Sphinx fails the build if the CLI won't import.
 
+**A CLI that does not use Click renders its help with `{python:run}`.** The `{click:*}` directives read a Click command, so they cannot document an `argparse` CLI. Expose the parser from a factory function, import it in the block, and print `format_help()`. Call the parser in process, never through a subprocess. Set `COLUMNS` before the call, since `argparse` wraps at the width of the build host. When the prose names an option, assert that the help contains it. `extra-platforms` shows the factory and the `COLUMNS` pin in its `docs/cli.md` and `docs/install.md`.
+
 ### Man pages emitted from the live command tree
 
 Projects that ship a CLI can emit roff man pages from the same command tree on every HTML build, via `click_extra.sphinx`'s man-page hook (a no-op until configured):
@@ -423,7 +426,7 @@ Hand-written, but with a strict structure that downstream projects should mirror
 
 2. **Quick start** section: the minimum command to bootstrap a project (typically a `uvx` one-liner) followed by a single sentence on what happens next. No setup detail, no exception lists — those belong in a separate getting-started page. A tool bound to one platform, like macOS on Apple silicon, puts a `## Requirements` section before it.
 
-3. **Try it now** tab-set with three tabs: `Latest release`, `Specific version`, `Development version`. The Latest release tab pairs the `uvx` command with a `{click:run}` block rendering live `--help` so visitors can preview the CLI without opening a terminal. The other two tabs stay as `shell-session` because they're about how to invoke `uvx`, not what the help looks like. An optional fourth `Local version` tab (`uvx --from file:///path/to/checkout -- <cli>`) helps maintainers exercise a working tree; it stays `shell-session` too.
+3. **Try it now** tab-set with three tabs: `Latest release`, `Specific version`, `Development version`. The Latest release tab pairs the `uvx` command with a `{click:run}` block rendering live `--help` so visitors can preview the CLI without opening a terminal. A CLI that does not use Click puts the `{python:run}` block of § Recipes › `cli.md` there instead. The other two tabs stay as `shell-session` because they're about how to invoke `uvx`, not what the help looks like. An optional fourth `Local version` tab (`uvx --from file:///path/to/checkout -- <cli>`) helps maintainers exercise a working tree; it stays `shell-session` too.
 
 4. **Installation methods** tab-set with one tab per package manager that actually distributes the package. Order: `uv`, `pip`, `pipx`, then everything else alphabetized (Arch Linux, Homebrew, Nix, etc.). Each tab leads with a one-sentence pointer to the upstream installer's docs and shows a single install command. `uv tool install` (or `uv pip install`) is the primary command; alternative installers may appear as secondary options but never replace `uv` as the default. If a project ships extras, render them as a `{list-table}` only when there are 3 or more — for 1-2 extras, an inline `uv pip install pkg[extra]` line is clearer.
 
@@ -743,12 +746,13 @@ Theme assets and OpenGraph:
 
 ## Sphinx tests
 
-The build itself is the strongest test: `sphinx-build -W` fails on missing references, a `{click:run}` block that raises, and unresolved typehints. Beyond that, four test patterns recur in this lineage and are worth keeping in mind:
+The build itself is the strongest test: `sphinx-build -W` fails on missing references, a `{click:run}` block that raises, and unresolved typehints. Beyond that, five test patterns recur in this lineage and are worth keeping in mind:
 
 - **CLI directive tests** (e.g., `tests/sphinx/test_sphinx_click.py` in `click-extra`). Cover `{click:run}` and `{click:source}` directive options (`:show-source:`, `:hide-results:`, `:emphasize-lines:`, language overrides), runner-namespace persistence across blocks, exit-code propagation, and isolated-filesystem helpers. Only relevant for projects that *publish* their own Sphinx directive; consumer projects use the directives without testing them.
 - **Cross-reference render tests** (e.g., `tests/test_sphinx_crossrefs.py` in `extra-platforms`). Build the docs once via a `built_docs()` fixture, then parametrize over `(source page, link text, expected href)` triples to assert that rendered links resolve to the right anchors. Catches: a `{data}` cross-ref that silently 404s, a renamed symbol whose autodoc anchor changed, an `intersphinx_mapping` URL that drifted. Use `pytest.mark.xdist_group("sphinx")` with `--dist=loadgroup` in the pytest addopts, so the build runs in a single worker: the default `load` scheduler ignores the marker. pytest `9.2.0` with pytest-xdist `3.8.0` makes `loadgroup` ignore it too, so a build fixture that shares an output directory also holds an exclusive `fcntl.flock` on a file under `tmp_path_factory.getbasetemp().parent`. Gate the test on the docs floor (Linux + minimum Python the docs require).
 - **Raw-Markdown anchor tests** (`tests/test_docs_anchors.py` in `click-extra`). Read every Markdown file as text and check that each fragment link also resolves on GitHub, which slugs a heading differently from the `make_id` ids Sphinx renders. A heading whose two slugs disagree carries an `<a name>` companion with the `make_id` spelling. The test needs no build and no network, so it runs where the render tests are skipped.
 - **Directive assertion tests** (`tests/test_docs_directives.py` in `click-extra`). Read every Markdown file as text and require each `{click:run}` block, one with a lexer argument like `{click:run} sql` included, to carry at least one `assert`. The build fails only on a block that raises, and § Anchor docs with assertions says why a block that asserts nothing publishes its error.
+- **Example doctests** (`tests/test_docs_examples.py` in `extra-platforms`). Read the readme and every docs page as text, and run the `pycon` blocks of one page as one `doctest` session: a name that a block defines stays visible to the next. This covers a page that cannot run a live directive, like `readme.md`, which GitHub and PyPI render from the raw Markdown. Output that changes with the host or the hash order, like a `frozenset`, needs a custom `doctest.OutputChecker` that compares its kind or its sorted items.
 
 When introducing a new doc convention worth defending mechanically (e.g., "every CLI option must have an anchor"), prefer a render test over prose: a test that walks the rendered HTML catches drift the moment it lands, while a prose rule depends on a future reader noticing the violation.
 
@@ -785,7 +789,7 @@ Watch for these every pass:
 - `pyproject.toml` declaring a docs dependency that's no longer imported by `conf.py` (or vice-versa: importing one not declared). The mismatch passes Sphinx but trips a fresh `uv sync --group docs` run on a CI runner.
 - Sphinx auto-anchor slugs strip leading digits. `## 256-color palette swatch` → `#color-palette-swatch`, `## 24-bit true color` → `#bit-true-color`. Plan link targets accordingly: when writing `[text](#anchor)` cross-refs, derive the anchor from the heading minus any leading digits, or add an explicit `(canonical-anchor)=` directly above the heading.
 - A `{click:run}` session that works from a `tempfile.mkdtemp()` folder. Each build prints a new random path, so every deploy changes the page. Work from a fixed folder under `tempfile.gettempdir()` instead, and empty it first.
-- Hand-typed expected output paired with a static `code-block` source. Even when the captured value was correct on the day it was written, library updates (Pygments token names, CLI option additions, formatter CSS reorderings) silently drift the real output away from the documented one. Convert to `{python:run :show-source:}` (or `{click:run :show-source:}`) so the result block is captured live at build time. The pattern with the highest drift risk: a `print(...)` source block followed by a hand-typed result block of the same shape. Replace both with one dynamic block.
+- Hand-typed expected output paired with a static `code-block` source. Even when the captured value was correct on the day it was written, library updates (Pygments token names, CLI option additions, formatter CSS reorderings) silently drift the real output away from the documented one. Convert to `{python:run :show-source:}` (or `{click:run :show-source:}`) so the result block is captured live at build time. The pattern with the highest drift risk: a `print(...)` source block followed by a hand-typed result block of the same shape. Replace both with one dynamic block. On a page that cannot run a directive, like `readme.md`, write the example as a `pycon` block and run it with an example doctest (see § Sphinx tests).
 
 ## Coordination
 
