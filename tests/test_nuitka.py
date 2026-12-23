@@ -14,15 +14,21 @@
 # along with this program; if not, write to the Free Software
 # Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 
-"""Tests for `repomatic.tooling.nuitka`: what `repomatic run nuitka` adds."""
+"""Tests for `repomatic.tooling.nuitka`: what `repomatic run nuitka` adds.
+
+Also checks the `[tool.nuitka]` table of this repository.
+"""
 
 from __future__ import annotations
 
+import glob
+from pathlib import Path, PurePosixPath
 from types import SimpleNamespace
 from typing import Any, cast
 from unittest.mock import patch
 
 import pytest
+import tomlrt
 
 from repomatic.config import Config
 from repomatic.release.binary import NUITKA_BUILD_TARGETS
@@ -37,7 +43,32 @@ from repomatic.tooling.registry import TOOL_REGISTRY
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from repomatic.metadata.core import Metadata
+
+NUITKA_CODE_SUFFIXES = (
+    ".bin",
+    ".dll",
+    ".dylib",
+    ".exe",
+    ".py",
+    ".pyc",
+    ".pyd",
+    ".pyi",
+    ".pyo",
+    ".pyw",
+    ".pyx",
+    ".so",
+)
+"""Suffixes of the files `--include-data-dir` leaves out of a binary.
+
+Nuitka `4.4.3` reads such a file as code, and reports nothing when it skips
+one. It also skips a shared library with a version suffix, like `libkiwi.so.1`,
+which this list does not match. `--include-data-files` has no such filter.
+"""
+
+REPO_ROOT = Path(__file__).parent.parent
 
 MACOS_ARM = NUITKA_BUILD_TARGETS["macos-arm64"]
 LINUX_ARM = NUITKA_BUILD_TARGETS["linux-arm64"]
@@ -164,3 +195,73 @@ def test_prepare_nuitka_build_leaves_a_local_cache_alone(monkeypatch, on_target)
         prepare_nuitka_build(_metadata(nuitka_extras=["sbom"]))
     prepare.assert_not_called()
     install.assert_called_once_with(["sbom"])
+
+
+def _data_file_destinations(entries: Iterable[str]) -> set[str]:
+    """Where each file of the `include-data-files` *entries* goes in a binary.
+
+    Follows how Nuitka `4.4.3` reads an entry. `pattern=folder/` puts each match
+    in the folder, under its own name. `source=folder/=pattern` keeps the path
+    each match has below the source folder.
+    """
+    destinations = set()
+    for entry in entries:
+        if entry.count("=") == 1:
+            pattern, destination = entry.split("=")
+            source = None
+        else:
+            source, destination, pattern = entry.split("=", 2)
+            pattern = f"{source}/{pattern}"
+        for match in glob.glob(pattern, root_dir=REPO_ROOT, recursive=True):
+            path = Path(match)
+            if source is not None:
+                kept = path.relative_to(source).as_posix()
+            elif destination.endswith("/"):
+                kept = path.name
+            else:
+                kept = ""
+            destinations.add(PurePosixPath(destination, kept).as_posix())
+    return destinations
+
+
+def _is_module(path: Path) -> bool:
+    """Whether *path* is a Python file that each folder above it makes importable.
+
+    Nuitka compiles such a file. A script below a folder with no `__init__.py`
+    is data.
+    """
+    folders = path.relative_to(REPO_ROOT).parents[:-1]
+    return path.suffix == ".py" and all(
+        (REPO_ROOT / folder / "__init__.py").is_file() for folder in folders
+    )
+
+
+@pytest.mark.once
+def test_a_data_directory_loses_no_file_to_the_code_filter() -> None:
+    """Each data file below an `include-data-dir` folder reaches the binary.
+
+    `--include-data-dir` leaves out a file whose suffix is in
+    {data}`NUITKA_CODE_SUFFIXES`, like the script a bundled skill ships, and
+    the build stays green. An `include-data-files` entry must put that file at
+    the place the folder gives its other files.
+    """
+    pyproject = tomlrt.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="UTF-8"))
+    options = pyproject["tool"]["nuitka"]
+    shipped = _data_file_destinations(
+        str(entry) for entry in options["include-data-files"]
+    )
+
+    lost = []
+    for entry in options["include-data-dir"]:
+        source, destination = str(entry).split("=", 1)
+        for path in sorted((REPO_ROOT / source).rglob("*")):
+            # Nuitka puts no bytecode cache in a binary, whatever the option.
+            if "__pycache__" in path.parts or not path.is_file():
+                continue
+            if not path.name.endswith(NUITKA_CODE_SUFFIXES) or _is_module(path):
+                continue
+            kept = path.relative_to(REPO_ROOT / source).as_posix()
+            if PurePosixPath(destination, kept).as_posix() not in shipped:
+                lost.append(path.relative_to(REPO_ROOT).as_posix())
+
+    assert not lost, f"Files no binary holds: {lost}"

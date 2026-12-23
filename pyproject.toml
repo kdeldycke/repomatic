@@ -272,7 +272,10 @@ include-data-dir = [
   "repomatic/data/awesome_template=repomatic/data/awesome_template",
   "repomatic/data/skills=repomatic/data/skills",
 ]
+# include-data-dir leaves out each file Nuitka reads as code. The first entry
+# adds back the Python scripts that bundled skills ship.
 include-data-files = [
+  "repomatic/data/skills=repomatic/data/skills/=**/*.py",
   "repomatic/templates/*.md=repomatic/templates/",
   "repomatic/templates/*.noformat=repomatic/templates/",
 ]
