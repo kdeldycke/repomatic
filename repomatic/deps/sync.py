@@ -838,7 +838,7 @@ def _resolve_tool_versions(rc: ResolveContext) -> SyncPlan:
 
     tool_bumps: list[tuple[str, ToolSpec, Candidate]] = []
     for (name, spec), candidates in zip(tools, tool_releases):
-        latest = select_latest(candidates, rc.min_age, rc.today)
+        latest = select_latest(candidates, rc.min_age, rc.today, spec.version)
         _track_held_back(
             plan, rc, name, spec.datasource_url, candidates, latest, spec.version
         )
@@ -851,7 +851,7 @@ def _resolve_tool_versions(rc: ResolveContext) -> SyncPlan:
     package_bumps: list[tuple[str, str, Candidate]] = []
     for (package, pinned), candidates in zip(packages, package_releases):
         pypi_url = PYPI_PACKAGE_URL.format(package=package)
-        latest = select_latest(candidates, rc.min_age, rc.today)
+        latest = select_latest(candidates, rc.min_age, rc.today, pinned)
         _track_held_back(plan, rc, package, pypi_url, candidates, latest, pinned)
         if latest is not None and is_newer(latest.version, pinned):
             package_bumps.append((package, pinned, latest))
@@ -1080,7 +1080,7 @@ def _resolve_action_pins(rc: ResolveContext) -> SyncPlan:
     for slug, candidates in zip(slugs, releases):
         repo_url = f"https://github.com/{slug}"
         current_version = current[slug]
-        latest = select_latest(candidates, rc.min_age, rc.today)
+        latest = select_latest(candidates, rc.min_age, rc.today, current_version)
         _track_held_back(plan, rc, slug, repo_url, candidates, latest, current_version)
         if latest is not None and is_newer(latest.version, current_version):
             upgrades[slug] = latest
@@ -1438,7 +1438,7 @@ def _resolve_workflow_pins(rc: ResolveContext) -> SyncPlan:
             candidates = _gate_on_python_floor(
                 package, candidates, rc.python_floor, min_age, today
             )
-        latest = select_latest(candidates, min_age, today)
+        latest = select_latest(candidates, min_age, today, current_version)
         # Audit the pin already on disk, not just the one about to replace it.
         # A pin inside the window resolves through `uvx` in CI, which can read
         # no per-package exemption, so it fails every job that installs it.

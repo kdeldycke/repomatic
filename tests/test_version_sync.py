@@ -189,6 +189,25 @@ def test_select_latest_skips_prereleases():
     assert picked is not None and picked.version == "1.1.0"
 
 
+@pytest.mark.parametrize(
+    ("pinned", "expected"),
+    (
+        pytest.param(None, "2.1.1", id="no-pin"),
+        pytest.param("2.1.0", "2.1.1", id="final-pin"),
+        pytest.param("2.1.7-beta", "2.1.8-beta", id="prerelease-pin"),
+    ),
+)
+def test_select_latest_follows_a_prerelease_pin(pinned, expected):
+    """A pin on a prerelease moves to a newer prerelease, and a final pin never does."""
+    candidates = [
+        vs.Candidate("2.1.1", "2026-01-01", "v2.1.1"),
+        vs.Candidate("2.1.8-beta", "2026-01-01", "v2.1.8-beta"),
+        vs.Candidate("2.1.9-beta", "2026-06-26", "v2.1.9-beta"),  # 1 day old.
+    ]
+    picked = vs.select_latest(candidates, timedelta(days=8), TODAY, pinned)
+    assert picked is not None and picked.version == expected
+
+
 def test_select_latest_none_when_all_too_new():
     candidates = [vs.Candidate("1.0.0", "2026-06-26", "v1.0.0")]
     assert vs.select_latest(candidates, timedelta(days=8), TODAY) is None
@@ -244,6 +263,14 @@ def test_select_held_back_skips_prereleases():
     ]
     picked = vs.select_held_back(candidates, "1.1.0", timedelta(days=8), TODAY)
     assert picked is not None and picked.version == "1.2.0"
+
+
+def test_select_held_back_follows_a_prerelease_pin():
+    """A newer prerelease inside the cooldown is held back from a prerelease pin."""
+    candidates = [vs.Candidate("2.1.9-beta", "2026-06-26", "v2.1.9-beta")]
+    held = vs.select_held_back(candidates, "2.1.8-beta", timedelta(days=8), TODAY)
+    assert held is not None and held.version == "2.1.9-beta"
+    assert vs.select_held_back(candidates, "2.1.1", timedelta(days=8), TODAY) is None
 
 
 @pytest.mark.parametrize(
@@ -1048,6 +1075,43 @@ def test_sync_action_pins_converges_mixed_pins_without_eligible_upgrade(
     assert "`3.0.0`" in body
 
 
+@pytest.mark.parametrize(
+    ("pinned", "expected"),
+    (
+        pytest.param("v2.0.0-beta.1", "v2.0.0-beta.2", id="prerelease-pin"),
+        pytest.param("v1.0.0", "v1.0.0", id="final-pin"),
+    ),
+)
+def test_sync_action_pins_follows_a_prerelease_pin(
+    tmp_path, monkeypatch, pinned, expected
+):
+    """An action pinned on a prerelease moves to a newer prerelease.
+
+    An action pinned on a final release stays there, with a newer prerelease
+    past the cooldown.
+    """
+    eligible = (datetime.now(UTC).date() - timedelta(days=30)).isoformat()
+    tags = {
+        tag: GitHubRelease(date=eligible, body=tag)
+        for tag in ("v1.0.0", "v2.0.0-beta.1", "v2.0.0-beta.2")
+    }
+    monkeypatch.chdir(tmp_path)
+    workflow = _write_workflow_at(
+        ".github/workflows/ci.yaml",
+        f"jobs:\n  build:\n    steps:\n      - uses: owner/repo@{'a' * 40} # {pinned}\n",
+    )
+    with (
+        patch("repomatic.deps.pins.get_release_tags", return_value=tags),
+        patch("repomatic.deps.sync.resolve_tag_to_sha", return_value="d" * 40),
+    ):
+        result = CliRunner().invoke(
+            repomatic, ["sync-action-pins", "--output", "out.md"]
+        )
+    assert result.exit_code == 0, result.output
+    content = workflow.read_text(encoding="UTF-8")
+    assert content.endswith(f" # {expected}\n")
+
+
 def test_sync_action_pins_merges_mixed_pins_onto_widest_range(tmp_path, monkeypatch):
     """Mixed pins bumping to one release report a single widest-range row.
 
@@ -1342,6 +1406,42 @@ def test_sync_workflow_pins_upstream_pin_realigns_stragglers_both_ways(
 
     assert "repomatic==7.0.0" in behind_content
     assert "repomatic==7.0.0" in ahead_content
+
+
+def test_sync_workflow_pins_release_tag_follows_a_prerelease_pin(tmp_path, monkeypatch):
+    """A release tag on a prerelease moves to a newer prerelease.
+
+    A project can tag each release as a prerelease, like `v2.1.7-beta`, and its
+    tag still moves. A tag on a final release skips the prereleases that follow
+    it.
+    """
+    eligible = (datetime.now(UTC).date() - timedelta(days=30)).isoformat()
+    releases = {
+        "https://github.com/orchard/pears": ("v2.1.7-beta", "v2.1.8-beta"),
+        "https://github.com/orchard/apples": ("v2.1.1", "v2.1.2-beta-5"),
+    }
+
+    def fake_candidates(repo_url):
+        return [
+            vs.Candidate(tag.removeprefix("v"), eligible, tag)
+            for tag in releases[repo_url]
+        ]
+
+    monkeypatch.chdir(tmp_path)
+    workflow = _write_workflow_at(
+        ".github/workflows/ci.yaml",
+        "jobs:\n  build:\n    steps:\n"
+        "      - run: gh release download v2.1.7-beta --repo orchard/pears\n"
+        "      - run: gh release download v2.1.1 --repo orchard/apples\n",
+    )
+    with patch("repomatic.deps.pins.github_candidates", side_effect=fake_candidates):
+        result = CliRunner().invoke(
+            repomatic, ["sync-workflow-pins", "--output", "out.md"]
+        )
+    assert result.exit_code == 0, result.output
+    content = workflow.read_text(encoding="UTF-8")
+    assert "download v2.1.8-beta --repo orchard/pears" in content
+    assert "download v2.1.1 --repo orchard/apples" in content
 
 
 def test_pypi_candidates_skips_yanked():

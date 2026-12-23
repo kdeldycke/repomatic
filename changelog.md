@@ -18,6 +18,7 @@
 - `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
 - The error for `site.deploy = "cloudflare-pages"` now links the runbook that moves a site to Cloudflare Workers.
 - The octicon registry of `title-octicons` and the `sphinx-docs` agent now gives `mscp.md` the `shield-check` octicon.
+- `sync-action-pins`, `sync-workflow-pins` and `sync-tool-versions` now move a pin on a prerelease, like `v2.1.7-beta`, to a newer prerelease.
 - Fix the dependencies page, where the `(c)` label of an inline list rendered as a copyright sign.
 - Fix the packaging page: setuptools discovery skips `docs` and `tests`, and fails on any other top-level directory, like `assets`.
 - Fix `lint-repo` asking to delete a draft release that an unfinished `release.yaml` run can still publish.

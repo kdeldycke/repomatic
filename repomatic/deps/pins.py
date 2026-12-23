@@ -448,22 +448,40 @@ def format_cooldown_note(age_label: str, cutoff: date) -> str:
     )
 
 
+def follows_prereleases(pinned: str | None) -> bool:
+    """Whether a pin on *pinned* may move to a prerelease.
+
+    Only a pin that is a prerelease itself does. A project that tags each
+    release as a prerelease, like `v2.1.7-beta`, then still gets updates, and a
+    pin on a final release never moves to a prerelease.
+
+    :param pinned: The version a caller pins now, or `None` when it pins none.
+    :return: `True` when *pinned* parses as a PEP 440 prerelease.
+    """
+    parsed = safe_version(pinned or "")
+    return parsed is not None and parsed.is_prerelease
+
+
 def _best_candidate(
     candidates: list[Candidate],
     keep: Callable[[Candidate, date], bool],
+    prereleases: bool = False,
 ) -> Candidate | None:
     """Return the highest-versioned candidate passing the *keep* predicate.
 
     Shared sweep for {func}`select_latest` and {func}`select_held_back`:
     candidates with an unparsable date or version are skipped, and so are
-    prereleases. Then *keep* (receiving the candidate and its release date)
-    decides eligibility and the highest PEP 440 version wins.
+    prereleases unless *prereleases* is set. Then *keep* (receiving the
+    candidate and its release date) decides eligibility and the highest PEP 440
+    version wins.
     """
     best: Candidate | None = None
     best_version: Version | None = None
     for candidate in candidates:
         released, parsed = candidate.released, candidate.parsed
-        if released is None or parsed is None or parsed.is_prerelease:
+        if released is None or parsed is None:
+            continue
+        if parsed.is_prerelease and not prereleases:
             continue
         if not keep(candidate, released):
             continue
@@ -503,22 +521,27 @@ def select_latest(
     candidates: list[Candidate],
     min_age: timedelta,
     today: date,
+    pinned: str | None = None,
 ) -> Candidate | None:
     """Return the highest version old enough to clear the cooldown.
 
     Candidates published more recently than *min_age* are held back, then the
-    highest remaining PEP 440 version wins. Prereleases and versions that do
-    not parse are skipped.
+    highest remaining PEP 440 version wins. Versions that do not parse are
+    skipped, and so are prereleases unless {func}`follows_prereleases` admits
+    them for *pinned*.
 
     :param candidates: Versions offered by a datasource.
     :param min_age: The stabilization window from `minimum-release-age`.
     :param today: Reference date for the cooldown computation.
+    :param pinned: The version the caller pins now, or `None` when it pins
+        none.
     :return: The winning {class}`Candidate`, or `None` when none qualify.
     """
     cutoff = today - min_age
     return _best_candidate(
         candidates,
         keep=lambda _candidate, released: cleared_cooldown(released, cutoff),
+        prereleases=follows_prereleases(pinned),
     )
 
 
@@ -535,7 +558,8 @@ def select_held_back(
     recently than *min_age*) and return the highest. These are the releases a
     later run adopts once they age out, surfaced in the `## ⏸️ Held back by
     cooldown` PR section. No extra network call is needed: the candidates are
-    already in hand from the {func}`select_latest` sweep.
+    already in hand from the {func}`select_latest` sweep. Prereleases count
+    only when {func}`follows_prereleases` admits them for *pinned*.
 
     :param candidates: Versions offered by a datasource.
     :param pinned: The version this run settled on; only strictly newer
@@ -555,6 +579,7 @@ def select_held_back(
             not cleared_cooldown(released, cutoff)
             and is_newer(candidate.version, pinned)
         ),
+        prereleases=follows_prereleases(pinned),
     )
 
 

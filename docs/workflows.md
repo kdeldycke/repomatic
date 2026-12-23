@@ -1076,6 +1076,8 @@ Write the tag of a release once. `sync-workflow-pins` rewrites that literal alon
 
 Every updater respects a cooldown, whether it runs inside `sync-deps` or on its own. `sync-action-pins`, `sync-workflow-pins`, and `sync-tool-versions` share [`minimum-release-age`](configuration.md#minimum-release-age) (default `"1 week"`): a release is only adopted once it has been public for at least that long, giving upstream time to yank a bad cut. uv's `--exclude-newer` is its counterpart guarding `sync-uv-lock`, and `sync-dep-sources` adopts a fresh release through that same window with an explicit `exclude-newer-package` freeze.
 
+These three updaters also skip prereleases, unless the pin is a prerelease itself. A pin like `gh release download v2.1.7-beta` then moves to a newer prerelease or final release, so a project that tags each release as a prerelease still gets updates. A pin on a final release never moves to a prerelease.
+
 To [mitigate supply chain attacks](https://blog.yossarian.net/2025/11/21/We-should-all-be-using-dependency-cooldowns), a new release reaching the cooldown threshold produces a PR automatically.
 
 Each cooldown-gated PR mirrors the `sync-uv-lock` body. Above the update table it prints the effective cutoff date (`today` minus `minimum-release-age`). For pins that resolve to a GitHub source (every action, the GitHub-backed registry tools, and the PyPI version literals and `gh release download` tags in workflows), a `Release notes` dropdown then collects the adopted versions' upstream notes; npm literals have no source-discovery path, so they carry no notes. A final `⏸️ Held back by cooldown` section lists every scanned pin with a newer release still inside the window, alongside the date each becomes adoptable.
