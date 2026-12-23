@@ -132,8 +132,17 @@ def step_argv(step: dict, env: dict[str, str]) -> list[str]:
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
-    """A checkout of the project being released, the working directory."""
+    """A checkout of the project being released, the working directory.
+
+    A release job also checks out the `pyproject.toml` of the commit whose code
+    runs into `.cli-config`, and its CLI calls read their configuration there.
+    Here that commit holds the configuration of the release commit.
+    """
     (tmp_path / "pyproject.toml").write_text(PYPROJECT, encoding="UTF-8")
+    (tmp_path / ".cli-config").mkdir()
+    (tmp_path / ".cli-config" / "pyproject.toml").write_text(
+        PYPROJECT, encoding="UTF-8"
+    )
     (tmp_path / "changelog.md").write_text(CHANGELOG, encoding="UTF-8")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GITHUB_REPOSITORY", REPOSITORY)

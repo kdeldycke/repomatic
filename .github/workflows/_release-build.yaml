@@ -125,16 +125,27 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        id: release-commit
         with:
           # The release commit, not the push head: the tree being published is the one that has to pass. A push
           # carrying two release commits checks only the newest, the same assumption the rest of the lane makes.
           ref: ${{ fromJSON(needs.metadata.outputs.metadata).release_commit }}
+      - name: Check out the configuration that the CLI reads
+        # See repomatic/release/prepare_release.py for why the CLI reads this checkout, and for its ref.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && steps.release-commit.outputs.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.12"
       - name: Check dependency sources
         run: >
-          uv --no-progress run --frozen -- repomatic lint-deps
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml lint-deps
           ${{ fromJSON(needs.metadata.outputs.metadata).release_commits_matrix
           && '--fatal' || '--no-fatal' }}
 

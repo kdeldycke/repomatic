@@ -42,7 +42,11 @@ from repomatic.config import SITE_DEPLOY_TARGETS
 from repomatic.deps.pins import find_workflow_literals
 from repomatic.git_ops import FULL_SHA_PATTERN
 from repomatic.github.workflow_files import workflow_triggers
-from repomatic.github.workflow_sync import COOLDOWN_DOCS_URL, cooldown_env_block
+from repomatic.github.workflow_sync import (
+    COOLDOWN_DOCS_URL,
+    GENERATED_CALLER_JOBS,
+    cooldown_env_block,
+)
 from repomatic.matrix.axes import (
     KNOWN_RUNNERS,
     TEST_PYTHON_FULL,
@@ -412,8 +416,11 @@ def test_tool_cache_keys_name_the_pinned_version() -> None:
     assert checked >= 9
 
 
-PRUNE_COMMAND = "repomatic prune-caches"
-"""The command deleting superseded GitHub Actions caches."""
+PRUNE_COMMAND = re.compile(r"\brepomatic\s+(?:--config\s+\S+\s+)?prune-caches\b")
+"""A call of the command deleting superseded GitHub Actions caches.
+
+A release job puts the `--config` of its configuration checkout before the command.
+"""
 
 
 def test_cache_pruning_jobs_can_delete_caches() -> None:
@@ -427,12 +434,12 @@ def test_cache_pruning_jobs_can_delete_caches() -> None:
         workflow = load_workflow(workflow_path.name)
         for job_name, job in (workflow.get("jobs") or {}).items():
             scripts = " ".join(step.get("run") or "" for step in job.get("steps") or ())
-            if PRUNE_COMMAND not in scripts:
+            if not PRUNE_COMMAND.search(scripts):
                 continue
             checked += 1
             assert (job.get("permissions") or {}).get("actions") == "write", (
-                f"{workflow_path.name}:{job_name} runs {PRUNE_COMMAND} without"
-                " `actions: write`"
+                f"{workflow_path.name}:{job_name} runs `repomatic prune-caches`"
+                " without `actions: write`"
             )
     # Guard the sweep against silently checking nothing.
     assert checked >= 3
@@ -2351,7 +2358,8 @@ def test_create_release_bakes_pypi_admonition_at_creation() -> None:
     steps = load_workflow("_release-engine.yaml")["jobs"]["create-release"]["steps"]
     draft = next(s for s in steps if s.get("name") == "Create GitHub release draft")
     run = " ".join(draft["run"].split())
-    assert "repomatic create-release" in run, run
+    arguments = _cli_arguments(run) or []
+    assert "create-release" in arguments, run
     assert '--commit "${COMMIT}"' in run, run
     assert "--skip-existing" in run, run
 
@@ -2715,13 +2723,6 @@ def test_checkout_precedes_artifact_download(workflow_name: str, job_name: str) 
     )
 
 
-def _scan_job_steps() -> list[dict[str, Any]]:
-    """The steps of the `scan-virustotal` job of the release engine, in order."""
-    job = load_workflow("_release-engine.yaml")["jobs"]["scan-virustotal"]
-    steps: list[dict[str, Any]] = job["steps"]
-    return steps
-
-
 def _split_checkouts(
     steps: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -2753,20 +2754,62 @@ def _cli_arguments(command: str) -> list[str] | None:
     return None
 
 
-def test_scan_job_reads_the_configuration_of_its_code(tmp_path, monkeypatch):
-    """Each CLI step of the scan job reads the configuration checkout, never the tip.
+def _takes_another_commit(steps: list[dict[str, Any]]) -> bool:
+    """Whether a root checkout of the job takes another commit than `github.sha`."""
+    roots, _ = _split_checkouts(steps)
+    return any(
+        (step.get("with") or {}).get("ref") not in (None, "${{ github.sha }}")
+        for step in roots
+    )
 
-    The job checks out the default branch tip for its pull request. A commit can
-    reach that tip during the release and set a `[tool.repomatic]` value that only
-    a later release accepts. A step that reads the tip then fails validation
-    before it scans anything. Here the tip sets a `site.deploy` target that no
-    release knows, and each step must still load its configuration.
+
+# Every (workflow, job) that runs the CLI in a checkout of another commit than
+# `github.sha`. The repomatic-local jobs of `release.yaml` stay out: only the
+# GENERATED_CALLER_JOBS reach a downstream repository, so the code that runs in
+# the others is always the source of their own checkout.
+OTHER_COMMIT_CLI_JOBS = [
+    (workflow_name, job_id)
+    for workflow_name, job_id, job in _iter_jobs()
+    if any(LOCAL_CLI in (step.get("run") or "") for step in job.get("steps") or ())
+    and _takes_another_commit(job.get("steps") or [])
+    and (workflow_name != "release.yaml" or job_id in GENERATED_CALLER_JOBS)
+]
+
+
+@pytest.mark.repo_maintenance
+def test_other_commit_cli_jobs_discovered() -> None:
+    """The matcher must find jobs (guards against a dead constant)."""
+    assert OTHER_COMMIT_CLI_JOBS, (
+        f"No job runs `{LOCAL_CLI}` in a checkout of another commit than "
+        "`github.sha`: the matcher likely drifted from what the workflows spell, "
+        "since the release engine works on `matrix.commit`."
+    )
+
+
+@pytest.mark.parametrize(
+    ("workflow_name", "job_name"),
+    OTHER_COMMIT_CLI_JOBS,
+    ids=[f"{workflow}:{job}" for workflow, job in OTHER_COMMIT_CLI_JOBS],
+)
+def test_cli_reads_the_configuration_of_its_code(
+    workflow_name: str,
+    job_name: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each CLI call reads the configuration checkout, not the commit the job works on.
+
+    The job checks out another commit than the one whose code runs. That commit
+    can set a `[tool.repomatic]` value that the running code rejects, and a call
+    that reads it then fails validation before it does anything. Here the
+    checkout of the job sets a `site.deploy` target that no release knows, and
+    each call must still load its configuration.
 
     The `repomatic` group loads the configuration before the body of any command
     runs. So `sync-binaries`, which stops once it reads `binaries.sync`, stands in
-    for the command of each step, with the group options of that step.
+    for the command of each call, with the group options of that call.
     """
-    steps = _scan_job_steps()
+    steps = load_workflow(workflow_name)["jobs"][job_name]["steps"]
     _, configs = _split_checkouts(steps)
     (tmp_path / "pyproject.toml").write_text(
         '[tool.repomatic]\nsite.deploy = "papaya-pages"\n', encoding="UTF-8"
@@ -2782,7 +2825,7 @@ def test_scan_job_reads_the_configuration_of_its_code(tmp_path, monkeypatch):
         for step in steps
         if (arguments := _cli_arguments(step.get("run") or "")) is not None
     ]
-    assert invocations, "The scan job runs no repomatic command."
+    assert invocations, f"{workflow_name} ({job_name}) runs no repomatic command."
     monkeypatch.chdir(tmp_path)
 
     for arguments in invocations:
@@ -2791,33 +2834,59 @@ def test_scan_job_reads_the_configuration_of_its_code(tmp_path, monkeypatch):
             repomatic, [*arguments[:index], "sync-binaries", "--repo", "orchard/papaya"]
         )
         assert result.exit_code == 0, (
-            f"`repomatic {shlex.join(arguments[: index + 1])}` reads the "
-            f"configuration of the default branch tip:\n{result.output}"
+            f"{workflow_name} ({job_name}): `repomatic "
+            f"{shlex.join(arguments[: index + 1])}` reads the configuration of the "
+            f"commit it works on:\n{result.output}"
         )
 
 
-def test_scan_job_configuration_checkout_takes_the_commit_of_its_code():
-    """The configuration checkout of the scan job takes the commit whose code runs.
+@pytest.mark.parametrize(
+    ("workflow_name", "job_name"),
+    OTHER_COMMIT_CLI_JOBS,
+    ids=[f"{workflow}:{job}" for workflow, job in OTHER_COMMIT_CLI_JOBS],
+)
+def test_configuration_checkout_takes_the_commit_of_the_code(
+    workflow_name: str, job_name: str
+) -> None:
+    """The configuration checkout takes the commit of the code, before any CLI call.
 
     Downstream, the workflow of `github.sha` pins the release that runs, so the
     `pyproject.toml` of that commit is the one written for that release. In this
-    repository, the unfrozen `uv run` runs the source of the default branch tip.
-    That code can reject a value that `github.sha` still sets, like a
-    `site.deploy` target that a later commit retired. So upstream, the checkout
-    takes the commit of the tip checkout.
+    repository, the unfrozen `uv run` runs the source of the checkout of the job.
+    That code can reject a value that `github.sha` sets, like a `site.deploy`
+    target that another commit of the push added or retired. So upstream, the
+    configuration checkout takes the commit of the checkout of the job: the
+    `matrix.commit` that it names, or the `commit` output of a checkout that names
+    a branch or a computed ref.
     """
-    tips, configs = _split_checkouts(_scan_job_steps())
-
-    assert len(tips) == 1 and len(configs) == 1, (
-        "The scan job needs one checkout of the default branch tip and one "
-        f"checkout of its configuration, with a `path`: found {len(tips)} and "
-        f"{len(configs)}."
+    steps = load_workflow(workflow_name)["jobs"][job_name]["steps"]
+    roots, configs = _split_checkouts(steps)
+    assert len(roots) == 1 and len(configs) == 1, (
+        f"{workflow_name} ({job_name}): needs one checkout of the commit it works "
+        "on and one checkout of its configuration, with a `path`: found "
+        f"{len(roots)} and {len(configs)}."
     )
-    tip, config = tips[0], configs[0]
-    assert tip["with"]["ref"] == "${{ github.event.repository.default_branch }}"
+    root, config = roots[0], configs[0]
+    commit = (
+        "matrix.commit"
+        if root["with"]["ref"] == "${{ matrix.commit }}"
+        else f"steps.{root.get('id')}.outputs.commit"
+    )
     assert config["with"]["ref"] == (
-        f"${{{{ github.repository == '{DEFAULT_REPO}'"
-        f" && steps.{tip['id']}.outputs.commit || github.sha }}}}"
+        f"${{{{ github.repository == '{DEFAULT_REPO}' && {commit} || github.sha }}}}"
+    ), (
+        f"{workflow_name} ({job_name}): the configuration checkout must take "
+        f"`github.sha` downstream and `{commit}` upstream. A checkout of the job "
+        "that names no `matrix.commit` needs an `id`, for its `commit` output."
+    )
+    first_call = next(
+        index
+        for index, step in enumerate(steps)
+        if _cli_arguments(step.get("run") or "") is not None
+    )
+    assert steps.index(config) < first_call, (
+        f"{workflow_name} ({job_name}): the configuration checkout comes after a "
+        "CLI call, which then finds no configuration to read."
     )
 
 

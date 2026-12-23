@@ -58,6 +58,21 @@ tag, ever execute the frozen form. `tests/test_workflows.py` locks the checkout
 requirement across every workflow.
 ```
 
+```{note}
+Some jobs run the CLI in a checkout of another commit than `github.sha`, like
+`matrix.commit` or the default branch tip. Such a job reads `[tool.repomatic]`
+from the commit whose code runs, not from its own checkout. Downstream, that code
+is the release that the workflow of `github.sha` pins. A commit between the two
+can move that pin, and set or drop a value that only one of the two releases
+accepts. In this repository, that code is the source of the job's own checkout.
+
+So the job checks out the `pyproject.toml` of that commit into `.cli-config`, and
+each CLI call reads it through `--config`. Every other table, like `[project]`
+or the `[tool.nuitka]` of the binary build, still comes from the job's own
+checkout. `tests/test_workflows.py` checks the ref of that checkout, and the
+`--config` of each CLI call.
+```
+
 Both operations are idempotent: re-running on an already-frozen or
 already-unfrozen tree is a no-op.
 """

@@ -159,6 +159,20 @@ jobs:
         # /opt/python inside manylinux containers ships no libpython for
         # Nuitka to link against.
         run: uv --no-progress --managed-python venv --python 3.14
+      # The click-extra of the project's own lock, the one the self-test below runs.
+      - name: Pre-bake build metadata
+        if: contains(matrix.current_version, '.dev')
+        run: uv --no-progress run --frozen -- click-extra prebake all
+      - name: Check out the configuration that the CLI reads
+        # Below the pre-bake, which can bake the state of the work tree: this checkout adds an untracked folder to it.
+        # See repomatic/release/prepare_release.py for why the CLI reads this checkout, and for its ref.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && matrix.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - name: Prune superseded Nuitka compile caches
         # Every run saves a snapshot under its own commit key, so the one just
         # restored is the only previous entry still read. Dropping the rest
@@ -170,11 +184,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PREFIX: nuitka-${{ matrix.target }}-
-        run: uv --no-progress run --frozen -- repomatic prune-caches --prefix "$PREFIX"
-      # The click-extra of the project's own lock, the one the self-test below runs.
-      - name: Pre-bake build metadata
-        if: contains(matrix.current_version, '.dev')
-        run: uv --no-progress run --frozen -- click-extra prebake all
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml prune-caches --prefix "$PREFIX"
       - name: Build binary
         id: build-binary
         continue-on-error: true
@@ -195,7 +207,8 @@ jobs:
           BIN_NAME: ${{ matrix.bin_name }}
         shell: bash
         run: >
-          uv --no-progress run --frozen -- repomatic run nuitka --
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml run nuitka --
           --project-name="${PROJECT_NAME}"
           --main-entry-point="${MAIN_ENTRY_POINT}"
           --output-filename="${BIN_NAME}"
@@ -227,7 +240,7 @@ jobs:
         shell: bash
         run: >
           uv --no-progress run --frozen -- repomatic
-          verify-binary --target "${TARGET}" --binary "${BIN_NAME}"
+          --config .cli-config/pyproject.toml verify-binary --target "${TARGET}" --binary "${BIN_NAME}"
       # On a non-release run, exercise the freshly-built binary in place: the
       # standalone test-binaries job only runs for release commits, so canary
       # and weekly-schedule builds still prove the binary works without paying
@@ -273,7 +286,7 @@ jobs:
         shell: bash
         run: >
           uv --no-progress run --frozen -- repomatic
-          pack-attestation --bundle "${BUNDLE_PATH}" --verify
+          --config .cli-config/pyproject.toml pack-attestation --bundle "${BUNDLE_PATH}" --verify
       - name: Upload attestation bundle
         # Globbed rather than named, so the filename stays the CLI's to decide.
         if: >-
@@ -379,6 +392,15 @@ jobs:
           # PAT required so tag pushes trigger downstream on.push.tags workflows.
           # See repomatic/git_ops.py module docstring.
           token: ${{ secrets.REPOMATIC_PAT || github.token }}
+      - name: Check out the configuration that the CLI reads
+        # See repomatic/release/prepare_release.py for why the CLI reads this checkout, and for its ref.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && matrix.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
@@ -390,7 +412,8 @@ jobs:
           CURRENT_VERSION: ${{ matrix.current_version }}
           COMMIT: ${{ matrix.commit }}
         run: >
-          uv --no-progress run --frozen -- repomatic git-tag
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml git-tag
           --tag "v${CURRENT_VERSION}"
           --commit "${COMMIT}"
           --skip-existing
@@ -415,6 +438,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.commit }}
+      - name: Check out the configuration that the CLI reads
+        # See repomatic/release/prepare_release.py for why the CLI reads this checkout, and for its ref.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && matrix.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
@@ -433,7 +465,9 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
-        run: uv --no-progress run --frozen -- repomatic sync-dev-release --live --delete
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml sync-dev-release --live --delete
       - name: Create GitHub release draft
         # Idempotent: skips if release already exists (e.g. workflow re-run). The notes are the changelog section of
         # the release commit, with the PyPI availability admonition baked in from the start: see build_draft_body in
@@ -443,7 +477,8 @@ jobs:
           CURRENT_VERSION: ${{ matrix.current_version }}
           COMMIT: ${{ matrix.commit }}
         run: >
-          uv --no-progress run --frozen -- repomatic create-release
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml create-release
           --version "${CURRENT_VERSION}" --commit "${COMMIT}"
           --assets release_artifact --skip-existing
 
@@ -475,6 +510,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.commit }}
+      - name: Check out the configuration that the CLI reads
+        # See repomatic/release/prepare_release.py for why the CLI reads this checkout, and for its ref.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && matrix.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
@@ -489,7 +533,9 @@ jobs:
           click-extra wrap --help-format man --output-dir man -- "${SCRIPT}"
       - name: Bundle as tarball
         # Named after the manpages_asset_name metadata key. See repomatic/release/manpages.py.
-        run: uv --no-progress run --frozen -- repomatic pack-manpages
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml pack-manpages
       # Same provenance chain as the compiled binaries and the extra-assets job.
       - name: Generate tarball attestation
         id: attest-manpages
@@ -502,7 +548,7 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest-manpages.outputs.bundle-path }}
         run: >
           uv --no-progress run --frozen -- repomatic
-          pack-attestation --bundle "${BUNDLE_PATH}" --verify
+          --config .cli-config/pyproject.toml pack-attestation --bundle "${BUNDLE_PATH}" --verify
       - name: Attach to release draft
         # pack-attestation names the bundle after the tarball it attests, and attaches both, so neither filename is
         # spelled here. See repomatic/release/attestation.py.
@@ -512,7 +558,8 @@ jobs:
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
         run: >
           uv --no-progress run --frozen -- repomatic
-          pack-attestation --bundle "${BUNDLE_PATH}" --upload-to "v${CURRENT_VERSION}"
+          --config .cli-config/pyproject.toml pack-attestation
+          --bundle "${BUNDLE_PATH}" --upload-to "v${CURRENT_VERSION}"
 
   # Attach the consumer-built extra assets declared by `release-assets` in `[tool.repomatic]`. Each declared filename
   # must arrive as a `release-asset-<filename>` run artifact, uploaded by a job the consumer defines in its own
@@ -545,6 +592,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.commit }}
+      - name: Check out the configuration that the CLI reads
+        # See repomatic/release/prepare_release.py for why the CLI reads this checkout, and for its ref.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && matrix.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
@@ -567,7 +623,8 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest-assets.outputs.bundle-path }}
           PACKAGE_NAME: ${{ fromJSON(inputs.metadata).package_name }}
         run: >
-          uv --no-progress run --frozen -- repomatic pack-attestation
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml pack-attestation
           --bundle "${BUNDLE_PATH}" --dir release-assets --name "${PACKAGE_NAME}-extra-assets"
           --require-declared --verify
       - name: Attach assets to release draft
@@ -580,7 +637,8 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest-assets.outputs.bundle-path }}
           PACKAGE_NAME: ${{ fromJSON(inputs.metadata).package_name }}
         run: >
-          uv --no-progress run --frozen -- repomatic pack-attestation
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml pack-attestation
           --bundle "${BUNDLE_PATH}" --dir release-assets --name "${PACKAGE_NAME}-extra-assets"
           --upload-to "v${CURRENT_VERSION}"
 
@@ -624,6 +682,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ matrix.commit }}
+      - name: Check out the configuration that the CLI reads
+        # See repomatic/release/prepare_release.py for why the CLI reads this checkout, and for its ref.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: .cli-config
+          persist-credentials: false
+          ref: ${{ github.repository == 'kdeldycke/repomatic' && matrix.commit || github.sha }}
+          sparse-checkout: /pyproject.toml
+          sparse-checkout-cone-mode: false
       - name: Download binary and attestation artifacts
         # Gate on != 'skipped' (not == 'success') so partial-matrix runs still
         # attach their healthy binaries: see docs/workflows.md "Matrix fail-fast strategy".
@@ -650,7 +717,8 @@ jobs:
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
           CURRENT_VERSION: ${{ matrix.current_version }}
         run: >
-          uv --no-progress run --frozen -- repomatic pack-binaries
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml pack-binaries
           --version "${CURRENT_VERSION}" --dir ./compile-assets --upload-to "v${CURRENT_VERSION}"
       - name: Publish release
         # The registry's gh, pinned and checksummed, rather than the one the runner image happens to ship.
@@ -659,7 +727,8 @@ jobs:
           CURRENT_VERSION: ${{ matrix.current_version }}
           REPO: ${{ github.repository }}
         run: >
-          uv --no-progress run --frozen -- repomatic run gh --
+          uv --no-progress run --frozen -- repomatic
+          --config .cli-config/pyproject.toml run gh --
           release edit "v${CURRENT_VERSION}" --draft=false --repo "${REPO}"
 
   scan-virustotal:

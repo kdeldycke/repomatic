@@ -22,7 +22,7 @@
 - Fix `lint-repo` asking to delete a draft release that an unfinished `release.yaml` run can still publish.
 - Fix `repomatic init` saying the `repomatic-upgrade` skill is not installed when `~/.claude/skills` holds it.
 - Fix the binaries, where `init` and each other command that reads a top-level file of the bundled data failed with `Data file not found`.
-- Fix the `scan-virustotal` job failing at configuration load when the default branch holds a `[tool.repomatic]` value that only a later release accepts.
+- Fix the release jobs that failed at configuration load when the commit they check out sets a `[tool.repomatic]` value that the running release rejects.
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
 - Document that only an `include` entry keeps `[tool.lychee]` in sync outside awesome-list repositories.
 - Document why the Workers lane builds each site in GitHub Actions, and what Workers Builds would change.
