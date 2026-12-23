@@ -18,7 +18,8 @@
 
 Every bundled `SKILL.md` is checked against the [Agent Skills
 spec](https://agentskills.io/specification), so a new or edited skill cannot
-silently drift out of it.
+silently drift out of it. The last tests run the script that the
+`wrapup-session` skill ships.
 
 ```{note}
 The spec allows six frontmatter fields, and `argument-hint` is the single
@@ -38,7 +39,12 @@ to a skill.
 
 from __future__ import annotations
 
+import json
+import os
 import re
+import subprocess
+import sys
+from dataclasses import dataclass
 from importlib.resources import files
 from pathlib import Path
 
@@ -54,6 +60,25 @@ from repomatic.skills import (
     skill_catalog,
     skill_launcher,
 )
+
+SCAN_SECTIONS = (
+    "Messages of the user",
+    "Files written by the editing tools",
+    "Repositories of the git -C calls",
+    "Background commands with no end notice",
+    "Closing reports",
+)
+"""The titled sections that the transcript scanner prints, in their order."""
+
+SESSION_SCAN = (
+    Path(__file__).parent.parent
+    / ".claude"
+    / "skills"
+    / "wrapup-session"
+    / "scripts"
+    / "session_scan.py"
+)
+"""The transcript scanner that the `wrapup-session` skill ships."""
 
 SKILLS_PAGE = Path(__file__).parent.parent / "docs" / "agent-skills.md"
 """The hand-maintained page whose table must mirror the skill registry."""
@@ -240,9 +265,9 @@ def test_skill_frontmatter_fields_are_known(entry):
 def test_skill_resource_folders_are_copied_verbatim(tmp_path):
     """`scripts/`, `references/` and `assets/` travel with a skill.
 
-    No bundled skill ships resources yet, so this exercises the contract on a
-    synthetic folder: whatever sits beside `SKILL.md` is copied as-is, with no
-    per-file registration, and re-running changes nothing.
+    This exercises the contract on a synthetic folder: whatever sits beside
+    `SKILL.md` is copied as-is, with no per-file registration, and re-running
+    changes nothing.
     """
     source = tmp_path / "bundled" / "papaya-report"
     for subdir in ("assets", "references", "scripts"):
@@ -363,3 +388,477 @@ def test_skill_launcher_rejects_an_unknown_skill():
     """A launcher for a skill the registry does not ship is a mistake."""
     with pytest.raises(KeyError, match="papaya-report"):
         skill_launcher("papaya-report")
+
+
+@dataclass(frozen=True)
+class ScannedSession:
+    """A synthetic Claude Code session, and what the scanner printed for it."""
+
+    config: Path
+    """The configuration folder of Claude Code that holds the transcript."""
+
+    notes: Path
+    """A file the session wrote outside any repository."""
+
+    orchard: Path
+    """The repository the session wrote to."""
+
+    output: str
+    """The standard output of the scanner, run on the transcript."""
+
+    scratch: Path
+    """The temporary folder of the scanner."""
+
+    transcript: Path
+    """The transcript of the session."""
+
+
+def typed(stamp: str, text: str) -> dict[str, object]:
+    """Build the transcript entry of a message the user typed."""
+    return {
+        "type": "user",
+        "timestamp": stamp,
+        "origin": {"kind": "human"},
+        "message": {"role": "user", "content": text},
+    }
+
+
+def queued(stamp: str, text: str, sender: str) -> dict[str, object]:
+    """Build the transcript entry of a message that arrived while a turn ran."""
+    return {
+        "type": "attachment",
+        "timestamp": stamp,
+        "attachment": {
+            "type": "queued_command",
+            "origin": {"kind": sender},
+            "prompt": text,
+        },
+    }
+
+
+def said(stamp: str, text: str) -> dict[str, object]:
+    """Build the transcript entry of an answer."""
+    return {
+        "type": "assistant",
+        "timestamp": stamp,
+        "message": {"role": "assistant", "content": [{"type": "text", "text": text}]},
+    }
+
+
+def tool_call(
+    stamp: str, call: str, name: str, folder: Path, **tool_input: object
+) -> dict[str, object]:
+    """Build the transcript entry of a tool call made from a folder."""
+    return {
+        "type": "assistant",
+        "timestamp": stamp,
+        "cwd": str(folder),
+        "message": {
+            "role": "assistant",
+            "content": [
+                {"type": "tool_use", "id": call, "name": name, "input": tool_input}
+            ],
+        },
+    }
+
+
+def tool_result(
+    stamp: str, call: str, *, error: bool = False, task: str = ""
+) -> dict[str, object]:
+    """Build the transcript entry of a tool result.
+
+    :param task: The ID of the background task that the call started, if any.
+    """
+    return {
+        "type": "user",
+        "timestamp": stamp,
+        "message": {
+            "role": "user",
+            "content": [
+                {
+                    "type": "tool_result",
+                    "tool_use_id": call,
+                    "is_error": error,
+                    "content": "Done.",
+                }
+            ],
+        },
+        "toolUseResult": {"backgroundTaskId": task} if task else {"stdout": ""},
+    }
+
+
+def end_notice(task: str, status: str) -> str:
+    """Build the text that tells a session that a background task ended."""
+    return (
+        f"<task-notification>\n<task-id>{task}</task-id>\n"
+        f"<status>{status}</status>\n</task-notification>"
+    )
+
+
+def write_transcript(path: Path, entries: list[dict[str, object]]) -> None:
+    """Write transcript entries to a file, one JSON object for each line.
+
+    Claude Code writes each character as UTF-8, with no `\\u` escape.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "".join(f"{json.dumps(entry, ensure_ascii=False)}\n" for entry in entries),
+        encoding="UTF-8",
+    )
+
+
+def scan_environment(scratch: Path, **extra: str) -> dict[str, str]:
+    """Build an environment for the scanner that names no Claude Code session.
+
+    The suite can itself run inside a Claude Code session, whose variables
+    would point the scanner to a real transcript.
+
+    :param scratch: The folder that the scanner must see as the temporary one.
+    """
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name not in {"CLAUDE_CODE_SESSION_ID", "CLAUDE_CONFIG_DIR"}
+    }
+    for name in ("TMPDIR", "TEMP", "TMP"):
+        environment[name] = str(scratch)
+    return environment | extra
+
+
+def run_session_scan(
+    *arguments: str, environment: dict[str, str]
+) -> subprocess.CompletedProcess[str]:
+    """Run the transcript scanner the way the skill does, as a script."""
+    return subprocess.run(
+        [sys.executable, str(SESSION_SCAN), *arguments],
+        capture_output=True,
+        check=False,
+        encoding="UTF-8",
+        env=environment,
+        text=True,
+    )
+
+
+def scan_sections(output: str) -> dict[str, list[str]]:
+    """Split the output of the scanner into the lines of each titled section."""
+    sections: dict[str, list[str]] = {}
+    lines: list[str] = []
+    for line in output.splitlines():
+        title = re.fullmatch(r"== (.+) ==", line)
+        if title:
+            lines = sections.setdefault(title[1], [])
+        else:
+            lines.append(line)
+    # A blank line stands between two sections, and belongs to neither.
+    for body in sections.values():
+        while body and not body[-1]:
+            body.pop()
+    return sections
+
+
+def expected_sections(session: ScannedSession) -> dict[str, list[str]]:
+    """Give the lines that the scanner must print for the synthetic session."""
+    orchard = Path(os.path.realpath(session.orchard))
+    notes = Path(os.path.realpath(session.notes))
+    long_message = ("Prune " * 60).strip()
+    return {
+        # A mid-turn message is no `user` entry. The summary of a context, the
+        # body of a skill, the output of a command, an end notice and the
+        # prompt of a spawned agent are no messages of the user.
+        "Messages of the user": [
+            "2031-03-01T08:00:00Z PROMPT   Plant the pear trees near the café",
+            "2031-03-01T08:05:00Z MID-TURN Did the plum trees flower?",
+            "2031-03-01T08:20:00Z COMMAND  /harvest pears",
+            f"2031-03-01T08:25:00Z PROMPT   {long_message[:300]} [+59 characters]",
+        ],
+        # The edit of `plum.md` failed, so it wrote nothing. The spawned agent
+        # wrote `cherry.md`.
+        "Files written by the editing tools": [
+            f"{orchard} (repository):",
+            f"    1 {orchard / 'cherry.md'}",
+            f"    2 {orchard / 'pear.md'}",
+            f"    1 {orchard / 'yield.ipynb'}",
+            "(no repository):",
+            f"    1 {notes}",
+            "(writes to temporary files: 1)",
+        ],
+        # `status` and `diff` change nothing, and `$grove` names no folder that
+        # the scanner can read.
+        "Repositories of the git -C calls": [
+            f"{orchard}: calls: 4, writes: add, commit",
+            "(calls that name the repository with a shell expansion: 1)",
+        ],
+        # The other two background commands ended, each with its own notice.
+        "Background commands with no end notice": [
+            "2031-03-01T08:12:00Z task-water water the pear trees",
+            "(3 started: 1 completed, 1 failed)",
+        ],
+        # An answer that only names the list is no closing report.
+        "Closing reports": [
+            "2 found, at: 2031-03-01T08:30:00Z, 2031-03-01T08:40:00Z",
+            "",
+            "--- 2031-03-01T08:40:00Z ---",
+            "**Done**",
+            "",
+            "- [x] D1 Pick the plums",
+            "",
+            "**Left to do**",
+            "",
+            "none",
+        ],
+    }
+
+
+@pytest.fixture(scope="module")
+def scanned_session(tmp_path_factory: pytest.TempPathFactory) -> ScannedSession:
+    """Run the scanner once on the transcript of a synthetic session.
+
+    The entries copy the shapes that Claude Code `2.1.352` writes.
+    """
+    root = tmp_path_factory.mktemp("session")
+    orchard = root / "orchard"
+    (orchard / ".git").mkdir(parents=True)
+    scratch = root / "scratch"
+    scratch.mkdir()
+    # A path under no repository and under no temporary folder. It needs no
+    # file: the scanner reads the path from the transcript.
+    notes = Path(root.anchor, "orchard-notes", "plum.md")
+    config = root / "config"
+    transcript = config / "projects" / "-orchard" / "0a1b2c3d.jsonl"
+
+    write_transcript(
+        transcript,
+        [
+            typed("2031-03-01T08:00:00.000Z", "Plant the pear trees near the café"),
+            tool_call(
+                "2031-03-01T08:01:00.000Z",
+                "write-pear",
+                "Write",
+                orchard,
+                file_path=str(orchard / "pear.md"),
+            ),
+            tool_result("2031-03-01T08:01:01.000Z", "write-pear"),
+            tool_call(
+                "2031-03-01T08:01:30.000Z",
+                "edit-pear",
+                "Edit",
+                orchard,
+                file_path=str(orchard / "pear.md"),
+            ),
+            tool_result("2031-03-01T08:01:31.000Z", "edit-pear"),
+            tool_call(
+                "2031-03-01T08:02:00.000Z",
+                "edit-plum",
+                "Edit",
+                orchard,
+                file_path=str(orchard / "plum.md"),
+            ),
+            tool_result("2031-03-01T08:02:01.000Z", "edit-plum", error=True),
+            tool_call(
+                "2031-03-01T08:03:00.000Z",
+                "write-notes",
+                "Write",
+                orchard,
+                file_path=str(notes),
+            ),
+            tool_result("2031-03-01T08:03:01.000Z", "write-notes"),
+            tool_call(
+                "2031-03-01T08:03:30.000Z",
+                "write-apple",
+                "Write",
+                orchard,
+                file_path=str(scratch / "apple.md"),
+            ),
+            tool_result("2031-03-01T08:03:31.000Z", "write-apple"),
+            tool_call(
+                "2031-03-01T08:04:00.000Z",
+                "edit-yield",
+                "NotebookEdit",
+                orchard,
+                notebook_path=str(orchard / "yield.ipynb"),
+            ),
+            tool_result("2031-03-01T08:04:01.000Z", "edit-yield"),
+            queued("2031-03-01T08:05:00.000Z", "Did the plum trees flower?", "human"),
+            tool_call(
+                "2031-03-01T08:06:00.000Z",
+                "git-commit",
+                "Bash",
+                orchard,
+                command=(
+                    f"git -C '{orchard}' add -- pear.md && "
+                    f"git -C '{orchard}' -c commit.gpgsign=false commit "
+                    "--message 'Plant the pears'"
+                ),
+            ),
+            tool_result("2031-03-01T08:06:01.000Z", "git-commit"),
+            tool_call(
+                "2031-03-01T08:07:00.000Z",
+                "git-read",
+                "Bash",
+                orchard,
+                command=(
+                    f'git -C "{orchard}" status --short; git -C . diff --stat; '
+                    'git -C "$grove" status'
+                ),
+            ),
+            tool_result("2031-03-01T08:07:01.000Z", "git-read"),
+            tool_call(
+                "2031-03-01T08:10:00.000Z",
+                "job-prune",
+                "Bash",
+                orchard,
+                command="prune the pear trees",
+                run_in_background=True,
+            ),
+            tool_result("2031-03-01T08:10:01.000Z", "job-prune", task="task-prune"),
+            tool_call(
+                "2031-03-01T08:11:00.000Z",
+                "job-graft",
+                "Bash",
+                orchard,
+                command="graft the plum trees",
+                run_in_background=True,
+            ),
+            tool_result("2031-03-01T08:11:01.000Z", "job-graft", task="task-graft"),
+            tool_call(
+                "2031-03-01T08:12:00.000Z",
+                "job-water",
+                "Bash",
+                orchard,
+                command="water the pear trees",
+                run_in_background=True,
+            ),
+            tool_result("2031-03-01T08:12:01.000Z", "job-water", task="task-water"),
+            queued(
+                "2031-03-01T08:13:00.000Z",
+                end_notice("task-prune", "completed"),
+                "task-notification",
+            ),
+            {
+                "type": "user",
+                "timestamp": "2031-03-01T08:14:00.000Z",
+                "origin": {"kind": "task-notification"},
+                "message": {
+                    "role": "user",
+                    "content": end_notice("task-graft", "failed"),
+                },
+            },
+            {
+                "type": "user",
+                "timestamp": "2031-03-01T08:15:00.000Z",
+                "isCompactSummary": True,
+                "message": {
+                    "role": "user",
+                    "content": "Summary: the user asked to plant the apple trees.",
+                },
+            },
+            {
+                "type": "user",
+                "timestamp": "2031-03-01T08:16:00.000Z",
+                "isMeta": True,
+                "message": {
+                    "role": "user",
+                    "content": [{"type": "text", "text": "Base directory: /harvest"}],
+                },
+            },
+            {
+                "type": "user",
+                "timestamp": "2031-03-01T08:20:00.000Z",
+                "message": {
+                    "role": "user",
+                    "content": (
+                        "<command-name>/harvest</command-name>\n"
+                        "<command-message>harvest</command-message>\n"
+                        "<command-args>pears</command-args>"
+                    ),
+                },
+            },
+            {
+                "type": "user",
+                "timestamp": "2031-03-01T08:20:01.000Z",
+                "message": {
+                    "role": "user",
+                    "content": (
+                        "<local-command-stdout>Harvest done</local-command-stdout>"
+                    ),
+                },
+            },
+            typed("2031-03-01T08:25:00.000Z", "Prune " * 60),
+            said(
+                "2031-03-01T08:30:00.000Z",
+                "**Done**\n\n- [x] D1 Plant the pears\n\n"
+                "**Left to do**\n\n- [ ] T1 Push: the orchard",
+            ),
+            said("2031-03-01T08:35:00.000Z", "The *Left to do* list is short."),
+            said(
+                "2031-03-01T08:40:00.000Z",
+                "**Done**\n\n- [x] D1 Pick the plums\n\n**Left to do**\n\nnone",
+            ),
+        ],
+    )
+    write_transcript(
+        transcript.with_suffix("") / "subagents" / "agent-picker.jsonl",
+        [
+            {
+                "type": "user",
+                "timestamp": "2031-03-01T08:08:00.000Z",
+                "message": {"role": "user", "content": "Pick the cherries"},
+            },
+            tool_call(
+                "2031-03-01T08:08:30.000Z",
+                "write-cherry",
+                "Write",
+                orchard,
+                file_path=str(orchard / "cherry.md"),
+            ),
+            tool_result("2031-03-01T08:08:31.000Z", "write-cherry"),
+        ],
+    )
+
+    result = run_session_scan(str(transcript), environment=scan_environment(scratch))
+    assert result.returncode == 0, result.stderr
+    return ScannedSession(
+        config=config,
+        notes=notes,
+        orchard=orchard,
+        output=result.stdout,
+        scratch=scratch,
+        transcript=transcript,
+    )
+
+
+@pytest.mark.parametrize("title", SCAN_SECTIONS)
+def test_session_scan_section(scanned_session: ScannedSession, title: str) -> None:
+    """Each section of the scanner lists what the session did, and nothing else."""
+    sections = scan_sections(scanned_session.output)
+    assert list(sections) == list(SCAN_SECTIONS)
+    assert sections[title] == expected_sections(scanned_session)[title]
+
+
+def test_session_scan_reads_the_transcript_of_its_own_session(
+    scanned_session: ScannedSession,
+) -> None:
+    """With no path, the scanner reads the transcript that Claude Code names.
+
+    Claude Code gives a session its ID in `CLAUDE_CODE_SESSION_ID`, and keeps
+    the transcript under the `projects` folder of its configuration folder.
+    """
+    result = run_session_scan(
+        environment=scan_environment(
+            scanned_session.scratch,
+            CLAUDE_CODE_SESSION_ID=scanned_session.transcript.stem,
+            CLAUDE_CONFIG_DIR=str(scanned_session.config),
+        )
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == scanned_session.output
+
+
+def test_session_scan_fails_without_a_transcript(
+    scanned_session: ScannedSession,
+) -> None:
+    """Outside a Claude Code session, the scanner asks for a path and prints nothing."""
+    result = run_session_scan(environment=scan_environment(scanned_session.scratch))
+    assert result.returncode == 2
+    assert result.stdout == ""
+    assert "No transcript found" in result.stderr

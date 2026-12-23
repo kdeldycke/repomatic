@@ -202,8 +202,7 @@ def test_docs_tool_runner_uses_render_blocks(renderer: str) -> None:
     assert f"from repomatic.tooling.registry import {renderer}" in tool_runner_text
 
 
-# Packages sphinx-apidoc walks. The data/, templates/ and awesome-template
-# subpackages hold only bundled assets, so they carry no importable module.
+# Packages sphinx-apidoc walks.
 _APIDOC_ROOTS = ("repomatic", "tests")
 
 # sphinx-apidoc emits a page for every module except `__main__`, an entry-point
@@ -217,13 +216,24 @@ def _expected_module_pages() -> dict[str, str]:
 
     A package `__init__.py` collapses onto the package page (`repomatic.cli`),
     every other module gets its own (`repomatic.cli.main`).
+
+    sphinx-apidoc does not enter a folder that holds no `__init__.py`. A Python
+    file below such a folder is no module and gets no page, like the script
+    that a bundled skill ships under `repomatic/data/skills/`.
     """
     pages = {}
     for root in _APIDOC_ROOTS:
         for path in sorted((REPO_ROOT / root).rglob("*.py")):
             if path.stem in _APIDOC_SKIP:
                 continue
-            parts = path.relative_to(REPO_ROOT).with_suffix("").parts
+            relative = path.relative_to(REPO_ROOT)
+            # The last parent is the root of the repository, which is no package.
+            if not all(
+                (REPO_ROOT / folder / "__init__.py").is_file()
+                for folder in relative.parents[:-1]
+            ):
+                continue
+            parts = relative.with_suffix("").parts
             if parts[-1] == "__init__":
                 parts = parts[:-1]
             pages[".".join(parts)] = ".".join(parts)
