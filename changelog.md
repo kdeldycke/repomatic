@@ -6,6 +6,7 @@
 > This version is **not released yet** and is under active development.
 
 - Add to the `sphinx-docs` agent the rules that make a `{todo}` reach the `todolist` page.
+- The bundled `awesome-triage`, `repomatic-blame-ignore` and `repomatic-upgrade` skills now close with the `wrapup-session` skill of [kdeldycke/dotfiles](https://github.com/kdeldycke/dotfiles) when the session has it.
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
 
 ## [`9.0.0` (2026-12-22)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v9.0.0)
