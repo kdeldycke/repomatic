@@ -5,12 +5,13 @@
 > [!WARNING]
 > This version is **not released yet** and is under active development.
 
+- Add three bundled skills: `audit-repo-issues` scouts the issues of another repository, `pr-triage` audits open pull requests, and `wrapup-session` closes a session.
 - Add to the `sphinx-docs` agent the rules that make a `{todo}` reach the `todolist` page.
 - Add `sphinx_sitemap` to the canonical extension list of the `sphinx-docs` agent.
 - Add to the `sphinx-docs` agent a warning that the `replacements` extension turns `(c)`, `(r)` and `(tm)` into symbols.
 - Add to the `sphinx-docs` agent how a CLI that does not use Click renders its help live with `{python:run}`.
 - Add to the `sphinx-docs` agent the doctest pattern that runs the `pycon` examples of a readme and of the docs pages.
-- The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill of [kdeldycke/dotfiles](https://github.com/kdeldycke/dotfiles) when the session has it.
+- The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill when the session has it.
 - `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
 - Fix the dependencies page, where the `(c)` label of an inline list rendered as a copyright sign.
 - Fix the packaging page: setuptools discovery skips `docs` and `tests`, and fails on any other top-level directory, like `assets`.

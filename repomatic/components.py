@@ -816,6 +816,7 @@ COMPONENTS: tuple[Component, ...] = (
         init_default=InitDefault.EXCLUDE,
         location_field="skills_location",
         files=(
+            _skill_entry("audit-repo-issues", "Development"),
             _skill_entry("av-false-positive", "Release"),
             _skill_entry("awesome-triage", "Maintenance", RepoScope.AWESOME_ONLY),
             _skill_entry("babysit-ci", "Quality"),
@@ -823,6 +824,7 @@ COMPONENTS: tuple[Component, ...] = (
             _skill_entry("brand-assets", "Development"),
             _skill_entry("file-bug-report", "Maintenance"),
             _skill_entry("github-housekeeping", "Maintenance"),
+            _skill_entry("pr-triage", "Maintenance"),
             _skill_entry("probe-workflow", "Quality"),
             _skill_entry("repomatic-blame-ignore", "Setup"),
             _skill_entry("repomatic-changelog", "Release"),
@@ -835,6 +837,7 @@ COMPONENTS: tuple[Component, ...] = (
             _skill_entry("sphinx-docs-sync", "Maintenance"),
             _skill_entry("translation-sync", "Maintenance", RepoScope.AWESOME_ONLY),
             _skill_entry("upstream-audit", "Maintenance"),
+            _skill_entry("wrapup-session", "Development"),
         ),
     ),
     # --- Workflow component ---
