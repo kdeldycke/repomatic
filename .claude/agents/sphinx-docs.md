@@ -614,7 +614,7 @@ Every top-level page heading uses an `{octicon}` icon for visual scanning: `` # 
 | {octicon}`rocket` `rocket`                             | `bootstrap.md`, `releasing.md`                             |
 | {octicon}`search` `search`                             | `config-discovery.md`                                      |
 | {octicon}`server` `server`                             | `services.md`                                              |
-| {octicon}`shield-check` `shield-check`                 | `testing.md`                                               |
+| {octicon}`shield-check` `shield-check`                 | `mscp.md`, `testing.md`                                    |
 | {octicon}`shield-lock` `shield-lock`                   | `security.md`                                              |
 | {octicon}`sliders` `sliders`                           | `config.md`, `configuration.md`, `settings.md`             |
 | {octicon}`stack` `stack`                               | `config-formats.md`, `duplicates.md`, `server.md`          |

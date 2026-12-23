@@ -14,6 +14,7 @@
 - The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill when the session has it.
 - `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
 - The error for `site.deploy = "cloudflare-pages"` now links the runbook that moves a site to Cloudflare Workers.
+- The octicon registry of `title-octicons` and the `sphinx-docs` agent now gives `mscp.md` the `shield-check` octicon.
 - Fix the dependencies page, where the `(c)` label of an inline list rendered as a copyright sign.
 - Fix the packaging page: setuptools discovery skips `docs` and `tests`, and fails on any other top-level directory, like `assets`.
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
