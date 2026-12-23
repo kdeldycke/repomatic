@@ -268,10 +268,7 @@ file-description = "🏭 Automate repository maintenance, releases, and CI/CD wo
 # Numeric only: Nuitka rejects PEP 440 .devN suffixes. Kept in sync with the
 # package version by the dedicated [tool.bumpversion] rule that strips the suffix.
 file-version = "9.1.0"
-include-data-dir = [
-  "repomatic/data/awesome_template=repomatic/data/awesome_template",
-  "repomatic/data/skills=repomatic/data/skills",
-]
+include-data-dir = [ "repomatic/data=repomatic/data" ]
 # include-data-dir leaves out each file Nuitka reads as code. The first entry
 # adds back the Python scripts that bundled skills ship.
 include-data-files = [

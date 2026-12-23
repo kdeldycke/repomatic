@@ -70,6 +70,8 @@ which this list does not match. `--include-data-files` has no such filter.
 
 REPO_ROOT = Path(__file__).parent.parent
 
+PACKAGE_ROOT = REPO_ROOT / "repomatic"
+
 MACOS_ARM = NUITKA_BUILD_TARGETS["macos-arm64"]
 LINUX_ARM = NUITKA_BUILD_TARGETS["linux-arm64"]
 
@@ -197,6 +199,22 @@ def test_prepare_nuitka_build_leaves_a_local_cache_alone(monkeypatch, on_target)
     install.assert_called_once_with(["sbom"])
 
 
+def _data_dir_destinations(entries: Iterable[str]) -> set[str]:
+    """Where each file of the `include-data-dir` *entries* goes in a binary.
+
+    Nuitka `4.4.3` keeps the path each file has below the source folder, and
+    leaves out a file whose suffix is in {data}`NUITKA_CODE_SUFFIXES`.
+    """
+    destinations = set()
+    for entry in entries:
+        source, destination = entry.split("=", 1)
+        for path in (REPO_ROOT / source).rglob("*"):
+            if path.is_file() and not path.name.endswith(NUITKA_CODE_SUFFIXES):
+                kept = path.relative_to(REPO_ROOT / source).as_posix()
+                destinations.add(PurePosixPath(destination, kept).as_posix())
+    return destinations
+
+
 def _data_file_destinations(entries: Iterable[str]) -> set[str]:
     """Where each file of the `include-data-files` *entries* goes in a binary.
 
@@ -237,31 +255,30 @@ def _is_module(path: Path) -> bool:
 
 
 @pytest.mark.once
-def test_a_data_directory_loses_no_file_to_the_code_filter() -> None:
-    """Each data file below an `include-data-dir` folder reaches the binary.
+def test_every_data_file_of_the_package_reaches_the_binary() -> None:
+    """Each file of the package that is no module has a `[tool.nuitka]` entry.
 
-    `--include-data-dir` leaves out a file whose suffix is in
-    {data}`NUITKA_CODE_SUFFIXES`, like the script a bundled skill ships, and
-    the build stays green. An `include-data-files` entry must put that file at
-    the place the folder gives its other files.
+    The wheel holds the whole package folder. A binary holds the data files
+    these entries name and no other, and its build stays green when one is
+    missing: the command that reads the file then fails in the binary alone.
+    `--include-data-dir` also leaves out a file whose suffix is in
+    {data}`NUITKA_CODE_SUFFIXES`, like the script a bundled skill ships.
     """
     pyproject = tomlrt.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="UTF-8"))
     options = pyproject["tool"]["nuitka"]
-    shipped = _data_file_destinations(
-        str(entry) for entry in options["include-data-files"]
-    )
+    shipped = _data_dir_destinations(
+        str(entry) for entry in options["include-data-dir"]
+    ) | _data_file_destinations(str(entry) for entry in options["include-data-files"])
 
     lost = []
-    for entry in options["include-data-dir"]:
-        source, destination = str(entry).split("=", 1)
-        for path in sorted((REPO_ROOT / source).rglob("*")):
-            # Nuitka puts no bytecode cache in a binary, whatever the option.
-            if "__pycache__" in path.parts or not path.is_file():
-                continue
-            if not path.name.endswith(NUITKA_CODE_SUFFIXES) or _is_module(path):
-                continue
-            kept = path.relative_to(REPO_ROOT / source).as_posix()
-            if PurePosixPath(destination, kept).as_posix() not in shipped:
-                lost.append(path.relative_to(REPO_ROOT).as_posix())
+    for path in sorted(PACKAGE_ROOT.rglob("*")):
+        # The wheel leaves out the first two, and no command reads `py.typed`.
+        if "__pycache__" in path.parts or path.name in {".DS_Store", "py.typed"}:
+            continue
+        if not path.is_file() or _is_module(path):
+            continue
+        relative = path.relative_to(REPO_ROOT).as_posix()
+        if relative not in shipped:
+            lost.append(relative)
 
     assert not lost, f"Files no binary holds: {lost}"
