@@ -5,6 +5,8 @@
 > [!WARNING]
 > This version is **not released yet** and is under active development.
 
+- Add to the `sphinx-docs` agent the rules that make a `{todo}` reach the `todolist` page.
+
 ## [`9.0.0` (2026-12-21)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v9.0.0)
 
 - **Breaking:** Replace the `cloudflare-pages` site target with `cloudflare-workers`, which deploys the built site to a Cloudflare Worker with static assets. Move each site by hand with the migration steps of the Cloudflare page.
