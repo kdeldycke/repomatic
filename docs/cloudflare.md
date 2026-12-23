@@ -1,6 +1,6 @@
 # {octicon}`cloud` Cloudflare Workers
 
-Setting `[tool.repomatic] site.deploy = "cloudflare-workers"` publishes a repository's built site to a [Cloudflare Worker](https://developers.cloudflare.com/workers/) that serves the tree as [static assets](https://developers.cloudflare.com/workers/static-assets/). Cloudflare adds every new hosting feature to Workers only; Pages keeps working but receives none of them, which is why this lane targets Workers. The reason to choose it is the edge rather than the upload: a custom domain on a Worker carries its own certificate, so a zone's apex can stay proxied, which is what a `_redirects` file, a real `404.html` and any edge rule on the apex all depend on. This page is the operating manual for that hosting model: how a deploy works, how the credential is scoped and rotated, how to move a site off Cloudflare Pages, where files over the size limit go, and how the `_redirects` engine really reads its file.
+Setting `[tool.repomatic] site.deploy = "cloudflare-workers"` publishes a repository's built site to a [Cloudflare Worker](https://developers.cloudflare.com/workers/) that serves the tree as [static assets](https://developers.cloudflare.com/workers/static-assets/). Cloudflare adds every new hosting feature to Workers only; Pages keeps working but receives none of them, which is why this lane targets Workers. The reason to choose it is the edge rather than the upload: a custom domain on a Worker carries its own certificate, so a zone's apex can stay proxied, which is what a `_redirects` file, a real `404.html` and any edge rule on the apex all depend on. This page is the operating manual for that hosting model: how a deploy works, how the credential is scoped and rotated, why Cloudflare never builds the site, how to move a site off Cloudflare Pages, where files over the size limit go, and how the `_redirects` engine really reads its file.
 
 Everything here was learned by operating real sites, the expensive way where noted. The negative results are kept on purpose: an endpoint that refuses a token type or a setting that looked alarming and was not are exactly the findings most likely to be rediscovered at full price.
 
@@ -86,6 +86,31 @@ Create the replacement before revoking the incumbent, so no window exists where 
    ```
 3. Verify with a real run before revoking anything: dispatch the Docs workflow and watch the deploy step complete. A too-narrow scope fails there, and the previous version keeps serving.
 4. Only then delete the old token.
+
+## Cloudflare never builds the site
+
+The Docs workflow builds the tree on a GitHub runner and uploads the result. Cloudflare receives static files only, and needs no access to the repository. Cloudflare's own CI, [Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/), could clone the repository and build the same Worker. This lane does not use it, because the move costs more than it saves. For a public repository, against the free plan of Workers Builds as Cloudflare documents it (checked 2026-12-23):
+
+|                                     | GitHub Actions                                        | Workers Builds, free plan                                                                                   |
+| :---------------------------------- | :---------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
+| Monthly quota                       | None for a public repository                          | 3,000 build minutes                                                                                         |
+| CPU                                 | 4 vCPU on `ubuntu-26.04`                              | 2 vCPU                                                                                                      |
+| Builds at once                      | 20 jobs per account on GitHub Free                    | 1 per account                                                                                               |
+| Time limit                          | 6 hours, capped at 30 minutes by the job              | 20 minutes                                                                                                  |
+| System packages                     | Any, through `sudo apt-get`                           | The documented list only                                                                                    |
+| Tool versions                       | Pinned in the workflow, moved by `sync-workflow-pins` | Set by the image, like uv `0.13.4`, and moved to each new minor release                                     |
+| Cloudflare access to the repository | None                                                  | A GitHub App with write access to `contents`, `administration`, `pull_requests`, `checks` and `deployments` |
+| Deploy token                        | Account-owned, edits one Worker                       | User-owned, and by default edits every Worker, KV namespace, R2 bucket and zone route of the account        |
+
+The move saves no build time either. On this site's own deploy job, `sphinx-build` takes 222 s of 262 s, with Sphinx `9.2.0` and Python `3.14.4` on `ubuntu-26.04`. Checkout, uv and apt take 13 s, and the upload 24 s. Only the build could get faster, and the free plan runs it on half the CPUs. Five sites on one account ran 456 deploys in 30 days, for 1,150 job minutes, plus about 100 runs that a newer push cancelled. Their median wait for a runner stayed under 40 s. On the free plan, each of these builds waits for the one build slot of the account.
+
+The image also changes what a build produces. A build runs without root, as an open pull request to Cloudflare's documentation states ([cloudflare/cloudflare-docs#36215](https://github.com/cloudflare/cloudflare-docs/pull/36215)), and the documented package list holds neither `mandoc` nor `groff`. Without them, the man page hook of click-extra logs a notice at info level and skips the HTML pages: `--fail-on-warning` stays green, and every link to a `man/*.html` page is dead. A tool outside the image, like the Rust toolchain of a `cargo install`, comes from a `curl | sh` script with no pin and no cooldown.
+
+Workers Builds keeps its settings in Cloudflare: the build command, the paths that start a build, and the `UV_EXCLUDE_NEWER` window. No `repomatic init` run and no `sync-workflow-pins` job reaches them, so they can drift from the repository. This lane has no such state: the deploy command generates its whole config on each run. The [Builds API](https://developers.cloudflare.com/workers/ci-cd/builds/api-reference/) could sync the settings, but it takes user-owned tokens only, and only the dashboard installs the GitHub App.
+
+Workers Builds runs the build and the deploy in one container, as this lane runs them in one job. So in both cases, a compromised build dependency can use the deploy token. With this lane, it reaches one Worker. With the default token of Workers Builds, it reaches the whole account.
+
+Workers Builds has one feature that this lane lacks: a preview of each branch, with its link posted on the pull request. The choice can change later: a Worker connects to a repository at any time, from the **Builds** tab of its settings. A Pages project made by Direct Upload [never can](https://developers.cloudflare.com/pages/get-started/direct-upload/). Check the table against Cloudflare's documentation before you reopen the question.
 
 ## Moving a site from Cloudflare Pages
 

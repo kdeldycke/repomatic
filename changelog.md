@@ -21,6 +21,7 @@
 - Fix `repomatic init` saying the `repomatic-upgrade` skill is not installed when `~/.claude/skills` holds it.
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
 - Document that only an `include` entry keeps `[tool.lychee]` in sync outside awesome-list repositories.
+- Document why the Workers lane builds each site in GitHub Actions, and what Workers Builds would change.
 
 ## [`9.0.0` (2026-12-22)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v9.0.0)
 
