@@ -16,6 +16,7 @@
 - Add to the `babysit-ci` skill that a job no runner acquired takes a new run with `gh workflow run`, not a rerun with `--failed`.
 - The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill when the session has it.
 - The bundled `awesome-triage` skill now fails an issue that arrived without its form's label, and counts an author's same-day submissions across all of GitHub.
+- The bundled `awesome-triage` skill now closes a rejected link suggestion as `not planned`.
 - `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
 - The error for `site.deploy = "cloudflare-pages"` now links the runbook that moves a site to Cloudflare Workers.
 - The octicon registry of `title-octicons` and the `sphinx-docs` agent now gives `mscp.md` the `shield-check` octicon.
