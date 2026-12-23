@@ -8,6 +8,8 @@
 - Add to the `sphinx-docs` agent the rules that make a `{todo}` reach the `todolist` page.
 - The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill of [kdeldycke/dotfiles](https://github.com/kdeldycke/dotfiles) when the session has it.
 - `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
+- Fix the dependencies page, where the `(c)` label of an inline list rendered as a copyright sign.
+- Fix the packaging page: setuptools discovery skips `docs` and `tests`, and fails on any other top-level directory, like `assets`.
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
 - Document that only an `include` entry keeps `[tool.lychee]` in sync outside awesome-list repositories.
 
