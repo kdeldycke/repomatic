@@ -137,13 +137,26 @@ never counts: the watch waits until GitHub lifts it, see
 {data}`RATE_LIMIT_RETRY_SECONDS`.
 """
 
+RATE_LIMIT_MAX_RETRY_SECONDS = 600
+"""Longest wait of a watch after a rate limit that names no reset time.
+
+That wait doubles from {data}`RATE_LIMIT_RETRY_SECONDS` on each poll the limit
+refuses, and stops at this value: the watch reads the runs at most this long
+after GitHub lifts the limit.
+"""
+
 RATE_LIMIT_RETRY_SECONDS = 60
-"""Seconds a watch waits after a rate limit that names no reset time.
+"""Seconds a watch first waits after a rate limit that names no reset time.
 
 The primary rate limit names the time its quota resets, which
 {func}`~repomatic.github.gh.rate_limit_wait` reads, and the watch polls again
-then. The secondary limit refuses a burst of calls and names no such time:
-GitHub asks a client to wait at least a minute before it calls again.
+then. The secondary limit refuses a burst of calls and names no such time.
+GitHub's
+[rate limit guide](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api)
+asks a client to wait at least a minute, then a longer time on each refusal
+that follows, and warns that calls made during a limit can get a client banned.
+So each poll that such a limit refuses doubles the next wait, up to
+{data}`RATE_LIMIT_MAX_RETRY_SECONDS`, and a poll that reads the runs resets it.
 """
 
 TIP_RUN_GRACE_SECONDS = 1800
@@ -1110,10 +1123,12 @@ def watch_ci_status(
     {data}`FAILED_POLL_LIMIT` failed polls in a row end it with the error of the
     last one, and any other error ends it at once. A rate limit counts toward
     none of them: the watch waits until GitHub lifts it, at the reset time that
-    {func}`~repomatic.github.gh.rate_limit_wait` reads, or after
-    {data}`RATE_LIMIT_RETRY_SECONDS` when the limit names none, and never less
-    than *interval*. A *timeout* that passes after a failed poll ends the watch
-    on the last status it yielded, or with the error when it yielded none.
+    {func}`~repomatic.github.gh.rate_limit_wait` reads. When the limit names
+    none, it waits {data}`RATE_LIMIT_RETRY_SECONDS`, and doubles that wait on
+    each further refusal until a poll reads the runs, up to
+    {data}`RATE_LIMIT_MAX_RETRY_SECONDS`. It never waits less than *interval*.
+    A *timeout* that passes after a failed poll ends the watch on the last
+    status it yielded, or with the error when it yielded none.
 
     A workflow whose run alone fails that way, while the other reads work, is
     read again on each poll and keeps the watch going. After
@@ -1152,6 +1167,8 @@ def watch_ci_status(
     # The tip with no run on it, and the clock reading of the poll that first
     # found it so.
     tipless: tuple[str, float] | None = None
+    # The wait after the next refusal of a rate limit that names no reset time.
+    backoff = RATE_LIMIT_RETRY_SECONDS
     while True:
         pause = interval
         try:
@@ -1160,9 +1177,10 @@ def watch_ci_status(
             last_error = error
             if error.rate_limited:
                 wait = rate_limit_wait()
-                pause = max(
-                    interval, RATE_LIMIT_RETRY_SECONDS if wait is None else wait
-                )
+                if wait is None:
+                    wait = backoff
+                    backoff = min(backoff * 2, RATE_LIMIT_MAX_RETRY_SECONDS)
+                pause = max(interval, wait)
                 logging.warning(
                     f"GitHub rate-limits the reads of {branch!r}, polling again in"
                     f" {pause:.0f} seconds: {str(error).strip()}"
@@ -1177,6 +1195,7 @@ def watch_ci_status(
                     f" {str(error).strip()}"
                 )
         else:
+            backoff = RATE_LIMIT_RETRY_SECONDS
             failures.clear()
             for workflow in list(unreadable_polls):
                 if workflow not in status.unreadable:

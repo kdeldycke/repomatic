@@ -30,6 +30,7 @@ from click.testing import CliRunner
 from repomatic.cli.main import repomatic
 from repomatic.github.ci_status import (
     FAILED_POLL_LIMIT,
+    RATE_LIMIT_MAX_RETRY_SECONDS,
     RATE_LIMIT_RETRY_SECONDS,
     STABLE_GLYPH,
     TIP_RUN_GRACE_SECONDS,
@@ -1896,7 +1897,6 @@ def test_watch_counts_only_the_failed_polls_in_a_row():
     ("reset_wait", "pause"),
     (
         pytest.param(600.0, 600, id="primary-limit"),
-        pytest.param(None, RATE_LIMIT_RETRY_SECONDS, id="secondary-limit"),
         pytest.param(5.0, 30, id="reset-within-the-interval"),
         pytest.param(0.0, 30, id="reset-passed"),
     ),
@@ -1926,6 +1926,38 @@ def test_watch_waits_out_a_rate_limit(reset_wait, pause, caplog):
     assert slept == [pause] * (FAILED_POLL_LIMIT + 1)
     assert [status.settled for status, _changed in seen] == [True]
     assert f"polling again in {pause} seconds" in caplog.text
+    assert "failed polls in a row" not in caplog.text
+
+
+def test_watch_backs_off_a_rate_limit_with_no_reset_time(caplog):
+    """Each refusal doubles the wait up to its cap, and a poll that reads resets it."""
+    polls = [
+        *[GhCommandError(RATE_LIMITED) for _ in range(6)],
+        _status(_tests_run("")),
+        *[GhCommandError(RATE_LIMITED) for _ in range(2)],
+        _status(_tests_run("success")),
+    ]
+    slept: list[float] = []
+    with (
+        patch("repomatic.github.ci_status.read_ci_status", side_effect=polls) as mock,
+        patch("repomatic.github.ci_status.rate_limit_wait", return_value=None),
+        caplog.at_level("WARNING"),
+    ):
+        seen = list(
+            watch_ci_status(
+                ["tests.yaml"],
+                "main",
+                state=WatchState(),
+                interval=30,
+                sleep=slept.append,
+            )
+        )
+    first, cap = RATE_LIMIT_RETRY_SECONDS, RATE_LIMIT_MAX_RETRY_SECONDS
+    assert mock.call_count == len(polls)
+    assert slept[:6] == [first, 2 * first, 4 * first, 8 * first, cap, cap]
+    assert slept[6:] == [30, first, 2 * first]
+    assert [status.settled for status, _changed in seen] == [False, True]
+    assert f"polling again in {cap} seconds" in caplog.text
     assert "failed polls in a row" not in caplog.text
 
 

@@ -7,6 +7,7 @@
 
 - Add to the `sphinx-docs` agent the rules that make a `{todo}` reach the `todolist` page.
 - The bundled `awesome-triage`, `repomatic-blame-ignore` and `repomatic-upgrade` skills now close with the `wrapup-session` skill of [kdeldycke/dotfiles](https://github.com/kdeldycke/dotfiles) when the session has it.
+- `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
 - Document that only an `include` entry keeps `[tool.lychee]` in sync outside awesome-list repositories.
 
