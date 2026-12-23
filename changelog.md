@@ -13,6 +13,7 @@
 - Add to the `sphinx-docs` agent the doctest pattern that runs the `pycon` examples of a readme and of the docs pages.
 - Add to the `repomatic-upgrade` skill that a hand pin move commits the fix of each value the release rejects.
 - Add to the `repomatic-blame-ignore` skill that a commit changing only binary files stays out of the list.
+- Add to the `babysit-ci` skill that a job no runner acquired takes a new run with `gh workflow run`, not a rerun with `--failed`.
 - The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill when the session has it.
 - `ci-status --wait` doubles its wait on each refusal of a rate limit that names no reset time, up to 10 minutes.
 - The error for `site.deploy = "cloudflare-pages"` now links the runbook that moves a site to Cloudflare Workers.
