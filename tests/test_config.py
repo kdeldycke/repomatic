@@ -18,6 +18,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import MISSING
 from dataclasses import fields as dc_fields
 
@@ -30,6 +31,7 @@ from repomatic.cli.repo import (
 )
 from repomatic.config import (
     CLOUDFLARE_WORKER_NAME_RE,
+    RETIRED_SITE_DEPLOY_TARGETS,
     SITE_DEPLOY_TARGETS,
     Config,
     LintRepoConfig,
@@ -239,6 +241,18 @@ def test_site_deploy_rejects_a_target_with_no_job_behind_it():
     """
     with pytest.raises(ValueError, match=r"Unsupported site\.deploy 'netlify'"):
         load_repomatic_config({"tool": {"repomatic": {"site": {"deploy": "netlify"}}}})
+
+
+@pytest.mark.parametrize("target", sorted(RETIRED_SITE_DEPLOY_TARGETS))
+def test_site_deploy_names_the_runbook_of_a_retired_target(target):
+    """A retired target names the runbook that moves the site off it.
+
+    Without the runbook, the quick fix is to delete the key, which loads fine and
+    deploys to `github-pages`.
+    """
+    runbook = re.escape(RETIRED_SITE_DEPLOY_TARGETS[target])
+    with pytest.raises(ValueError, match=rf"'{target}'.+ Move the site with {runbook}"):
+        load_repomatic_config({"tool": {"repomatic": {"site": {"deploy": target}}}})
 
 
 def test_site_cloudflare_settings_load_from_their_table():

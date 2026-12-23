@@ -154,6 +154,18 @@ The name is in lowercase by then, so this matches each run of anything but a
 lowercase letter or a digit.
 """
 
+RETIRED_SITE_DEPLOY_TARGETS: Final[dict[str, str]] = {
+    "cloudflare-pages": (
+        "https://repomatic.net/cloudflare#moving-a-site-from-cloudflare-pages"
+    ),
+}
+"""Removed `site.deploy` targets, each mapped to the runbook that moves a site off it.
+
+`Config.__post_init__` names the runbook in its error. Without it, the quick fix
+is to delete the key, which passes validation and deploys to `github-pages`, a
+host the site may never have used.
+"""
+
 SITE_DEPLOY_TARGETS: Final[frozenset[str]] = frozenset((
     "cloudflare-workers",
     "github-pages",
@@ -1544,6 +1556,12 @@ class Config:
             msg = (
                 f"Unsupported site.deploy {self.site_deploy!r}. Pick one of: {targets}."
             )
+            runbook = RETIRED_SITE_DEPLOY_TARGETS.get(self.site_deploy)
+            if runbook:
+                msg += (
+                    f" Move the site with {runbook}: without the key, the site"
+                    " deploys to github-pages."
+                )
             raise ValueError(msg)
         if self.site_cloudflare_worker and not CLOUDFLARE_WORKER_NAME_RE.fullmatch(
             self.site_cloudflare_worker
