@@ -1,7 +1,9 @@
 # Lychee link checker configuration.
 #
-# Deployed to awesome-* repositories by default; any other repository can opt
-# in via `repomatic init lychee` or a `[tool.repomatic] include` entry.
+# Deployed to awesome-* repositories by default. Any other repository opts in
+# with a `[tool.repomatic] include` entry, which keeps its `[tool.lychee]` in
+# sync with this file. `repomatic init lychee` alone writes the section once,
+# and no later sync updates it.
 #
 # Native format - can be used standalone as lychee.toml.
 # When merged into pyproject.toml via `repomatic init lychee`,
