@@ -113,6 +113,15 @@ stderr_regex_matches = [
   '(info: Write updated mailmap to \S+|warning: Nothing to update, stop the sync process\.)',
 ]
 
+# Test that a bundled data file is readable: sync-bumpversion loads its template
+# from repomatic/data/. A help screen reads no data file, and a compiled binary
+# holds only the ones its build names.
+[[cases]]
+cli_parameters = "sync-bumpversion"
+exit_code = 0
+# A run either rewrites the section, or finds it in sync and writes nothing.
+stdout_regex_matches = '(Updated: pyproject\.toml|bumpversion config is up to date\.)'
+
 # Every command and subcommand must render its --help screen without crashing.
 # One case per command path, in the CLI's own sorted order; the root --help is
 # covered by its dedicated case above. tests/test_help.py keeps this roster in
