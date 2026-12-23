@@ -84,6 +84,7 @@ from repomatic.lint_repo.pins import (
 )
 from repomatic.lint_repo.repo import (
     RELEASE_LIST_LIMIT,
+    RELEASE_WORKFLOW,
     check_blame_ignore_revs,
     check_description_matches,
     check_funding_file,
@@ -3201,21 +3202,53 @@ def test_pr_templates_skipped(tmp_path, monkeypatch, make_workflows_dir):
 # --- Stale draft releases check unit tests ---
 
 
-def test_stale_drafts_detected():
-    """Warn about draft releases that are not dev pre-releases."""
+@pytest.mark.parametrize(
+    "runs",
+    (
+        pytest.param([{"databaseId": 41, "status": "completed"}], id="finished"),
+        pytest.param(None, id="unreadable"),
+    ),
+)
+def test_stale_drafts_detected(runs):
+    """Warn about draft releases that are not dev pre-releases.
+
+    The warning stands when every release run is finished, and when the runs
+    cannot be read.
+    """
     with patch("repomatic.lint_repo.repo.gh_json") as mock_gh:
-        mock_gh.return_value = [
-            {"tagName": "v6.1.2", "isDraft": True},
-            {"tagName": "v6.2.0", "isDraft": False},
-            {"tagName": "v6.3.0.dev0", "isDraft": True},
+        mock_gh.side_effect = [
+            [
+                {"tagName": "v6.1.2", "isDraft": True},
+                {"tagName": "v6.2.0", "isDraft": False},
+                {"tagName": "v6.3.0.dev0", "isDraft": True},
+            ],
+            runs,
         ]
         result = check_stale_draft_releases(LintContext(repo="owner/repo"))
     assert result.passed is False
     assert "v6.1.2" in result.message
     assert "v6.3.0.dev0" not in result.message
     # The listing names its limit: `gh release list` stops at 30 otherwise.
-    args = mock_gh.call_args.args[0]
+    args = mock_gh.call_args_list[0].args[0]
     assert args[args.index("--limit") + 1] == str(RELEASE_LIST_LIMIT)
+
+
+def test_stale_drafts_skipped_while_a_release_run_is_unfinished():
+    """A draft that an unfinished release run can still publish is no leftover."""
+    with patch("repomatic.lint_repo.repo.gh_json") as mock_gh:
+        mock_gh.side_effect = [
+            [{"tagName": "v6.1.2", "isDraft": True}],
+            [
+                {"databaseId": 42, "status": "in_progress"},
+                {"databaseId": 41, "status": "completed"},
+            ],
+        ]
+        result = check_stale_draft_releases(LintContext(repo="owner/repo"))
+    assert result.passed is None
+    assert "release run 42 is unfinished" in result.message
+    assert "v6.1.2" in result.message
+    args = mock_gh.call_args_list[1].args[0]
+    assert args[args.index("--workflow") + 1] == RELEASE_WORKFLOW
 
 
 def test_stale_drafts_none():
@@ -3241,9 +3274,12 @@ def test_stale_drafts_unreadable_payload():
 def test_stale_drafts_multiple():
     """List all stale draft tags in the warning."""
     with patch("repomatic.lint_repo.repo.gh_json") as mock_gh:
-        mock_gh.return_value = [
-            {"tagName": "v6.1.2", "isDraft": True},
-            {"tagName": "v6.2.0-rc1", "isDraft": True},
+        mock_gh.side_effect = [
+            [
+                {"tagName": "v6.1.2", "isDraft": True},
+                {"tagName": "v6.2.0-rc1", "isDraft": True},
+            ],
+            [],
         ]
         result = check_stale_draft_releases(LintContext(repo="owner/repo"))
     assert result.passed is False

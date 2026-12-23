@@ -90,6 +90,12 @@ RETIRED_INSTRUCTIONS_FILE = "claude.md"
 DEV_PRERELEASE_SUFFIX = ".dev0"
 """Tag suffix of the rolling dev pre-releases `sync-dev-release` manages."""
 
+RELEASE_WORKFLOW = "release.yaml"
+"""Workflow whose run publishes the draft release it created.
+
+{func}`check_stale_draft_releases` skips while one of its runs is unfinished.
+"""
+
 RELEASE_LIST_LIMIT = 100
 """How many of the most recent releases {func}`check_stale_draft_releases` reads.
 
@@ -335,6 +341,11 @@ def check_stale_draft_releases(ctx: LintContext) -> CheckResult:
     A draft release whose tag does not end with {data}`DEV_PRERELEASE_SUFFIX`
     is likely a leftover from an abandoned or failed release. The only expected
     drafts are the rolling dev pre-releases `sync-dev-release` manages.
+
+    A release run creates its draft first and publishes it only once every
+    binary is built, which takes longer than the Lint run of the same push. So
+    the check skips while a run of {data}`RELEASE_WORKFLOW` is unfinished,
+    rather than ask to delete a draft that run is about to publish.
     """
     releases = gh_json(
         [
@@ -361,6 +372,30 @@ def check_stale_draft_releases(ctx: LintContext) -> CheckResult:
     ]
     if stale_drafts:
         tags = ", ".join(stale_drafts)
+        runs = gh_json(
+            [
+                "run",
+                "list",
+                "--workflow",
+                RELEASE_WORKFLOW,
+                "--json",
+                "databaseId,status",
+                "--repo",
+                ctx.slug,
+            ],
+            soft=True,
+        )
+        unfinished = [
+            run.get("databaseId")
+            for run in (runs if isinstance(runs, list) else [])
+            if run.get("status") != "completed"
+        ]
+        if unfinished:
+            return CheckResult(
+                None,
+                f"Stale draft releases check: skipped (release run {unfinished[0]}"
+                f" is unfinished, and can still publish {tags}).",
+            )
         msg = f"Stale draft releases found: {tags}. Delete these leftover drafts."
         return CheckResult(False, msg)
     return CheckResult(True, "No stale draft releases.")
