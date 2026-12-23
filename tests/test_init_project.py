@@ -1429,13 +1429,15 @@ def test_run_init_reads_no_pin_without_a_workflow(tmp_path, pin_build):
     assert result.upgraded_pin() is None
 
 
-def test_init_cli_prints_the_upgrade_launcher(tmp_path, pin_build):
+def test_init_cli_prints_the_upgrade_launcher(tmp_path, pin_build, monkeypatch):
     """A moved pin ends the run with the command launching the upgrade review.
 
     The launcher names both versions so the skill needs no discovery, and the
     audit follows it because the two answer different questions: what the
     release offers, then what the repository drifted from.
     """
+    # An empty home folder, so a user-wide install on the host hides no hint.
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path / "home"))
     pin_build(version="7.4.1", sha="c" * 40)
     run_init_here(tmp_path, components=("workflows",), cooldown=False)
 
@@ -1463,6 +1465,32 @@ def test_init_cli_skips_the_install_hint_once_the_skill_is_on_disk(tmp_path, pin
     cli_result = CliRunner().invoke(
         repomatic,
         ["init", "workflows", "--no-cooldown", "--output-dir", str(tmp_path)],
+    )
+
+    assert cli_result.exit_code == 0, cli_result.output
+    assert "claude --model opus '/repomatic-upgrade v7.4.1 v7.4.2'" in cli_result.output
+    assert "not installed here" not in cli_result.output
+
+
+def test_init_cli_skips_the_install_hint_for_a_user_wide_skill(
+    tmp_path, pin_build, monkeypatch
+):
+    """Claude Code loads a skill of the user's own folder in every repository."""
+    home = tmp_path / "home"
+    skill_file = home / ".claude" / "skills" / UPGRADE_SKILL / SKILL_FILENAME
+    skill_file.parent.mkdir(parents=True)
+    skill_file.write_text(f"---\nname: {UPGRADE_SKILL}\n---\n", encoding="UTF-8")
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: home))
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    pin_build(version="7.4.1", sha="c" * 40)
+    run_init_here(repo, components=("workflows",), cooldown=False)
+
+    pin_build(version="7.4.2", sha="a" * 40)
+    cli_result = CliRunner().invoke(
+        repomatic,
+        ["init", "workflows", "--no-cooldown", "--output-dir", str(repo)],
     )
 
     assert cli_result.exit_code == 0, cli_result.output

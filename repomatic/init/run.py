@@ -441,7 +441,15 @@ class InitResult:
             skill_dir = skills.resolve_target(
                 skills.target_of(UPGRADE_SKILL) or "", config
             )
-            if not (output_dir / skill_dir / SKILL_FILENAME).is_file():
+            # Claude Code also loads the skills of the user's own folder, in
+            # every repository, so a user-wide install counts too.
+            user_skill = (
+                Path.home() / ".claude" / "skills" / UPGRADE_SKILL / SKILL_FILENAME
+            )
+            if not (
+                (output_dir / skill_dir / SKILL_FILENAME).is_file()
+                or user_skill.is_file()
+            ):
                 lines.append(
                     f'The skill is not installed here: run "repomatic init'
                     f' skills/{UPGRADE_SKILL}" first, or use the Claude Code plugin.'
