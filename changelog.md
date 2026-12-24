@@ -1,5 +1,10 @@
 # Changelog
 
+## [`9.1.1.dev0` (unreleased)](https://github.com/kdeldycke/repomatic/compare/v9.1.0...main)
+
+> [!WARNING]
+> This version is **not released yet** and is under active development.
+
 ## [`9.1.0` (2026-12-24)](https://github.com/kdeldycke/repomatic/compare/v9.0.0...v9.1.0)
 
 - Add three bundled skills: `audit-repo-issues` scouts the issues of another repository, `pr-triage` audits open pull requests, and `wrapup-session` closes a session.
