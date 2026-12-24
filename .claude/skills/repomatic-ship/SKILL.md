@@ -75,7 +75,7 @@ A release materializes the **net state since the last tag**, not the path taken 
 
 **Always read that run's `head_sha`, and treat a red as live only if nothing since it could have fixed it.** Most monitored workflows carry a `paths:` filter, so a commit that touches nothing in the filter triggers no run. When *that* commit is the one that fixed the red, the latest conclusive run stays pinned to the superseded parent and keeps reporting a failure that no longer exists. Before adding a red to the brief, run `git log --oneline <run head_sha>..HEAD` and check whether an intervening commit touched the failing area; when the answer is unclear, settle it for the cost of one dispatch (`gh workflow run <workflow> --ref main`, no commit, no PR churn) rather than reasoning about it.
 
-**A `cancelled` verdict of `ci-status` is no result, and never a green.** Settle it with a dispatch (`gh workflow run <workflow> --ref main`, no commit, no PR churn) or by waiting out `HEAD`'s own run, never by recording "no reds".
+**A `cancelled` verdict of `ci-status` is no result, and never a green.** Settle it with a dispatch (`gh workflow run <workflow> --ref main`, no commit, no PR churn) or by waiting out `HEAD`'s own run, never by recording "no reds". Before you dispatch, read the runs of the head of the release PR with `gh api 'repos/<owner>/<repo>/actions/runs?head_sha=<PR head SHA>'`. A workflow that runs on `pull_request` can pass there. While the PR lags `main` by `0` commits, that run builds the tree of `main` plus the version bump.
 
 **A run still going holds no inventory yet.** Spawn the lanes anyway, run `<cmd> ci-status --branch main --wait` in the background, and send each repo-fixable red to the code lane.
 
