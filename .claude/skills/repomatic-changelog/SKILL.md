@@ -69,7 +69,9 @@ The live changelog grows with every release, and its docs page renders every sec
 
 ### Style rules
 
-- **One bullet per user-facing change**, one sentence of ~10-25 words, saying what changed rather than how it was built or why. A second sentence only flags a breaking change or a migration step.
+- **One bullet per user-facing change, at the level a user notices**: a feature, a changed default or a fixed bug. Write one sentence of ~10-25 words, saying what changed rather than how it was built or why. A second sentence only flags a breaking change or a migration step.
+- **Fold the parts of a feature into its bullet.** The options, fixes and follow-ups that build a feature in the same release add no bullet of their own.
+- **Group the entries that only add documentation by area**: a bullet lists the areas that gained notes, like families of reference pages or guides. It retells no note.
 - **Cut what the user cannot act on.** Mechanism goes to the commit or PR; rationale goes to a code comment or `docs/`.
 - **Mark a change breaking when a surface the reader uses is gone**, so their code, invocation, config or workflow must change to keep working.
 - **Warn about the version, never about one of its assets.** A section takes no admonition about a missing binary or another release file: the release page lists the assets that shipped.
