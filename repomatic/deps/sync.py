@@ -383,6 +383,10 @@ class UvProjectExtras:
     source_swaps: list[ReleaseSwap] = field(default_factory=list)
     """Git-tracked dependencies swapped to their released versions."""
 
+    held_swaps: list[ReleaseSwap] = field(default_factory=list)
+    """Git-tracked dependencies `sync-uv-lock` left at their locked commit, for
+    `sync-dep-sources` to swap."""
+
 
 @dataclass
 class SyncPlan:
@@ -614,6 +618,11 @@ def _resolve_uv_lock(rc: ResolveContext) -> SyncPlan:
     by {data}`_UV_PROJECT_MUTEX`), so {func}`_apply_uv_lock` is a no-op. A
     `--dry-run` resolve snapshots `uv.lock` and `pyproject.toml` up front and
     restores them once done.
+
+    With `--pr-sync`, this resolve and the `sync-dep-sources` one start from the
+    same tree. So a dependency that `sync-dep-sources` is ready to swap is held
+    here, and the two pull requests never propose two versions of it. A project
+    that switched `sync-dep-sources` off gets no hold, as nothing would end it.
     """
     plan = SyncPlan(
         operation="sync-uv-lock",
@@ -632,7 +641,10 @@ def _resolve_uv_lock(rc: ResolveContext) -> SyncPlan:
         plan.uv_project.pins_synced = merged is not None
         settings = UvSettings.load(pyproject_path, text=merged)
 
-        result = sync_uv_lock(lockfile, settings)
+        if OPERATIONS_BY_NAME["sync-dep-sources"].is_enabled(rc.config):
+            plan.uv_project.held_swaps = find_ready_swaps(settings.doc)
+        held = {swap.name for swap in plan.uv_project.held_swaps}
+        result = sync_uv_lock(lockfile, settings, held)
         changes, final_lock = _review_lock_provenance(plan, rc, settings, result)
         plan.changes = changes
         plan.dates = final_lock.upload_times

@@ -72,6 +72,7 @@ from repomatic.deps.sync import (
     _resolve_action_pins,
     _resolve_dep_sources,
     _resolve_tool_versions,
+    _resolve_uv_lock,
     _resolve_workflow_pins,
     _sync_problem_matcher,
     _widest_changes,
@@ -1125,16 +1126,16 @@ def _swap_project(tmp_path: Path) -> Path:
     return lockfile
 
 
+MANGO_RELEASES = {"2.1.0": PyPIRelease("2026-07-10", False, "mango")}
+"""What the index answers for `mango` once its awaited release shipped."""
+
+
 def _mock_mango_release(monkeypatch) -> None:
     """Publish `mango` `2.1.0` on the stubbed index."""
     monkeypatch.setattr(
         dep_sources,
         "pypi_release_dates",
-        lambda name: (
-            {"2.1.0": PyPIRelease("2026-07-10", False, "mango")}
-            if name == "mango"
-            else {}
-        ),
+        lambda name, **_kwargs: MANGO_RELEASES if name == "mango" else {},
     )
 
 
@@ -1230,7 +1231,7 @@ def test_resolve_dep_sources_is_all_or_nothing(
 def test_resolve_dep_sources_noop_before_release(tmp_path, monkeypatch) -> None:
     """With no qualifying release, the resolve never touches the project."""
     lockfile = _swap_project(tmp_path)
-    monkeypatch.setattr(dep_sources, "pypi_release_dates", lambda name: {})
+    monkeypatch.setattr(dep_sources, "pypi_release_dates", lambda name, **_kwargs: {})
 
     def forbidden_run(*args, **kwargs):
         raise AssertionError("uv lock must not run without a ready swap")
@@ -1244,6 +1245,87 @@ def test_resolve_dep_sources_noop_before_release(tmp_path, monkeypatch) -> None:
 
     assert not plan.has_changes
     assert (tmp_path / "pyproject.toml").read_text(encoding="UTF-8") == SWAP_PYPROJECT
+
+
+def _simulate_uv_lock(monkeypatch) -> None:
+    """Stub `uv lock` with what uv resolves for the swap project.
+
+    An upgrade moves `cherry` to `1.3.0`, and `mango` to the `2.2.0.dev0` that
+    its branch builds since the `2.1.0` release. Without its git source, `mango`
+    locks at that release.
+    """
+
+    def fake_run(args, check=False, cwd=None, **kwargs):
+        assert cwd is not None
+        pyproject = Path(cwd, "pyproject.toml").read_text(encoding="UTF-8")
+        lock = SWAP_PRE_LOCK if "mango = { git" in pyproject else SWAP_POST_LOCK
+        for name, old, new in (
+            ("cherry", "1.2.0", "1.3.0"),
+            ("mango", "2.1.0.dev0", "2.2.0.dev0"),
+        ):
+            if "--upgrade" in args or name in args:
+                lock = lock.replace(f'version = "{old}"', f'version = "{new}"')
+        Path(cwd, "uv.lock").write_text(lock, encoding="UTF-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr("repomatic.deps.uv.subprocess.run", fake_run)
+
+
+def test_lock_updaters_never_compete_for_a_shipped_release(
+    tmp_path, monkeypatch
+) -> None:
+    """From one tree, the two lock updaters never propose two versions of a package.
+
+    `sync-deps --pr-sync` puts the tree back to `HEAD` before each updater, so
+    `sync-uv-lock` still reads the git source that `sync-dep-sources` drops.
+    """
+    lockfile = _swap_project(tmp_path)
+    _mock_mango_release(monkeypatch)
+    _simulate_uv_lock(monkeypatch)
+    rc = ResolveContext(
+        config=Config(),
+        today=date(2026, 7, 15),
+        held_back=False,
+        dry_run=True,
+        lockfile=lockfile,
+    )
+
+    swap = _resolve_dep_sources(rc)
+    relock = _resolve_uv_lock(rc)
+
+    assert swap.changes == [("mango", "2.1.0.dev0", "2.1.0")]
+    assert relock.changes == [("cherry", "1.2.0", "1.3.0")]
+    assert [held.release for held in relock.uv_project.held_swaps] == ["2.1.0"]
+    body = render_plan_markdown(relock)
+    assert "| 🚧 unreleased: `2.1.0.dev0` | *needs swap* |" in body
+
+
+@pytest.mark.parametrize(
+    ("config", "releases"),
+    (
+        pytest.param(Config(), {}, id="release-awaited"),
+        pytest.param(
+            Config(dep_sources_sync=False), MANGO_RELEASES, id="swap-updater-off"
+        ),
+    ),
+)
+def test_resolve_uv_lock_follows_a_branch_that_no_swap_ends(
+    tmp_path, monkeypatch, config, releases
+) -> None:
+    """The lock follows the branch while no pull request is there to end a hold."""
+    lockfile = _swap_project(tmp_path)
+    monkeypatch.setattr(
+        dep_sources, "pypi_release_dates", lambda name, **_kwargs: releases
+    )
+    _simulate_uv_lock(monkeypatch)
+
+    rc = ResolveContext(
+        config=config, today=date(2026, 7, 15), held_back=False, lockfile=lockfile
+    )
+    plan = _resolve_uv_lock(rc)
+
+    assert ("mango", "2.1.0.dev0", "2.2.0.dev0") in plan.changes
+    assert plan.uv_project.held_swaps == []
 
 
 def test_finish_uv_plan_attaches_the_held_back_probe_and_the_notes(tmp_path) -> None:

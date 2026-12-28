@@ -28,6 +28,9 @@
 - Fix `repomatic init` saying the `repomatic-upgrade` skill is not installed when `~/.claude/skills` holds it.
 - Fix the binaries, where `init` and each other command that reads a top-level file of the bundled data failed with `Data file not found`.
 - Fix the release jobs that failed at configuration load when the commit they check out sets a `[tool.repomatic]` value that the running release rejects.
+- Fix `sync-uv-lock` proposing the next dev version of a git-tracked dependency beside the `sync-dep-sources` pull request that adopts its release.
+- Fix `sync-dep-sources` opening its pull request up to a day after the release, as it read a cached PyPI answer.
+- Fix the `Held back by cooldown` table listing a newer commit of a git-tracked dependency as a withheld release.
 - Document which part of a generated workflow a sync rewrites, the pins that no updater reads, and installs with no cooldown knob.
 - Document that only an `include` entry keeps `[tool.lychee]` in sync outside awesome-list repositories.
 - Document why the Workers lane builds each site in GitHub Actions, and what Workers Builds would change.

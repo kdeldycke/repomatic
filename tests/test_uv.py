@@ -58,7 +58,12 @@ from repomatic.deps.cooldown import (
     resolve_exclude_newer_span,
 )
 from repomatic.deps.lockfile import LockFile
-from repomatic.deps.report import BYPASS_NEEDS_RELEASE, BypassForecast, ProvenanceHold
+from repomatic.deps.report import (
+    BYPASS_NEEDS_RELEASE,
+    BYPASS_NEEDS_SWAP,
+    BypassForecast,
+    ProvenanceHold,
+)
 from repomatic.deps.sources import ReleaseSwap
 from repomatic.deps.sync import OPERATIONS_BY_NAME, SyncPlan, UvProjectExtras
 from repomatic.deps.uv import UvError, relock, run_uv, uv_lock_command
@@ -947,8 +952,16 @@ def test_active_forecasts_report_freezes_only(tmp_path):
     assert forecasts[1].expires.startswith("2026-07-08")
 
 
-def test_active_forecasts_flag_unreleased_hold(tmp_path):
-    """A freeze holding a version with no upload time can only end by release."""
+@pytest.mark.parametrize(
+    ("held", "expires"),
+    (((), BYPASS_NEEDS_RELEASE), ({"papaya"}, BYPASS_NEEDS_SWAP)),
+    ids=("release-awaited", "release-shipped"),
+)
+def test_active_forecasts_flag_unreleased_hold(tmp_path, held, expires):
+    """A freeze holding a version with no upload time ends by a release.
+
+    Once that release ships, the swap to it ends the freeze.
+    """
     pyproject = _write_uv_config(
         tmp_path,
         'exclude-newer = "1 week"\n'
@@ -956,10 +969,10 @@ def test_active_forecasts_flag_unreleased_hold(tmp_path):
     )
     lock = _write_lock(tmp_path, ("papaya", "1.0.0.dev0", ""))
     forecasts = active_forecasts(
-        UvSettings.load(pyproject).entries(), LockFile.load(lock), NOW
+        UvSettings.load(pyproject).entries(), LockFile.load(lock), NOW, held
     )
-    assert forecasts == [BypassForecast("papaya", "1.0.0.dev0", BYPASS_NEEDS_RELEASE)]
-    assert forecasts[0].awaits_release
+    assert forecasts == [BypassForecast("papaya", "1.0.0.dev0", expires)]
+    assert forecasts[0].unreleased
 
 
 def test_pruned_forecasts_snapshot_cleared_freezes(tmp_path):
@@ -1087,6 +1100,24 @@ def test_held_back_probe_leaves_an_unexplained_hold_undated(tmp_path):
         dependencies={},
     )
     assert held["papaya"].eligible == ""
+
+
+def test_held_back_probe_skips_a_package_tracked_from_git(tmp_path):
+    """A git source moves with its branch, not with the cooldown."""
+    lock = _write_lock(tmp_path, ("mango", "2.1.0.dev0", ""))
+    tracked = lock.read_text(encoding="UTF-8").replace(
+        'registry = "https://pypi.org/simple"',
+        'git = "https://github.com/acme/mango?branch=main#abcdef12"',
+    )
+    lock.write_text(tracked, encoding="UTF-8")
+
+    def fake_run(cmd, **kwargs):
+        moved = tracked.replace("2.1.0.dev0", "2.2.0.dev0")
+        lock.write_text(moved, encoding="UTF-8")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    with patch("repomatic.deps.uv.subprocess.run", side_effect=fake_run):
+        assert compute_held_back_packages(lock, LockFile.load(lock), ()) == []
 
 
 def test_held_back_probe_failure_reports_nothing(tmp_path):
@@ -1463,6 +1494,39 @@ def test_sync_uv_lock_reports_a_run_that_only_edits_bypasses(
     assert ("Held back for missing provenance:\n" in result.output) is tabled
 
 
+MANGO_SWAP = ReleaseSwap(
+    name="mango",
+    source_key="mango",
+    branch="main",
+    floor="2.1.0.dev0",
+    release="2.1.0",
+    released="2026-07-10",
+)
+"""The swap of `mango` from its `main` branch to its `2.1.0` release."""
+
+
+def test_sync_uv_lock_names_each_package_it_holds(tmp_path, monkeypatch):
+    """A held package prints its own line, even on a run that moves no version."""
+    plan = SyncPlan(
+        operation="sync-uv-lock",
+        subject="Package",
+        heading="Updated packages",
+        uv_project=UvProjectExtras(held_swaps=[MANGO_SWAP]),
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        cli_deps, "OPERATIONS_BY_NAME", _resolving_to("sync-uv-lock", plan)
+    )
+
+    result = CliRunner().invoke(repomatic, ["sync-uv-lock"])
+
+    assert result.exit_code == 0, result.output
+    assert (
+        "Held mango at its locked commit: run sync-dep-sources to adopt the released"
+        " 2.1.0.\nNo dependency changes."
+    ) in result.output
+
+
 # ---------------------------------------------------------------------------
 # The sync-dep-sources command
 # ---------------------------------------------------------------------------
@@ -1478,20 +1542,14 @@ def test_sync_uv_lock_reports_a_run_that_only_edits_bypasses(
 )
 def test_sync_dep_sources_names_each_swap(tmp_path, monkeypatch, changes, counted):
     """Each swap prints its own line, and the count covers the versions that moved."""
-    swap = ReleaseSwap(
-        name="mango",
-        source_key="mango",
-        branch="main",
-        floor="2.1.0.dev0",
-        release="2.1.0",
-        released="2026-07-10",
-    )
     plan = SyncPlan(
         operation="sync-dep-sources",
         subject="Package",
         heading="Updated packages",
         changes=changes,
-        uv_project=UvProjectExtras(frozen_bypasses=["mango"], source_swaps=[swap]),
+        uv_project=UvProjectExtras(
+            frozen_bypasses=["mango"], source_swaps=[MANGO_SWAP]
+        ),
     )
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(

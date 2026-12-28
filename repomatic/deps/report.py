@@ -551,6 +551,13 @@ ends once the package ships a release the lock can adopt. The markdown report
 renders the marker in italics to set it apart from real dates.
 """
 
+BYPASS_NEEDS_SWAP = "needs swap"
+"""Expiry placeholder for a freeze holding a git version whose release shipped.
+
+The swap that `sync-dep-sources` is ready to make ends the freeze. The markdown
+report renders the marker in italics, like {data}`BYPASS_NEEDS_RELEASE`.
+"""
+
 BYPASS_NOT_LOCKED = "not locked"
 """Held-version placeholder for an entry whose package the lock does not hold.
 
@@ -587,17 +594,18 @@ class BypassForecast:
     """Date the freeze expires and the entry is pruned, with a human-readable
     countdown (`2026-07-08 (in 2 days)`, in the past for an already-cleared
     freeze), {data}`BYPASS_NEEDS_RELEASE` when the held version has no upload
-    time in the lock, or empty when there is no rolling `exclude-newer` span
-    to forecast against. For a package the lock does not hold, the date is
-    projected from the entry's own cutoff."""
+    time in the lock, {data}`BYPASS_NEEDS_SWAP` once its release shipped, or
+    empty when there is no rolling `exclude-newer` span to forecast against. For
+    a package the lock does not hold, the date is projected from the entry's own
+    cutoff."""
 
     @property
-    def awaits_release(self) -> bool:
+    def unreleased(self) -> bool:
         """Whether the freeze holds an unreleased version.
 
-        Only a release can end such a freeze.
+        Only a release, or the swap to one, can end such a freeze.
         """
-        return self.expires == BYPASS_NEEDS_RELEASE
+        return self.expires in (BYPASS_NEEDS_RELEASE, BYPASS_NEEDS_SWAP)
 
     @property
     def row(self) -> tuple[str, str, str]:
@@ -637,9 +645,9 @@ def format_bypass_section(
     and expired entries this run removed from `pyproject.toml` are labelled
     `🧹 cleared:`, keeping the version and expiry data the freeze had. A
     freeze holding an unreleased version is labelled `🚧 unreleased:` and its
-    {data}`BYPASS_NEEDS_RELEASE` expiry renders in italics. An entry for a
-    package the lock does not hold shows {data}`BYPASS_NOT_LOCKED` in place of
-    a version.
+    {data}`BYPASS_NEEDS_RELEASE` or {data}`BYPASS_NEEDS_SWAP` expiry renders in
+    italics. An entry for a package the lock does not hold shows
+    {data}`BYPASS_NOT_LOCKED` in place of a version.
 
     :param forecasts: Active freezes from
         {func}`repomatic.deps.cooldown.active_forecasts`.
@@ -679,10 +687,10 @@ def format_bypass_section(
             held = f"🧹 cleared: {held}"
         elif marker == "frozen":
             held = f"📌 frozen: {held}"
-        elif forecast.awaits_release:
+        elif forecast.unreleased:
             held = f"🚧 unreleased: {held}"
         expires = forecast.expires
-        if forecast.awaits_release:
+        if forecast.unreleased:
             expires = f"*{expires}*"
         rows.append((link_name(forecast.name, name_urls), held, expires))
 

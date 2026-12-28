@@ -152,6 +152,10 @@ def find_ready_swaps(doc: Mapping[str, Any]) -> list[ReleaseSwap]:
     "not ready": a swap needs positive confirmation, so the failure mode is
     always a skipped run, never a wrong rewrite.
 
+    Each lookup asks PyPI live. CI restores the HTTP cache from one run to the
+    next, and an answer stored before the release hides it for up to
+    {data}`~repomatic.pypi.PYPI_TTL` seconds.
+
     :param doc: The parsed `pyproject.toml`.
     :return: Ready swaps sorted by package name; empty when there is nothing
         to do.
@@ -165,7 +169,8 @@ def find_ready_swaps(doc: Mapping[str, Any]) -> list[ReleaseSwap]:
             continue
         threshold = Version(floor)
         candidates = []
-        for version_str, release in pypi_release_dates(name).items():
+        releases = pypi_release_dates(name, force_refresh=True)
+        for version_str, release in releases.items():
             if release.yanked:
                 continue
             version = safe_version(version_str)

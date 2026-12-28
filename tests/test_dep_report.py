@@ -41,6 +41,7 @@ import repomatic
 from repomatic.deps.report import (
     BYPASS_COLUMNS,
     BYPASS_NEEDS_RELEASE,
+    BYPASS_NEEDS_SWAP,
     BYPASS_NOT_LOCKED,
     HELD_BACK_COLUMNS,
     BypassForecast,
@@ -283,6 +284,7 @@ def test_format_bypass_section_covers_every_lifecycle_state():
             BypassForecast("blueberry", "0.4.1", "2026-07-09 (in 3 days)"),
             BypassForecast("durian", "0.1.0", BYPASS_NEEDS_RELEASE),
             BypassForecast("elderberry", "", "2026-07-10 (in 4 days)"),
+            BypassForecast("grape", "0.2.0", BYPASS_NEEDS_SWAP),
         ],
         pruned=[
             BypassForecast("cherry", "2.0.0", "2026-06-01"),
@@ -305,7 +307,8 @@ def test_format_bypass_section_covers_every_lifecycle_state():
         "| cherry | 🧹 cleared: `2.0.0` | 2026-06-01 |\n"
         "| durian | 🚧 unreleased: `0.1.0` | *needs release* |\n"
         "| elderberry | *not locked* | 2026-07-10 (in 4 days) |\n"
-        "| fig | 🧹 cleared: *not locked* | 2026-06-02 |"
+        "| fig | 🧹 cleared: *not locked* | 2026-06-02 |\n"
+        "| grape | 🚧 unreleased: `0.2.0` | *needs swap* |"
     )
 
 

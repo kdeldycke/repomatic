@@ -21,10 +21,11 @@ The swaps are {mod}`repomatic.deps.sources`, the gate is
 
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 from click_extra.testing import CliRunner
@@ -61,6 +62,7 @@ from repomatic.deps.sources import (
 from repomatic.github.outputs import AnnotationLevel
 from repomatic.pypi import PyPIRelease
 from repomatic.templating import get_template_names, render_template
+from tests.conftest import FakeResponse
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -115,7 +117,9 @@ def _write_pyproject(tmp_path: Path, content: str = PYPROJECT) -> Path:
 def _mock_releases(monkeypatch, releases: dict[str, dict[str, PyPIRelease]]) -> None:
     """Stub the PyPI lookup with canned release maps."""
     monkeypatch.setattr(
-        dep_sources, "pypi_release_dates", lambda name: releases.get(name, {})
+        dep_sources,
+        "pypi_release_dates",
+        lambda name, **_kwargs: releases.get(name, {}),
     )
 
 
@@ -214,6 +218,22 @@ def test_find_ready_swaps_needs_positive_confirmation(
     pyproject = _write_pyproject(tmp_path)
     _mock_releases(monkeypatch, {"mango": releases})
     assert find_ready_swaps(read_project(pyproject)) == []
+
+
+def test_find_ready_swaps_sees_a_release_younger_than_the_cache(tmp_path, cache_env):
+    """A PyPI answer stored before the release does not hide it.
+
+    CI restores the HTTP cache of the previous run, so the stored answer can be
+    almost a day old.
+    """
+    doc = read_project(_write_pyproject(tmp_path))
+    adopted = []
+    for versions in (("2.0.0",), ("2.0.0", "2.1.0")):
+        releases = {name: [{"upload_time": "2026-07-10T09:00:00"}] for name in versions}
+        answer = FakeResponse(json.dumps({"releases": releases}).encode())
+        with patch("repomatic.http.urlopen", return_value=answer):
+            adopted.append([swap.release for swap in find_ready_swaps(doc)])
+    assert adopted == [[], ["2.1.0"]]
 
 
 def test_find_ready_swaps_skips_floorless_overrides(tmp_path, monkeypatch):

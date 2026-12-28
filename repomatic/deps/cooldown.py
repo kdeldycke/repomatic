@@ -42,6 +42,7 @@ from enum import Enum
 
 import tomlrt
 from click_extra import parse_friendly_duration, parse_iso8601_duration
+from packaging.utils import canonicalize_name
 from tomlrt import Table
 
 from ..humanize import format_countdown, parse_iso_datetime, utc_midnight
@@ -50,6 +51,7 @@ from ..versions import is_newer
 from .lockfile import UTC_TIMESTAMP_FORMAT, LockFile, diff_lock_versions
 from .report import (
     BYPASS_NEEDS_RELEASE,
+    BYPASS_NEEDS_SWAP,
     BypassForecast,
     HeldBackPackage,
     format_released,
@@ -59,7 +61,7 @@ from .uv import run_uv, uv_lock_command
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Collection, Iterable, Mapping
     from pathlib import Path
     from typing import Any
 
@@ -697,14 +699,19 @@ class UvSettings:
 
 
 def _forecast(
-    lock: LockFile, name: str, value: ExemptionValue, now: datetime
+    lock: LockFile,
+    name: str,
+    value: ExemptionValue,
+    now: datetime,
+    held: Collection[str] = (),
 ) -> BypassForecast:
     """Forecast the day one `exclude-newer-package` entry clears.
 
     Mirrors the two conditions {meth}`UvSettings.prune` applies. A package the
     lock holds clears once its upload time plus the rolling span has passed: a
     held version with no upload time can only clear by a release, which the
-    forecast marks {data}`~repomatic.deps.report.BYPASS_NEEDS_RELEASE`. A
+    forecast marks {data}`~repomatic.deps.report.BYPASS_NEEDS_RELEASE`, or
+    {data}`~repomatic.deps.report.BYPASS_NEEDS_SWAP` once that release ships. A
     package the lock does not hold clears once the entry's own cutoff plus the
     span has passed.
 
@@ -714,6 +721,7 @@ def _forecast(
     :param now: Reference instant for the relative hint. The prune it
         forecasts compares instants, so a freeze lifting later today is hours
         away, not a day.
+    :param held: Canonical names of the packages held for `sync-dep-sources`.
     :return: The forecast. Its held version is empty for a package the lock
         does not hold, and its expiry is empty when the lock records no span.
     """
@@ -721,7 +729,8 @@ def _forecast(
     held_version = lock.version_of(name)
     start = lock.uploaded_at(name) if held_version else value.fixed_cutoff
     if held_version and start is None:
-        expires = BYPASS_NEEDS_RELEASE
+        ready = canonicalize_name(name) in held
+        expires = BYPASS_NEEDS_SWAP if ready else BYPASS_NEEDS_RELEASE
     elif start is None or span is None:
         expires = ""
     else:
@@ -730,7 +739,10 @@ def _forecast(
 
 
 def active_forecasts(
-    entries: Mapping[str, ExemptionValue], lock: LockFile, now: datetime
+    entries: Mapping[str, ExemptionValue],
+    lock: LockFile,
+    now: datetime,
+    held: Collection[str] = (),
 ) -> list[BypassForecast]:
     """Forecast when each active freeze clears.
 
@@ -743,10 +755,11 @@ def active_forecasts(
     :param entries: The `exclude-newer-package` entries.
     :param lock: The lock that describes the state the report is about.
     :param now: Reference instant for the relative hints.
+    :param held: Canonical names of the packages held for `sync-dep-sources`.
     :return: Forecasts sorted by package name.
     """
     return [
-        _forecast(lock, name, entries[name], now)
+        _forecast(lock, name, entries[name], now, held)
         for name in sorted(entries)
         if not entries[name].tracks_latest
     ]
@@ -786,7 +799,8 @@ def compute_held_back_packages(
     necessarily inside the global window too, and becomes lockable on its own
     cooldown-exit date. Versions pinned by a specifier or capped by a
     `requires-python` bound resolve identically with and without the lift, so
-    they are excluded.
+    they are excluded. So is a package from a git source: it moves with its
+    branch, and the window holds none of its commits back.
 
     A cap set by a package the probe also moves does not resolve identically.
     A release that left the window can still be held, by the locked version of
@@ -842,7 +856,7 @@ def compute_held_back_packages(
     span = lock.cooldown_span
     moved = sorted(
         name
-        for name in lock.versions.keys() & latest.keys()
+        for name in lock.versions.keys() & lifted.registries.keys()
         if is_newer(latest[name], lock.versions[name])
     )
     # The instant each moved release leaves the window on its own.
@@ -905,12 +919,19 @@ class SyncResult:
     state)."""
 
 
-def sync_uv_lock(lock_path: Path, settings: UvSettings) -> SyncResult:
+def sync_uv_lock(
+    lock_path: Path, settings: UvSettings, held: Collection[str] = ()
+) -> SyncResult:
     """Re-lock with `--upgrade` and report version changes.
 
     First prunes the stale `exclude-newer-package` entries from
     `pyproject.toml` and freezes the survivors at their locked version, then
     runs `uv lock --upgrade` to update transitive dependencies.
+
+    A package in *held* stays at its locked commit. Its awaited release
+    shipped, so its branch already builds the version after that release. An
+    upgrade would propose this version while `sync-dep-sources` proposes the
+    release, in two pull requests opened from the same tree.
 
     ```{note}
     When the upgrade changes no package versions and was not driven by a
@@ -930,6 +951,8 @@ def sync_uv_lock(lock_path: Path, settings: UvSettings) -> SyncResult:
 
     :param lock_path: Path to the `uv.lock` file.
     :param settings: The settings of the project beside the lock.
+    :param held: Canonical names of the packages that `sync-dep-sources` is
+        ready to swap to their release.
     :return: The version changes, the lock left on disk, and the
         cooldown-bypass lifecycle: entries pruned, frozen, and still active
         with their expiry forecasts.
@@ -955,7 +978,17 @@ def sync_uv_lock(lock_path: Path, settings: UvSettings) -> SyncResult:
 
     # The raw bytes let a cosmetic-only upgrade be rolled back verbatim.
     lock_before = lock_path.read_bytes() if lock_path.exists() else None
-    lock_cmd = settings.lock_command("--upgrade")
+    upgrade = ["--upgrade"]
+    if held:
+        # uv has no option that leaves a package out of `--upgrade`, so name
+        # every other package of the lock.
+        upgrade = [
+            arg
+            for name in pre.versions
+            if name not in held
+            for arg in ("--upgrade-package", name)
+        ]
+    lock_cmd = settings.lock_command(*upgrade)
     logging.info(f"Running {' '.join(lock_cmd)} in {project_dir}...")
     try:
         run_uv(lock_cmd, cwd=project_dir)
@@ -989,5 +1022,5 @@ def sync_uv_lock(lock_path: Path, settings: UvSettings) -> SyncResult:
         pruned_bypasses=pruned_forecasts(pruned, pre, now),
         frozen_bypasses=sorted(frozen),
         stale_bypass_comments=stale_comments,
-        bypass_forecasts=active_forecasts(settings.entries(), final, now),
+        bypass_forecasts=active_forecasts(settings.entries(), final, now, held),
     )

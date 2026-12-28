@@ -1060,6 +1060,8 @@ def sync_uv_lock(
         has when the lock holds no version, then freezes the survivors at
         their locked version (a fixed date) so the upgrade holds them
         instead of tracking newer releases
+      - holds a git-tracked package at its locked commit once its awaited
+        release ships, for sync-dep-sources to swap
       - prints a table of updated packages with upload dates
       - reports the cooldown-bypass lifecycle: entries pruned or frozen by
         the run, and each active freeze with the date it expires
@@ -1083,6 +1085,11 @@ def sync_uv_lock(
 
     if plan.uv_project.pins_synced:
         echo("Synced [tool.uv] policy pins from the bundled template.")
+    for swap in plan.uv_project.held_swaps:
+        echo(
+            f"Held {swap.name} at its locked commit: run sync-dep-sources to adopt"
+            f" the released {swap.release}."
+        )
 
     if not plan.has_changes:
         echo("No dependency changes.")
