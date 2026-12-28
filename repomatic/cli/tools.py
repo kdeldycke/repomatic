@@ -87,6 +87,14 @@ if TYPE_CHECKING:
 @argument("extra_args", nargs=-1, type=UNPROCESSED)
 @option("--list", "list_tools", is_flag=True, help="List all managed tools.")
 @option(
+    "--paths",
+    default=None,
+    help=(
+        "File set of the tool defaults to use, like javascript_files for biome."
+        " Only for a run with no argument after --."
+    ),
+)
+@option(
     "--verify",
     is_flag=True,
     default=False,
@@ -137,6 +145,7 @@ def run(
     tool_name: str | None,
     extra_args: tuple[str, ...],
     list_tools: bool,
+    paths: str | None,
     verify: bool,
     fail_on_findings: bool,
     tool_version: str | None,
@@ -158,6 +167,10 @@ def run(
     Pass extra arguments to the tool after --:
         repomatic run yamllint -- --strict .
         repomatic run zizmor -- --persona auditor .
+
+    \b
+    Format another file type that the tool handles:
+        repomatic run biome --paths javascript_files
 
     \b
     Report what a formatter would rewrite, leaving the tree alone:
@@ -187,6 +200,17 @@ def run(
         raise UsageError("Missing argument 'TOOL'. Use --list to see available tools.")
 
     spec = TOOL_REGISTRY[tool_name]
+    if paths is not None:
+        choices = tuple(filter(None, (spec.default_paths, *spec.other_paths)))
+        if extra_args:
+            msg = "--paths picks files for the tool defaults: drop the arguments."
+            raise UsageError(msg)
+        if paths not in choices:
+            msg = (
+                f"{tool_name} has no {paths} file set."
+                f" Choose from: {', '.join(choices) or 'none'}."
+            )
+            raise UsageError(msg)
     if not fail_on_findings:
         if verify:
             msg = (
@@ -206,6 +230,7 @@ def run(
             exit_code, diffs = verify_via_write_path(
                 tool_name,
                 extra_args=extra_args,
+                paths=paths,
                 version=tool_version,
                 checksum=checksum,
                 skip_checksum=skip_checksum,
@@ -222,6 +247,7 @@ def run(
             exit_code = run_tool(
                 tool_name,
                 extra_args=extra_args,
+                paths=paths,
                 version=tool_version,
                 checksum=checksum,
                 skip_checksum=skip_checksum,

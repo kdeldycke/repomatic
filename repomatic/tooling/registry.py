@@ -836,6 +836,15 @@ class ToolSpec:
     ```
     """
 
+    other_paths: tuple[str, ...] = ()
+    """Other {class}`~repomatic.file_inventory.FileInventory` attributes the
+    defaults can target, one at a time, through `repomatic run --paths`.
+
+    A tool that formats several file types keeps one job per type, each with its
+    own pull request. The job of the {attr}`default_paths` type runs the tool
+    bare, and each other job names its type with `--paths`.
+    """
+
     per_file: bool = False
     """Invoke the tool once per target rather than once for all of them.
 
@@ -1810,6 +1819,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             "--json-parse-allow-trailing-commas=true",
         ),
         default_paths="json_files",
+        other_paths=("javascript_files",),
         display_name="Biome",
         version="2.6.11",
         source_url="https://github.com/biomejs/biome",
@@ -1862,6 +1872,12 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
             ```shell-session
             $ repomatic run biome -- check .
             ```
+
+            A bare `repomatic run biome` formats the JSON files, and `--paths javascript_files`
+            the JavaScript files.
+
+            The config of `[tool.biome]` goes to a cache folder, and Biome reads its globs from
+            there: start each glob with `**/`, like `**/vendor/**`.
 
             **Minimal `[tool.biome]`:**
 

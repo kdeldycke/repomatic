@@ -265,6 +265,7 @@ rebuild.
 SKIP_BINARY_BUILD_BRANCHES: Final[frozenset[str]] = frozenset((
     # Autofix branches that don't affect compiled binaries.
     "format-images",
+    "format-javascript",
     "format-json",
     "format-markdown",
     "format-shell",
@@ -277,7 +278,7 @@ SKIP_BINARY_BUILD_BRANCHES: Final[frozenset[str]] = frozenset((
 
 Members are PR branch names produced by autofix jobs that touch only
 repository housekeeping (`.git-blame-ignore-revs`, `.mailmap`, `.gitignore`,
-JSON, Markdown, images, shell scripts, dependency graph). The binary output is
+JavaScript, JSON, Markdown, images, shell scripts, dependency graph). The binary output is
 unchanged, so {attr}`~repomatic.metadata.git.GitMetadata.skip_binary_build`
 returns `True` when the PR head branch matches a member, saving an
 expensive Nuitka compilation.

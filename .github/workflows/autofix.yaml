@@ -157,7 +157,7 @@ jobs:
         run: >
           uv --no-progress run --frozen -- repomatic show-metadata
           --output-format github-json --output "$GITHUB_OUTPUT"
-          python_files json_files doc_files markdown_files
+          python_files javascript_files json_files doc_files markdown_files
           is_python_project is_python_package is_awesome mailmap_exists
           blame_ignore_revs_exists image_files shfmt_files is_sphinx tool_versions
 
@@ -351,6 +351,40 @@ jobs:
         run: >
           uv --no-progress run --frozen -- repomatic
           pr-sync --template format-json
+  format-javascript:
+    name: 🔧 Format JavaScript
+    needs:
+      - metadata
+    if: fromJSON(needs.metadata.outputs.metadata).javascript_files
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/repomatic/bin
+          key: >-
+            repomatic-${{ runner.os }}-${{ runner.arch }}-biome-${{
+            fromJSON(needs.metadata.outputs.metadata).tool_versions.biome }}
+          restore-keys: |
+            repomatic-${{ runner.os }}-${{ runner.arch }}-biome-
+      - name: Format JavaScript
+        # The defaults of biome, on the JavaScript files instead of the JSON ones.
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          run biome --paths javascript_files
+      - name: Sync pull request
+        env:
+          GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
+        run: >
+          uv --no-progress run --frozen -- repomatic
+          pr-sync --template format-javascript
   # --- Fixers: correct or improve existing content in-place. ---
 
   fix-typos:

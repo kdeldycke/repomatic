@@ -768,7 +768,9 @@ def _command_prefix(
 
 
 def resolve_default_args(
-    spec: ToolSpec, exclude: Sequence[re.Pattern[str]] = ()
+    spec: ToolSpec,
+    exclude: Sequence[re.Pattern[str]] = (),
+    paths: str | None = None,
 ) -> list[list[str]] | None:
     """Build the argument batches for a bare `repomatic run <tool>`.
 
@@ -781,32 +783,40 @@ def resolve_default_args(
     :param spec: The tool to resolve defaults for.
     :param exclude: Expressions of the paths to leave out of that file list,
         each searched in a path as the tool receives it.
+    :param paths: File set to use in place of
+        {attr}`~repomatic.tooling.registry.ToolSpec.default_paths`, among those
+        of {attr}`~repomatic.tooling.registry.ToolSpec.other_paths`.
+    :raises ValueError: If the tool declares no such file set.
     :return: One argument list per invocation; a single empty-argument batch
         when the tool declares no defaults, so the caller runs it bare as
         before. `None` when the tool wants targets and the repository holds
         none, which means *skip the tool* rather than invoke it pathless.
     """
-    if not spec.default_args and not spec.default_paths:
+    if paths and paths not in (spec.default_paths, *spec.other_paths):
+        msg = f"{spec.name} has no {paths} file set."
+        raise ValueError(msg)
+    group = paths or spec.default_paths
+    if not spec.default_args and not group:
         return [[]]
 
     base = list(spec.default_args)
-    if not spec.default_paths:
+    if not group:
         return [base]
 
-    paths = [
+    targets = [
         str(path)
-        for path in getattr(FileInventory(), spec.default_paths)
+        for path in getattr(FileInventory(), group)
         if not any(pattern.search(str(path)) for pattern in exclude)
     ]
-    if not paths:
+    if not targets:
         logging.info(
-            f"Skipping {spec.name}: the repository holds no {spec.default_paths}"
+            f"Skipping {spec.name}: the repository holds no {group}"
             f"{' outside the excluded paths' if exclude else ''}."
         )
         return None
     if spec.per_file:
-        return [[*base, path] for path in paths]
-    return [[*base, *paths]]
+        return [[*base, path] for path in targets]
+    return [[*base, *targets]]
 
 
 def _digest_targets(args: Sequence[str]) -> dict[str, str]:
@@ -985,6 +995,7 @@ def run_tool(
     checksum: str | None = None,
     skip_checksum: bool = False,
     no_cache: bool = False,
+    paths: str | None = None,
 ) -> int:
     """Run an external tool with managed config resolution.
 
@@ -1001,6 +1012,8 @@ def run_tool(
     :param checksum: Override the SHA-256 checksum for the current platform.
     :param skip_checksum: Skip SHA-256 verification entirely.
     :param no_cache: Bypass the binary cache when `True`.
+    :param paths: File set of the defaults, as in {func}`resolve_default_args`.
+        Ignored when *extra_args* holds any argument.
     :return: The tool's exit code; the first non-zero one when the defaults
         resolved to several invocations. A tool declaring
         {attr}`~repomatic.tooling.registry.ToolSpec.rewrite_exit_code` reports
@@ -1014,7 +1027,9 @@ def run_tool(
 
     # A caller-supplied argument means the caller is driving: the registry
     # defaults apply only to a bare invocation. See ToolSpec.default_args.
-    batches = [list(extra_args)] if extra_args else resolve_default_args(spec)
+    batches = (
+        [list(extra_args)] if extra_args else resolve_default_args(spec, paths=paths)
+    )
     if batches is None:
         return 0
 
@@ -1075,6 +1090,7 @@ def run_tool(
 def verify_via_write_path(
     name: str,
     extra_args: Sequence[str] = (),
+    paths: str | None = None,
     **run_kwargs: Any,
 ) -> tuple[int, dict[str, str]]:
     """Check a `post_process` tool's formatting without touching the tree.
@@ -1091,6 +1107,9 @@ def verify_via_write_path(
     temp area. Formatters discover their config by walking up from each file,
     so a copy parked outside the repository resolves a different config and
     silently reports drift that does not exist.
+
+    The copies sit under a folder of their own, so a glob of the config rooted at
+    the project, like `vendor/**`, does not match them: start it with `**/`.
     ```
 
     The working tree is never written to: only the copies are formatted, and
@@ -1104,6 +1123,7 @@ def verify_via_write_path(
         the same set {func}`run_tool` would have run, flattened into one batch:
         the copies are per-path already, so a `per_file` split would only cost
         extra invocations.
+    :param paths: File set of the defaults, as in {func}`resolve_default_args`.
     :param run_kwargs: Forwarded verbatim to {func}`run_tool`.
     :return: `(exit_code, diffs)`, where `exit_code` is `0` when every target
         is already formatted and `1` otherwise, and `diffs` maps each path the
@@ -1130,7 +1150,7 @@ def verify_via_write_path(
         if not (Path(arg).exists() and Path(arg).resolve() == working_dir)
     )
     if not extra_args:
-        batches = resolve_default_args(spec)
+        batches = resolve_default_args(spec, paths=paths)
         if batches is None:
             return 0, {}
         # Deduplicate while preserving order: a non-per-file tool repeats its

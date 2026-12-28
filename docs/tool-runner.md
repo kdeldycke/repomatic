@@ -260,6 +260,8 @@ Managed configuration is not suppressed with them. A tool's default flags and it
 
 When a tool's defaults are file-driven and the repository holds no matching file, the tool is skipped rather than invoked with no path: a formatter handed zero paths does not no-op, it walks the entire tree in write mode.
 
+A tool that formats several file types takes `--paths` to run its default arguments on another of them. A bare `repomatic run biome` formats the JSON files, and `repomatic run biome --paths javascript_files` the JavaScript files, as the [`format-javascript`](workflows.md#format-javascript-format-javascript) job does.
+
 ## Passing extra arguments
 
 Everything after `--` is forwarded to the tool:

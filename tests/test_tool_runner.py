@@ -3244,23 +3244,73 @@ def test_run_tool_explicit_args_suppress_defaults(
 
 
 @pytest.mark.parametrize(
-    "spec",
-    [spec for spec in TOOL_REGISTRY.values() if spec.default_paths],
-    ids=lambda spec: spec.name,
+    ("spec", "attribute"),
+    [
+        (spec, attribute)
+        for spec in TOOL_REGISTRY.values()
+        for attribute in (spec.default_paths, *spec.other_paths)
+        if attribute
+    ],
+    ids=lambda value: getattr(value, "name", value),
 )
-def test_default_paths_names_a_real_inventory_group(spec):
-    """A tool's declared target group exists and yields paths.
+def test_default_paths_names_a_real_inventory_group(spec, attribute):
+    """A tool's declared target groups exist and yield paths.
 
-    The field is a string because the inventory resolves against the working
+    The fields are strings because the inventory resolves against the working
     directory at call time, so a typo would otherwise surface as an
     `AttributeError` mid-run, in CI, after the tool was already installed.
     """
-    group = getattr(FileInventory(), spec.default_paths, None)
+    group = getattr(FileInventory(), attribute, None)
     assert group is not None, (
-        f"{spec.name} declares default_paths={spec.default_paths!r}, which is "
-        "not a FileInventory attribute"
+        f"{spec.name} declares {attribute!r}, which is not a FileInventory attribute"
     )
     assert all(isinstance(path, Path) for path in group)
+
+
+def test_resolve_default_args_targets_another_file_set(tmp_path, monkeypatch):
+    """`paths` swaps the files of the default arguments, among the declared sets."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "harvest.json").write_text('{"fruit": "mango"}\n', encoding="UTF-8")
+    (tmp_path / "orchard.js").write_text("const papaya = 2;\n", encoding="UTF-8")
+    (tmp_path / "orchard.min.js").write_text("const a=1;\n", encoding="UTF-8")
+    vendored = tmp_path / "node_modules" / "kiwi"
+    vendored.mkdir(parents=True)
+    (vendored / "index.js").write_text("const kiwi = 3;\n", encoding="UTF-8")
+    spec = TOOL_REGISTRY["biome"]
+
+    assert resolve_default_args(spec, paths="javascript_files") == [
+        [*spec.default_args, "orchard.js"]
+    ]
+    assert resolve_default_args(spec) == [[*spec.default_args, "harvest.json"]]
+    with pytest.raises(ValueError, match="no python_files file set"):
+        resolve_default_args(spec, paths="python_files")
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        pytest.param(
+            ("ruff", "--paths", "javascript_files"),
+            "ruff has no javascript_files file set",
+            id="tool-without-the-set",
+        ),
+        pytest.param(
+            ("biome", "--paths", "javascript_files", "--", "format"),
+            "drop the arguments",
+            id="with-arguments",
+        ),
+    ],
+)
+@patch("repomatic.cli.tools.run_tool")
+def test_run_refuses_paths_it_cannot_honor(
+    mock_run_tool, tmp_path, monkeypatch, args, message
+):
+    """`--paths` is a usage error where the defaults cannot take the file set."""
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(repomatic, ["run", *args])
+    assert result.exit_code == 2, result.output
+    assert message in result.output
+    mock_run_tool.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -3709,6 +3759,7 @@ def test_run_verify_names_each_file_it_would_rewrite(
     mock_verify.assert_called_once_with(
         "mdformat",
         extra_args=("harvest.md",),
+        paths=None,
         version=None,
         checksum=None,
         skip_checksum=False,
@@ -3747,6 +3798,7 @@ def test_run_no_fail_on_findings_exits_zero_on_findings_alone(
     mock_run_tool.assert_called_once_with(
         "typos",
         extra_args=(),
+        paths=None,
         version=None,
         checksum=None,
         skip_checksum=False,

@@ -160,9 +160,15 @@ Collapse the job's two Ruff steps, `check` then `format`, into one invocation on
 
 ### 🔧 Format JSON (`format-json`)
 
-- Auto-formats JSON, JSONC, and JSON5 files using [Biome](https://github.com/biomejs/biome)
+- Auto-formats JSON and JSONC files using [Biome](https://github.com/biomejs/biome)
 - **Requires**:
-  - JSON files (`**/*.{json,jsonc,json5}`, `**/.code-workspace`, `!**/package-lock.json`) in the repository
+  - JSON files (`**/*.{json,jsonc}`, `**/.code-workspace`, `!**/package-lock.json`) in the repository
+
+### 🔧 Format JavaScript (`format-javascript`)
+
+- Auto-formats JavaScript files using [Biome](https://github.com/biomejs/biome), through `repomatic run biome --paths javascript_files`
+- **Requires**:
+  - JavaScript files (`**/*.{js,cjs,mjs,jsx}`, `!**/*.min.js`, `!**/node_modules/**`) in the repository
 
 *Fixers* — correct or improve existing content in-place:
 
@@ -738,6 +744,7 @@ flowchart TD
 - **Skipped if** `[tool.repomatic] nuitka.enabled = false` is set in `pyproject.toml` (for projects with CLI entry points that don't need standalone binaries)
 - **Skipped for** branches that don't affect code:
   - `format-images` (image formatting)
+  - `format-javascript` (JavaScript formatting)
   - `format-json` (JSON formatting)
   - `format-markdown` (documentation formatting)
   - `format-shell` (shell script formatting)

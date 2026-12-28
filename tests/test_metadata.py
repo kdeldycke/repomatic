@@ -485,6 +485,7 @@ expected: dict[str, Any] = {
         names=(".code-workspace",),
         exclude=("package-lock.json",),
     ),
+    "javascript_files": _tracked_inventory("js", "cjs", "mjs", "jsx"),
     "doc_files": MARKDOWN_INVENTORY,
     "markdown_files": MARKDOWN_INVENTORY,
     "image_files": _tracked_inventory("jpeg", "jpg", "png", "webp", "avif"),

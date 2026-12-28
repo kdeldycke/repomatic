@@ -538,6 +538,9 @@ def test_render_prepare_release_without_review_steps():
         # Templates whose job is driven by a third-party tool instead: they
         # point at that tool's own config table from a tip admonition.
         pytest.param("fix-typos", ("[!TIP]", "[tool.typos]"), id="fix-typos"),
+        pytest.param(
+            "format-javascript", ("[!TIP]", "[tool.biome]"), id="format-javascript"
+        ),
         pytest.param("format-json", ("[!TIP]", "[tool.biome]"), id="format-json"),
         pytest.param(
             "format-markdown", ("[!TIP]", "[tool.mdformat]"), id="format-markdown"

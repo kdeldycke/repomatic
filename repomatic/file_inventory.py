@@ -352,6 +352,21 @@ class FileInventory:
         )
 
     @cached_property
+    def javascript_files(self) -> list[Path]:
+        """Returns a list of JavaScript files.
+
+        ```{note}
+        Minified files and `node_modules` are excluded: formatting them rewrites
+        build output and vendored code.
+        ```
+        """
+        return self.glob_files(
+            "**/*.{js,cjs,mjs,jsx}",
+            "!**/*.min.js",
+            "!**/node_modules/**",
+        )
+
+    @cached_property
     def yaml_files(self) -> list[Path]:
         """Returns a list of YAML files."""
         return self.glob_files("**/*.{yaml,yml}")

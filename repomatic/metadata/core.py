@@ -95,6 +95,7 @@ if TYPE_CHECKING:
 FILE_GROUP_KEYS: Final[frozenset[str]] = frozenset((
     "doc_files",
     "image_files",
+    "javascript_files",
     "json_files",
     "markdown_files",
     "python_files",
@@ -141,6 +142,7 @@ _METADATA_KEY_DESCRIPTIONS: Final[dict[str, str]] = {
     ),
     "python_files": "List of Python files in the repository.",
     "json_files": "List of JSON files in the repository.",
+    "javascript_files": "List of JavaScript files in the repository.",
     "doc_files": "List of documentation files.",
     "markdown_files": "List of Markdown files.",
     "image_files": "List of image files.",

@@ -66,6 +66,7 @@ BLAME_IGNORE_REVS_PATH = Path(".git-blame-ignore-revs")
 """Path to the file in the repository root, where the blame view of GitHub reads it."""
 
 FORMATTER_BRANCHES: Final[tuple[str, ...]] = (
+    "format-javascript",
     "format-json",
     "format-markdown",
     "format-pyproject",
