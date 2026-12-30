@@ -1396,27 +1396,27 @@ CHECKSUMS: dict[str, dict[PlatformKey, str]] = {
         (
             LINUX,
             AARCH64,
-        ): "d79702c12ec362865d8865a0ab4932797bb337bf3ab71377180bd7a174a0057e",
+        ): "2fa8e850408874cdc01302f49d5951273be076521e4d5e0872ac8d455bf9c703",
         (
             LINUX,
             X86_64,
-        ): "c94c3ec02725db5bbeef2904990238f0321e8ba7c6a9f98b94f294719b0d3173",
+        ): "d28f1c467655b1e1dd0a90e3459d6f954c50a9e9f463838042fd82ddb2dee400",
         (
             MACOS,
             AARCH64,
-        ): "d8242c51befc5685867cf6d103455e67a54a3de203f2287887806a95352f3f2b",
+        ): "5cbf5433d99a00f836d6082067acd1d39a973a12fb726617e4e28756ad0d93ff",
         (
             MACOS,
             X86_64,
-        ): "5f0719892639cbc60736db80f904a17dfbe678ac8828400c2aa6f568cae2f8ed",
+        ): "1212a6891e8437f231862df52036447e2e91315cfa2adc8e6f8905205bdd7c5d",
         (
             WINDOWS,
             AARCH64,
-        ): "ff540c335813319ad8e1b6f060b29aada0868199ba3f2d4ccc8a0f348289a186",
+        ): "e142f515dc5fa87abb97a115b12e593dd651a73456dfd3b7a2b38271f392e61b",
         (
             WINDOWS,
             X86_64,
-        ): "e9d5bfdb7fbcad553b1b3633b2001c6bba7d0c231c59618aaca8e749d3b7eb07",
+        ): "4079a3bdc2b0eac898ac626831b779bd8547236a10cbbbe2138a005b2e9f3ecd",
     },
     "gh": {
         (
@@ -1617,7 +1617,7 @@ the registry, and so `VERSIONS` can anchor the offline staleness test.
 
 VERSIONS: dict[str, str] = {
     "arbitre": "3.1.0",
-    "biome": "2.6.11",
+    "biome": "2.6.12",
     "gh": "2.108.0",
     "gitleaks": "8.30.1",
     "labelmaker": "0.6.5",
@@ -1821,7 +1821,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
         default_paths="json_files",
         other_paths=("javascript_files",),
         display_name="Biome",
-        version="2.6.11",
+        version="2.6.12",
         source_url="https://github.com/biomejs/biome",
         tag_pattern=r"^@biomejs/biome@(?P<version>.+)$",
         config_docs_url="https://biomejs.dev/reference/configuration/",
@@ -2735,7 +2735,7 @@ TOOL_REGISTRY: dict[str, ToolSpec] = {
     "wrangler": ToolSpec(
         name="wrangler",
         display_name="Wrangler",
-        version="4.176.2",
+        version="4.177.0",
         npm=NpmSpec(),
         source_url="https://github.com/cloudflare/workers-sdk",
         # The monorepo tags each package of it, like `wrangler@4.150.0`: the
