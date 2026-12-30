@@ -217,6 +217,7 @@ The maintainer of the code is the authority on it. Hand over observations they c
 - **Report what varied, where, and the link to it, then stop.** Leave the diagnosis, its implications for CI or users, and the next step to the maintainer, who reaches them faster from the facts than from a summary of them.
 - **Give every failing reproducer a passing control beside it.** Without a near-identical case that passes, red cannot be told apart from a broken harness, a missing dependency or a mistake in the reproducer. Assert the control too, and have the job report the test as void when the control breaks.
 - **Run the reproducer in a second implementation before naming one.** When the target implements a shared standard (a browser engine, an interpreter, a compiler), the same result elsewhere moves the report to the standard, or to the code under test.
+- **Test the rival explanations before you name one.** List the other rules that predict the same observations. Then find a case where they disagree, and run it: observations picked to show one rule often fit a second one.
 - **Freeze the reproducer's vocabulary once the prose quotes it.** Renaming a log line, an artifact or a path that the report quotes forces a rerun, then a repoint of every link and quoted phrase.
 - **Re-read the draft before handing anyone steps to reproduce.** Give only the steps the draft records as reproducible, and flag a symptom seen only once as a one-off.
 
