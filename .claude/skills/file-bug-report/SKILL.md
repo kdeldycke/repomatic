@@ -32,7 +32,11 @@ The writing, rendering and code block rules below apply to replies too.
 
 Before writing anything, exhaustively search for every piece of guidance the maintainers publish about how they want contributions. Do not skip any of these checks: each one can reveal requirements that, if missed, make the report look careless.
 
-When those rules bar AI-written issues or comments, write a fact sheet instead of prose: each fact with its link, for the user to put in their own words, and say so at the top of the file.
+When those rules bar AI-written issues or comments, write a fact sheet instead of prose. It gives each fact with its link, for the user to put in their own words:
+
+- Quote the rule at the top of the file with its link, and any rule that asks to disclose AI use.
+- Write each fact as a table row or a fragment. A finished paragraph gets pasted as it is.
+- Say which sources are private, and quote their code inline. The user can turn a bare path into a link that gives the maintainer a 404.
 
 #### 1a. Organization-level community health files
 
