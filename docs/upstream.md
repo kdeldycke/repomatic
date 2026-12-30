@@ -305,3 +305,5 @@ Pull requests and issues still pending upstream.
 - [`typos#998` - False positive: `hda` → `had`](https://github.com/crate-ci/typos/issues/998)
 
 <!-- typos:on -->
+
+- [`workers-sdk#17917` - Workers Static Assets: production applies `_redirects` rules in byte order, not in file order, unlike the docs and `wrangler dev`](https://github.com/cloudflare/workers-sdk/issues/17917): `lint-repo` reads the rules in the live order. See [The redirects engine, as it actually is](cloudflare.md#the-redirects-engine-as-it-actually-is).

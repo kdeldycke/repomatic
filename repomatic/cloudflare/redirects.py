@@ -76,8 +76,8 @@ which applies it to the `_headers` file of a local run. Live Workers answer for
 
 ```{todo}
 Walk the rules in file order again if Cloudflare makes production keep it.
-[cloudflare/workers-sdk#17332](https://github.com/cloudflare/workers-sdk/issues/17332)
-asks for that, or for a documented sort, on `_headers`.
+[cloudflare/workers-sdk#17917](https://github.com/cloudflare/workers-sdk/issues/17917)
+asks for that.
 ```
 """
 
