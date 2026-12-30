@@ -29,6 +29,7 @@
 - `sync-action-pins`, `sync-workflow-pins` and `sync-tool-versions` now move a pin on a prerelease, like `v2.1.7-beta`, to a newer prerelease.
 - Fix the dependencies page, where the `(c)` label of an inline list rendered as a copyright sign.
 - Fix the packaging page: setuptools discovery skips `docs` and `tests`, and fails on any other top-level directory, like `assets`.
+- Fix `ci-status` advising a re-run for a job that no runner picked up, which can end in `startup_failure`: it now asks for a new run.
 - Fix `lint-repo` asking to delete a draft release that an unfinished `release.yaml` run can still publish.
 - Fix `repomatic init` saying the `repomatic-upgrade` skill is not installed when `~/.claude/skills` holds it.
 - Fix the binaries, where `init` and each other command that reads a top-level file of the bundled data failed with `Data file not found`.

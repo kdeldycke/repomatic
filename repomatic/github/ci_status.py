@@ -470,9 +470,11 @@ class RunStatus:
             yield (
                 AnnotationLevel.ERROR,
                 (
-                    f"{self.workflow}: required job cancelled: {job.name}. Its"
-                    " annotations give the reason, like a runner that never"
-                    " picked it up or a timeout. Re-run it with"
+                    f"{self.workflow}: required job cancelled: {job.name}."
+                    f" Read the reason with `gh run view {self.run_id}`. When no"
+                    " runner picked the job up, start a new run with"
+                    " `gh workflow run`: a re-run can end in `startup_failure`."
+                    " After a timeout, re-run the job with"
                     f" `gh run rerun {self.run_id} --failed`."
                 ),
             )

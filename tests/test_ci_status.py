@@ -452,14 +452,16 @@ def test_workflow_level_failure_is_an_error_finding():
 
 
 def test_a_required_job_github_cancelled_is_an_error_finding():
-    """The finding names the cancelled job and the re-run, not a workflow error."""
-    (finding,) = run(
+    """The finding names the cancelled job and a command for each of its causes."""
+    ((level, message),) = run(
         job("✅ a"), job("✅ b", "cancelled"), conclusion="failure"
     ).findings()
-    assert finding[0] is AnnotationLevel.ERROR
-    assert "required job cancelled: ✅ b." in finding[1]
-    assert "gh run rerun 1 --failed" in finding[1]
-    assert "workflow-level" not in finding[1]
+    assert level is AnnotationLevel.ERROR
+    assert "required job cancelled: ✅ b." in message
+    assert "Read the reason with `gh run view 1`." in message
+    assert "picked the job up, start a new run with `gh workflow run`" in message
+    assert "After a timeout, re-run the job with `gh run rerun 1 --failed`." in message
+    assert "workflow-level" not in message
 
 
 def test_run_cells_follow_the_table_columns():
