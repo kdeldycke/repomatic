@@ -42,7 +42,7 @@
 - Document the rerun that recovers a Docs deploy run before the token edit, and where the token form lists the Workers role.
 - Document that a new Worker can take the name of a Pages project that still exists.
 - Document the browser caching and the charset that a site loses on Workers, and the `_headers` rules that restore them.
-- Document the order of the deletions that limits the downtime of a move to Workers, and the credential that attaches the domain.
+- Document the order of the deletions that limits the downtime of a move to Workers, the credential that attaches the domain, and the new Web Analytics entry.
 
 ## [`9.0.0` (2026-12-22)](https://github.com/kdeldycke/repomatic/compare/v8.6.0...v9.0.0)
 

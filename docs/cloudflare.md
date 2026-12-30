@@ -158,7 +158,11 @@ The runbook, run from the site's checkout. No upgrade pull request opens for suc
 
 A site under `site.path-prefix` deviates twice. It skips step 5, since the record and the domain of its host belong to the site at the root. And before step 6, it deletes the Worker that holds the routes of the prefix, because `--attach-domain` stops with a message naming it otherwise. The attach then adds the routes `{domain}/{prefix}/*` and `{domain}/{prefix}` to the site's own Worker, which serves the prefix the nest step moved the tree into. The site can move before the root of its host does. When the root moves, the prefix goes down with it, since a route needs a record on the host.
 
-A site deployed by its own workflow, not by the Docs workflow, takes another: its deploy command in that workflow changes from `wrangler pages deploy` to `repomatic cloudflare-workers --deploy`, any committed `wrangler.toml` is deleted, and the `repomatic` the workflow calls is repinned to the release that carries the Workers lane, in the commit of step 3. Once every site of the account has moved, `wrangler pages project list` answers empty: that is the end state, and the last old *Cloudflare Pages → Edit* token is revoked with it.
+A site deployed by its own workflow, not by the Docs workflow, takes another: its deploy command in that workflow changes from `wrangler pages deploy` to `repomatic cloudflare-workers --deploy`, any committed `wrangler.toml` is deleted, and the `repomatic` the workflow calls is repinned to the release that carries the Workers lane, in the commit of step 3.
+
+A site that counts its visits with the [Web Analytics of its Pages project](https://developers.cloudflare.com/pages/how-to/web-analytics/) counts none from step 5 on. The Worker serves the pages without the script that Pages adds to them, and the entry of the project accepts the hostnames of the project alone, with no field to change them. After step 6, [add the domain as a new site](https://developers.cloudflare.com/web-analytics/get-started/), put its script in the pages, and deploy. The earlier visits stay in the old entry.
+
+Once every site of the account has moved, `wrangler pages project list` answers empty: that is the end state, and the last old *Cloudflare Pages → Edit* token is revoked with it.
 
 ## Files over 25 MiB
 
