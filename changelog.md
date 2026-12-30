@@ -18,6 +18,7 @@
 - Add to the `babysit-ci` skill that a CI fix starts from the job's exact error message and starting state.
 - Add to the `repomatic-changelog` skill the rules that give a feature one bullet with its parts, and group the entries that only add documentation by area.
 - Add to the `file-bug-report` skill that a report tests the other explanations of its observations before it names one.
+- Add to the `file-bug-report` skill that a reproducer runs through the entry point that the report names.
 - The bundled `awesome-triage`, `repomatic-blame-ignore`, `repomatic-ship` and `repomatic-upgrade` skills now close with the `wrapup-session` skill when the session has it.
 - The bundled `awesome-triage` skill now fails an issue that arrived without its form's label, and counts an author's same-day submissions across all of GitHub.
 - The bundled `awesome-triage` skill now closes a rejected link suggestion as `not planned`.
