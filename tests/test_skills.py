@@ -570,6 +570,10 @@ def expected_sections(session: ScannedSession) -> dict[str, list[str]]:
             "2031-03-01T08:05:00Z MID-TURN Did the plum trees flower?",
             "2031-03-01T08:20:00Z COMMAND  /harvest pears",
             f"2031-03-01T08:25:00Z PROMPT   {long_message[:300]} [+59 characters]",
+            "2031-03-01T08:28:00Z COMMAND  /wrapup-session",
+            "2031-03-01T08:32:00Z PROMPT   List the plums",
+            "2031-03-01T08:36:00Z PROMPT   Close the season",
+            "2031-03-01T08:39:00Z MID-TURN Keep the plums cool",
         ],
         # The edit of `plum.md` failed, so it wrote nothing. The spawned agent
         # wrote `cherry.md`.
@@ -593,16 +597,17 @@ def expected_sections(session: ScannedSession) -> dict[str, list[str]]:
             "2031-03-01T08:12:00Z task-water water the pear trees",
             "(3 started: 1 completed, 1 failed)",
         ],
-        # An answer that only names the list is no closing report.
+        # The list of plums closes no session: its turn did not run the skill. An
+        # answer that only names the list is no closing report either.
         "Closing reports": [
             "2 found, at: 2031-03-01T08:30:00Z, 2031-03-01T08:40:00Z",
             "",
             "--- 2031-03-01T08:40:00Z ---",
-            "**Done**",
+            "## Done",
             "",
             "- [x] D1 Pick the plums",
             "",
-            "**Left to do**",
+            "## Left to do",
             "",
             "none",
         ],
@@ -784,15 +789,41 @@ def scanned_session(tmp_path_factory: pytest.TempPathFactory) -> ScannedSession:
                 },
             },
             typed("2031-03-01T08:25:00.000Z", "Prune " * 60),
+            {
+                "type": "user",
+                "timestamp": "2031-03-01T08:28:00.000Z",
+                "message": {
+                    "role": "user",
+                    "content": (
+                        "<command-message>wrapup-session</command-message>\n"
+                        "<command-name>/wrapup-session</command-name>"
+                    ),
+                },
+            },
             said(
                 "2031-03-01T08:30:00.000Z",
                 "**Done**\n\n- [x] D1 Plant the pears\n\n"
-                "**Left to do**\n\n- [ ] T1 Push: the orchard",
+                "**Left to do** (before the frost)\n\n- [ ] T1 Push: the orchard",
             ),
-            said("2031-03-01T08:35:00.000Z", "The *Left to do* list is short."),
+            typed("2031-03-01T08:32:00.000Z", "List the plums"),
+            said(
+                "2031-03-01T08:35:00.000Z",
+                "**Left to do**\n\n- [ ] T1 Report: the plums",
+            ),
+            typed("2031-03-01T08:36:00.000Z", "Close the season"),
+            tool_call(
+                "2031-03-01T08:37:00.000Z",
+                "skill-wrapup",
+                "Skill",
+                orchard,
+                skill="wrapup-session",
+            ),
+            tool_result("2031-03-01T08:37:01.000Z", "skill-wrapup"),
+            said("2031-03-01T08:38:00.000Z", "The *Left to do* list is short."),
+            queued("2031-03-01T08:39:00.000Z", "Keep the plums cool", "human"),
             said(
                 "2031-03-01T08:40:00.000Z",
-                "**Done**\n\n- [x] D1 Pick the plums\n\n**Left to do**\n\nnone",
+                "## Done\n\n- [x] D1 Pick the plums\n\n## Left to do\n\nnone",
             ),
         ],
     )
