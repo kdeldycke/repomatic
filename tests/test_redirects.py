@@ -20,7 +20,8 @@ Every behaviour asserted here was transcribed from the reference
 implementation in `cloudflare/workers-sdk`, not from the documentation: the
 budget accounting, the trailing-slash literalism, the order in which exact
 rules and patterns are probed, and the rules dropped at run time are precisely
-the parts the documentation does not state.
+the parts the documentation does not state. One behaviour comes from the live
+servers instead: the patterns run in the byte order of their sources.
 """
 
 from __future__ import annotations
@@ -34,8 +35,10 @@ from repomatic.cloudflare.redirects import (
     evaluate,
     misordered_statics,
     parse_redirects,
+    probing_order,
     rule_pattern,
     sample_path,
+    shadowed_patterns,
     shadowed_statics,
 )
 
@@ -165,9 +168,9 @@ def test_placeholder_never_matches_a_slash_or_nothing():
 def test_an_exact_rule_wins_only_above_the_first_dynamic_rule(text, expected):
     """The server's map of exact sources holds the rules above the first pattern.
 
-    An exact rule below that point is probed in file order with the patterns,
-    so a pattern above it that matches the same path answers first. The
-    reference gives these two answers for these two files.
+    An exact rule below that point is sorted with the patterns, where a splat
+    comes before the letters of the address it covers. The reference gives
+    these two answers for these two files.
     """
     parsed = parse_redirects(text)
     match = evaluate(parsed.rules, "/fruits/pear")
@@ -175,12 +178,142 @@ def test_an_exact_rule_wins_only_above_the_first_dynamic_rule(text, expected):
     assert match[1] == expected
 
 
+@pytest.mark.parametrize(
+    ("text", "request_path", "expected"),
+    (
+        pytest.param(
+            "/fruits/pear/* /pear/:splat 301\n/fruits/* /basket/:splat 301\n",
+            "/fruits/pear/ripe",
+            "/basket/pear/ripe",
+            id="splat-before-a-letter",
+        ),
+        pytest.param(
+            "/fruits/pear-:kind /pear/:kind 301\n/fruits/:name /basket/:name 301\n",
+            "/fruits/pear-ripe",
+            "/basket/pear-ripe",
+            id="placeholder-before-a-letter",
+        ),
+        pytest.param(
+            "/fruits/:name /basket/:name 301\n/fruits/* /crate/:splat 301\n",
+            "/fruits/pear",
+            "/crate/pear",
+            id="splat-before-a-placeholder",
+        ),
+        pytest.param(
+            "/fruits/:name /basket/:name 301\n/fruits/2026-* /harvest/:splat 301\n",
+            "/fruits/2026-pear",
+            "/harvest/pear",
+            id="digit-before-a-placeholder",
+        ),
+    ),
+)
+def test_patterns_run_in_the_byte_order_of_their_sources(text, request_path, expected):
+    """Which line comes first decides nothing between two patterns."""
+    lines = text.splitlines(keepends=True)
+    for ordered in (lines, lines[::-1]):
+        match = evaluate(parse_redirects("".join(ordered)).rules, request_path)
+        assert match is not None
+        assert match[1] == expected
+
+
+def test_probing_order_sorts_only_the_rules_below_the_first_pattern():
+    """The exact rules above it keep their order, and the late ones are sorted."""
+    parsed = parse_redirects(
+        "/roots/beet /beet 301\n"
+        "/herbs/mint /mint 301\n"
+        "/fruits/pear/* /pear/:splat 301\n"
+        "/fruits/fig /fig 301\n"
+        "/fruits/:name /basket/:name 301\n"
+        "/fruits/* /crate/:splat 301\n"
+    )
+    assert [rule.source for rule in probing_order(parsed.rules)] == [
+        "/roots/beet",
+        "/herbs/mint",
+        "/fruits/*",
+        "/fruits/:name",
+        "/fruits/fig",
+        "/fruits/pear/*",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    (
+        pytest.param(
+            "/fruits/pear/* /pear/:splat 301\n/fruits/* /basket/:splat 301\n",
+            [("/fruits/pear/*", "/fruits/*", "/fruits/pear/sample")],
+            id="narrow-above-broad",
+        ),
+        pytest.param(
+            "/fruits/* /basket/:splat 301\n/fruits/pear/* /pear/:splat 301\n",
+            [("/fruits/pear/*", "/fruits/*", "/fruits/pear/sample")],
+            id="narrow-below-broad",
+        ),
+        pytest.param(
+            "/fruits/:name.html /fruits/:name/ 301\n/fruits/* /basket/:splat 301\n",
+            [("/fruits/:name.html", "/fruits/*", "/fruits/name.html")],
+            id="placeholder-with-a-suffix",
+        ),
+        pytest.param(
+            "/fruits/pear/* /basket 302\n/fruits/* /basket 301\n",
+            [("/fruits/pear/*", "/fruits/*", "/fruits/pear/sample")],
+            id="other-status",
+        ),
+        pytest.param(
+            "/fruits/pear/* /basket 301\n/fruits/* /basket 301\n",
+            [],
+            id="same-answer",
+        ),
+        pytest.param(
+            "/fruits/* /basket/:splat 301\n/herbs/* /garden/:splat 301\n",
+            [],
+            id="no-shared-path",
+        ),
+        # The broad rule takes the bare trailing slash alone.
+        pytest.param(
+            "/fruits/pear/* /pear/:splat 301\n/:aisle/:name/ /shop/:name 301\n",
+            [("/fruits/pear/*", "/:aisle/:name/", "/fruits/pear/")],
+            id="empty-splat",
+        ),
+        pytest.param(
+            "/:aisle/:name/ /shop/:name 301\n/fruits/pear/* /pear/:splat 301\n",
+            [],
+            id="empty-splat-given-to-the-rule-above",
+        ),
+        pytest.param(
+            "/fruits/* /basket/:splat 301\n/fruits/ /orchard 301\n",
+            [],
+            id="empty-splat-given-to-an-exact-rule",
+        ),
+        # Both match `/fruits/name/ripe`, where `name` is a literal of the second.
+        pytest.param(
+            "/fruits/:name/ripe /ripe/:name 301\n/:aisle/name/* /names 301\n",
+            [],
+            id="literal-spelled-like-a-placeholder",
+        ),
+        pytest.param(
+            "/fruits/*/crate/* /crates 301\n/fruits/* /basket/:splat 301\n",
+            [],
+            id="source-that-cannot-compile",
+        ),
+    ),
+)
+def test_shadowed_patterns_pairs_each_rule_with_the_one_that_takes_its_paths(
+    text, expected
+):
+    """A pattern that never fires as written is named with a path that shows it."""
+    shadowed = shadowed_patterns(parse_redirects(text).rules)
+    assert [
+        (rule.source, winner.source, path) for rule, winner, path in shadowed
+    ] == expected
+
+
 def test_shadowed_statics_pairs_each_dead_rule_with_the_pattern_that_answers():
-    """A late exact rule that a pattern above it matches never fires."""
+    """A late exact rule never fires when a pattern that sorts first matches it."""
     parsed = parse_redirects(
         "/herbs/mint /mint 301\n"
         "/fruits/* /basket/:splat 301\n"
-        "/fruits/pear /pear 301\n"  # Dead: the splat above answers first.
+        "/fruits/pear /pear 301\n"  # Dead: the splat answers first.
         "/roots/beet /beet 301\n"  # Late, but no pattern matches it.
     )
     assert [
@@ -190,6 +323,16 @@ def test_shadowed_statics_pairs_each_dead_rule_with_the_pattern_that_answers():
     late = evaluate(parsed.rules, "/roots/beet")
     assert late is not None
     assert late[1] == "/beet"
+
+
+def test_a_late_exact_rule_loses_to_a_pattern_written_below_it():
+    """Its place above the pattern that matches it does not protect it."""
+    parsed = parse_redirects(
+        "/herbs/* /garden 301\n/fruits/pear /pear 301\n/fruits/* /basket/:splat 301\n"
+    )
+    assert [
+        (rule.source, winner.source) for rule, winner in shadowed_statics(parsed.rules)
+    ] == [("/fruits/pear", "/fruits/*")]
 
 
 @pytest.mark.parametrize(

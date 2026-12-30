@@ -337,7 +337,8 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
         description=(
             "Fails when a committed `_redirects` file would lose rules to the"
             " static-assets engine's undocumented budget accounting, or holds"
-            " a rule that can never apply as written, since such a rule is"
+            " a rule that can never apply as written, like a pattern whose paths"
+            " go to another one that sorts before it, since such a rule is"
             " silently dead in production"
             " ([details](cloudflare.md#the-redirects-engine-as-it-actually-is))"
         ),

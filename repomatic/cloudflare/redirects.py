@@ -38,7 +38,7 @@ run on the same inputs:
 - Matching: ``packages/workers-shared/asset-worker/src/utils/rules-engine.ts``,
   called by ``packages/workers-shared/asset-worker/src/handler.ts``.
 
-The five rules of the engine that the documentation does not state:
+The six rules of the engine that the documentation does not state:
 
 1. **A static rule is only free while it appears before the first dynamic
    rule.** The parser flips ``canCreateStaticRule`` to false permanently at the
@@ -55,13 +55,30 @@ The five rules of the engine that the documentation does not state:
    empty splat.
 4. **An exact rule is only probed first while it is free.** The exact rules
    above the first dynamic one go to a map that the server reads before
-   anything else. An exact rule below that point joins the dynamic rules, in
-   file order: a pattern above it that matches the same path answers first,
-   and the exact rule never fires.
-5. **A source that cannot compile is dropped at run time.** A second ``*``, a
+   anything else. An exact rule below that point joins the dynamic rules.
+5. **The dynamic rules run in the byte order of their sources, not in file
+   order.** The deploy pipeline of Workers writes them as a JSON object with
+   sorted keys, and the first match of that object answers. ``*`` and ``:``
+   sort before any letter, so ``/fruits/*`` answers ahead of
+   ``/fruits/pear/*`` wherever the file puts the two.
+6. **A source that cannot compile is dropped at run time.** A second ``*``, a
    ``*`` beside ``:splat``, or a placeholder name used twice gives a regular
    expression with a duplicate group. The parser keeps such a rule, and the
    server discards it when the regular expression fails to build.
+
+```{note}
+Rule 5 is not in the transcribed code, which keeps the file order, and neither
+`wrangler dev` nor Cloudflare Pages shows it. Cloudflare states the sort in
+[cloudflare/workers-sdk@77a77a1](https://github.com/cloudflare/workers-sdk/commit/77a77a1200a53127f49ac37aaa5cd95f9f15cd36),
+which applies it to the `_headers` file of a local run. Live Workers answer for
+`_redirects` in the same order (checked 2026-12-30).
+```
+
+```{todo}
+Walk the rules in file order again if Cloudflare makes production keep it.
+[cloudflare/workers-sdk#17332](https://github.com/cloudflare/workers-sdk/issues/17332)
+asks for that, or for a documented sort, on `_headers`.
+```
 """
 
 from __future__ import annotations
@@ -69,6 +86,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 from functools import cache
+from operator import attrgetter
 from urllib.parse import urlsplit
 
 MAX_LINE_LENGTH = 2000
@@ -354,6 +372,14 @@ def parse_redirects(text: str) -> ParseResult:
     return result
 
 
+def _free_and_walked(rules: list[Rule]) -> tuple[list[Rule], list[Rule]]:
+    """Split *rules* where the engine does: its map of exact rules, then the rest."""
+    first_dynamic = next(
+        (index for index, rule in enumerate(rules) if rule.is_dynamic), len(rules)
+    )
+    return rules[:first_dynamic], rules[first_dynamic:]
+
+
 def misordered_statics(rules: list[Rule]) -> list[Rule]:
     """Exact-source rules charged against the dynamic budget by their position.
 
@@ -372,12 +398,8 @@ def misordered_statics(rules: list[Rule]) -> list[Rule]:
     answers the same before and after.
     ```
     """
-    first_dynamic = next(
-        (index for index, rule in enumerate(rules) if rule.is_dynamic), None
-    )
-    if first_dynamic is None:
-        return []
-    return [rule for rule in rules[first_dynamic:] if not rule.is_dynamic]
+    _free, walked = _free_and_walked(rules)
+    return [rule for rule in walked if not rule.is_dynamic]
 
 
 @cache
@@ -460,21 +482,46 @@ def discarded_rules(text: str, parsed: ParseResult) -> list[Rule]:
     ]
 
 
-def evaluate(rules: list[Rule], path: str) -> tuple[Rule, str] | None:
-    """First-match evaluation over the kept rules, the way the asset server runs it.
+def probing_order(rules: list[Rule]) -> list[Rule]:
+    """Put *rules* in the order the live server probes them.
 
-    The server reads a map of exact sources first, then walks the other rules
-    in file order and takes the first match. The map holds only the exact rules
-    above the first dynamic one. So one pass in file order gives the same
-    answer: every rule of the map sits above every rule of the walk.
+    The exact rules above the first dynamic one come first. The server reads
+    them from a map, so their own order changes nothing. The other rules follow
+    in the byte order of their sources, late exact rules included.
+
+    ```{caution}
+    `wrangler dev` and Cloudflare Pages walk the second part in file order. A
+    rule that loses its paths to the sort works in both of them.
+    ```
+
+    :param rules: The rules {func}`parse_redirects` kept, in file order.
+    """
+    free, walked = _free_and_walked(rules)
+    # Python compares strings by code point, which is the order of their UTF-8 bytes.
+    return free + sorted(walked, key=attrgetter("source"))
+
+
+def evaluate(rules: list[Rule], path: str) -> tuple[Rule, str] | None:
+    """The rule that answers *path* on the live server, and its destination.
+
+    That rule is the first match in the order of {func}`probing_order`.
 
     ```{warning}
     An exact rule does not win over a pattern "wherever it sits". Below the
-    first dynamic rule it is one more rule of the walk, and a pattern above it
-    that matches the same path answers first. {func}`shadowed_statics` lists
-    the exact rules that never fire for that reason.
+    first dynamic rule it is one more rule of the sorted walk, and a pattern
+    that sorts before it answers first. {func}`shadowed_statics` lists the
+    exact rules that never fire for that reason, and {func}`shadowed_patterns`
+    the patterns that lose their paths to another one.
     ```
+
+    :param rules: The rules {func}`parse_redirects` kept, in file order.
+    :param path: Path of the request, without its query.
     """
+    return _first_match(probing_order(rules), path)
+
+
+def _first_match(rules: list[Rule], path: str) -> tuple[Rule, str] | None:
+    """The first of *rules* that matches *path*, in the order given."""
     for rule in rules:
         destination = (
             apply_rule(rule, path)
@@ -489,10 +536,11 @@ def evaluate(rules: list[Rule], path: str) -> tuple[Rule, str] | None:
 def shadowed_statics(rules: list[Rule]) -> list[tuple[Rule, Rule]]:
     """Exact rules that never fire, each with the pattern that answers for it.
 
-    An exact rule below the first dynamic one is probed in file order with the
-    patterns (see {func}`evaluate`). When a pattern above it matches its source,
-    that pattern answers every request the exact rule was written for. Nothing
-    reports it: the request still redirects, to the destination of the pattern.
+    An exact rule below the first dynamic one is sorted with the patterns (see
+    {func}`probing_order`). When a pattern that comes before it matches its
+    source, that pattern answers every request the exact rule was written for.
+    Nothing reports it: the request still redirects, to the destination of the
+    pattern.
 
     :param rules: The rules {func}`parse_redirects` kept.
     :return: Pairs of the dead exact rule and the rule that fires in its place.
@@ -502,4 +550,54 @@ def shadowed_statics(rules: list[Rule]) -> list[tuple[Rule, Rule]]:
         landing = evaluate(rules, rule.source)
         if landing is not None and landing[0] is not rule:
             shadowed.append((rule, landing[0]))
+    return shadowed
+
+
+def shadowed_patterns(rules: list[Rule]) -> list[tuple[Rule, Rule, str]]:
+    """Patterns that lose their paths to another one, each with a path that shows it.
+
+    A redirects file usually puts a narrow pattern above a broad one. The live
+    server ignores that order (see {func}`probing_order`), and the wildcard of
+    the broad one sorts before the letters of the narrow one. The narrow rule
+    then never fires, and nothing reports it: the request still redirects, to
+    the destination of the broad rule.
+
+    Each pattern is probed with a blank for each value it captures. No source
+    holds a blank, so only the wildcards of another rule can match one, never a
+    literal that happens to equal the name of a placeholder. A source ending in
+    `/*` is also probed with an empty splat, the address with a bare trailing
+    slash. An exact rule, or a rule above the pattern, can take that address on
+    purpose. So the second probe counts only when the file gives the address to
+    the pattern, and another pattern answers for it.
+
+    ```{note}
+    Two patterns that share only some of their paths go unreported. `/fruits/*`
+    and `/*/ripe` both match `/fruits/ripe`, an address that neither was
+    necessarily written for.
+    ```
+
+    :param rules: The rules {func}`parse_redirects` kept, in file order.
+    :return: For each such pattern, the rule itself, the rule that answers in
+        its place with another redirect, and the path.
+    """
+    order = probing_order(rules)
+    shadowed = []
+    for rule in rules:
+        if not rule.is_dynamic or not rule.compiles:
+            continue
+        blanks = PLACEHOLDER_REGEX.sub(" ", rule.source)
+        probes = [(blanks.replace("*", " "), rule.source)]
+        if rule.source.endswith("/*"):
+            bare = blanks.removesuffix("*")
+            in_file = _first_match(rules, bare)
+            if in_file is not None and in_file[0] is rule:
+                probes.append((bare, rule.source.removesuffix("*")))
+        for probe, source in probes:
+            landing = _first_match(order, probe)
+            if landing is None or not landing[0].is_dynamic:
+                continue
+            winner, destination = landing
+            if (winner.status, destination) != (rule.status, apply_rule(rule, probe)):
+                shadowed.append((rule, winner, sample_path(source)))
+                break
     return shadowed

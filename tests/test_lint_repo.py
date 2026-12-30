@@ -2278,8 +2278,49 @@ def test_cloudflare_redirects_names_the_exact_rules_a_pattern_shadows(
     assert len(failures) == 1
     assert "2 exact rule(s) sit below" in failures[0]
     assert "/fruits/pear (line 2) is answered by /fruits/* on line 1" in failures[0]
-    # The other late rule still fires: no pattern above it matches its source.
+    # The other late rule still fires: no pattern matches its source.
     assert "/roots/beet" not in failures[0]
+
+
+def test_cloudflare_redirects_names_the_patterns_that_never_fire(tmp_path, monkeypatch):
+    """A narrow pattern above a broad one is dead on a live Worker.
+
+    `wrangler dev` runs the same file in the order of its lines, where the
+    narrow rules answer. So the lint is what tells the author before the deploy.
+    """
+    (tmp_path / "_redirects").write_text(
+        "/fruits/fig/* /fig/:splat 301\n"
+        "/fruits/pear/* /pear/:splat 301\n"
+        "/fruits/* /basket/:splat 301\n",
+        encoding="UTF-8",
+    )
+    ctx = _lint_context_in(tmp_path, monkeypatch)
+    failures = [
+        result.message
+        for result in check_cloudflare_redirects(ctx)
+        if result.passed is False
+    ]
+    assert len(failures) == 1
+    assert failures[0].startswith(
+        "_redirects:3: /fruits/* takes"
+        " /fruits/fig/sample from /fruits/fig/* (line 1);"
+        " /fruits/pear/sample from /fruits/pear/* (line 2)."
+    )
+
+
+def test_cloudflare_redirects_caps_the_patterns_it_names(tmp_path, monkeypatch):
+    """One broad source can take the paths of every other pattern of the file."""
+    lines = [f"/crate-{index}/* /shelf-{index} 301" for index in range(20)]
+    lines += ["/* /basket 301"]
+    (tmp_path / "_redirects").write_text("\n".join(lines) + "\n", encoding="UTF-8")
+    ctx = _lint_context_in(tmp_path, monkeypatch)
+    (failure,) = (
+        result.message
+        for result in check_cloudflare_redirects(ctx)
+        if result.passed is False
+    )
+    assert failure.count(" from /crate-") == MAX_REPORTED_DEAD_URLS
+    assert f"and the paths of {20 - MAX_REPORTED_DEAD_URLS} more rule(s)" in failure
 
 
 @pytest.mark.parametrize(

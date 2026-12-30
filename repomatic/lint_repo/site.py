@@ -49,6 +49,7 @@ from ..cloudflare.redirects import (
     misordered_statics,
     parse_redirects,
     sample_path,
+    shadowed_patterns,
     shadowed_statics,
 )
 from ..github.gh import gh_json
@@ -541,10 +542,10 @@ def _dead_url_report(text: str, parsed: ParseResult) -> str:
 def _shadowed_report(rules: list[Rule]) -> str:
     """Name the exact rules that never fire, and the pattern that answers for each.
 
-    An exact rule below the first dynamic one is probed in file order, after
-    every pattern above it. Where one of those patterns matches its source,
-    the exact rule is dead today, and moving it up is what makes it fire: the
-    reader must know that the reorder changes these answers, and only these.
+    An exact rule below the first dynamic one is sorted with the patterns.
+    Where a pattern that comes before it matches its source, the exact rule is
+    dead today, and moving it up is what makes it fire: the reader must know
+    that the reorder changes these answers, and only these.
 
     :param rules: The rules {func}`~repomatic.cloudflare.redirects.parse_redirects`
         kept.
@@ -561,6 +562,26 @@ def _shadowed_report(rules: list[Rule]) -> str:
     remainder = len(shadowed) - len(verdicts)
     tail = f", and {remainder} more" if remainder > 0 else ""
     return f" Dead where they sit: {'; '.join(verdicts)}{tail}."
+
+
+def _taken_paths_reports(rules: list[Rule]) -> Iterator[tuple[Rule, str]]:
+    """Name each pattern that takes the paths of others, and what it takes.
+
+    One report per winner, since a single broad source like a final `/*` can
+    take the paths of every other pattern of the file.
+
+    :param rules: The rules {func}`~repomatic.cloudflare.redirects.parse_redirects`
+        kept.
+    :return: The winning rule, and the sentence that lists the paths it takes.
+    """
+    taken: dict[Rule, list[str]] = defaultdict(list)
+    for rule, winner, request in shadowed_patterns(rules):
+        taken[winner].append(f"{request} from {rule.source} (line {rule.line_number})")
+    for winner, losses in taken.items():
+        named = losses[:MAX_REPORTED_DEAD_URLS]
+        remainder = len(losses) - len(named)
+        tail = f", and the paths of {remainder} more rule(s)" if remainder else ""
+        yield winner, f"{winner.source} takes {'; '.join(named)}{tail}."
 
 
 def check_cloudflare_redirects(ctx: LintContext) -> Iterator[CheckResult]:
@@ -605,6 +626,15 @@ def check_cloudflare_redirects(ctx: LintContext) -> Iterator[CheckResult]:
                 " Move them above it: the runtime reads an exact rule ahead of"
                 " every pattern only from there."
                 f"{_shadowed_report(parsed.rules)}",
+            )
+        for winner, report in _taken_paths_reports(parsed.rules):
+            problems += 1
+            yield CheckResult(
+                False,
+                f"{path}:{winner.line_number}: {report} A live Worker sorts the"
+                " patterns by source, `*` and `:` before any letter, and ignores"
+                " their order in the file. Write an exact rule for each known"
+                " address, or narrow the source that takes them.",
             )
         for rule in parsed.rules:
             if not rule.compiles:
