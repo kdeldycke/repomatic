@@ -269,9 +269,13 @@ What is left is the repository advertising the old host itself: the GitHub homep
 
 ## Headers and content types
 
-The assets server guesses content types far better than its documentation suggests: mainstream and niche extensions alike arrive correctly typed without any rule. A `_headers` file should therefore carry only the measured exceptions, each rule existing because a live response was observed wrong, not because it might be. The same principle catches the opposite mistake: a format with no registered media type is honestly `application/octet-stream`, and "fixing" it would be the regression.
+The assets server guesses content types far better than its documentation suggests: mainstream and niche extensions alike arrive correctly typed without any rule. A `_headers` file should therefore type only the measured exceptions, each rule existing because a live response was observed wrong, not because it might be. The same principle catches the opposite mistake: a format with no registered media type is honestly `application/octet-stream`, and "fixing" it would be the regression.
+
+A live Worker sends a text file with no charset, where Pages sent `charset=utf-8` (checked 2026-12-30). A Sphinx page names its charset in a `<meta>` tag, and a browser reads the styles and scripts of a page in the charset of that page. A Markdown, CSV or plain-text file opened on its own has no such help: without a rule like `Content-Type: text/markdown; charset=utf-8`, its accents can break. `wrangler dev` adds the charset by itself, so only a live response shows that one is missing.
 
 A `/*` rule pinning `X-Content-Type-Options: nosniff` costs one line and makes the guarantee the site's own, so a host migration or a changed platform default cannot silently drop it. Workers static assets send the header on no response of their own (checked 2026-12-09), so this site ships the rule in its `_headers`.
+
+Browser caching takes a rule too. Workers static assets send `Cache-Control: public, max-age=0, must-revalidate` with every file, so a browser asks the edge again about each style and script of every page. Pages let it keep them for 4 hours. A rule on their folder restores that: this site sends `public, max-age=14400, must-revalidate` for `/_static/*`. Sphinx puts a hash of the content in almost all of these URLs, so a change still reaches the reader at once. Leave the HTML pages out of the rule, so that a reader gets each deploy at once. The rule also applies to the `404` of a file missing from that folder, so a browser keeps that answer for 4 hours too. When two rules that match one file set the same header, the engine joins their values with a comma: match each file with one `Cache-Control` rule.
 
 Like `_redirects`, the file matches on path only, and it only means anything once Cloudflare serves it: nothing in a build proves an edge header works, so a suite that fetches the live site is the only real check.
 
