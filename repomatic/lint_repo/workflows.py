@@ -16,12 +16,12 @@
 
 """Checks of the repository's workflow files.
 
-The permissions, the `paths:` filters of the triggers, the runner images, the
-Python test matrix and the pull requests its values follow, the release-only
-gates, the metadata keys a workflow asks for, and the repository-local PR
-templates. The thin callers of the upstream reusable workflows get four checks
-of their own: the pinned version, the triggers and the secrets they pass, and
-the manual trigger every other workflow carries.
+The permissions, the tokens the checkouts store, the `paths:` filters of the
+triggers, the runner images, the Python test matrix and the pull requests its
+values follow, the release-only gates, the metadata keys a workflow asks for,
+and the repository-local PR templates. The thin callers of the upstream reusable
+workflows get four checks of their own: the pinned version, the triggers and the
+secrets they pass, and the manual trigger every other workflow carries.
 """
 
 from __future__ import annotations
@@ -73,6 +73,14 @@ part before the suffix names the package that a pull request ref of the axis
 belongs to.
 """
 
+OWN_PUSH_RE: Final = re.compile(
+    r"\bgit\b[^\n|;&]*\spush\b|\brepomatic\b.*\sgit-tag\b", re.DOTALL
+)
+"""A `run:` that pushes with the token its checkout stored.
+
+Either a `git push` of its own, or `repomatic git-tag`.
+"""
+
 PR_TEMPLATE_DIR = Path(".github/pr-templates")
 """Canonical home for a repository's own `pr-sync --template-file` templates.
 
@@ -82,6 +90,15 @@ the operation name, so it can match its job ID and PR branch. Templates sitting
 flat in `.github/` need a `pr-` prefix purely to disambiguate, which breaks that
 identity and puts them next to GitHub's own `pull_request_template.md`, an
 unrelated human-facing file.
+"""
+
+PULL_REQUEST_PUSH_RE: Final = re.compile(
+    r"\brepomatic\b.*\s(?:pr-sync|--pr-sync|bump-version)\b", re.DOTALL
+)
+"""A `run:` that pushes a pull request branch.
+
+Through `pr-sync`, `sync-deps --pr-sync` or `bump-version`. Each of them pushes
+with `GH_TOKEN`: see {func}`~repomatic.git_ops.push_credentials`.
 """
 
 PULL_REQUEST_REF_RE: Final = re.compile(
@@ -116,6 +133,15 @@ UPSTREAM_WORKFLOW_RE: Final = re.compile(
 
 The same references {func}`~repomatic.github.workflow_sync.canonical_workflow`
 reads to tell a thin caller apart.
+"""
+
+WORKFLOW_TOKENS: Final = frozenset({
+    "${{github.token}}",
+    "${{secrets.GITHUB_TOKEN}}",
+})
+"""The expressions that name the token of the job, each without its spaces.
+
+A checkout given no `token:` stores that one.
 """
 
 FLOATING_UPSTREAM_REF = "main"
@@ -242,6 +268,69 @@ def check_workflow_permissions(ctx: LintContext) -> list[CheckResult]:
             )
         )
     return results
+
+
+def _stores_own_token(step: Mapping[str, Any]) -> bool:
+    """Whether *step* is a checkout that stores a token other than the job's.
+
+    A checkout of another `repository`, or one with `submodules`, can need its
+    token for the fetch, so it does not count.
+    """
+    options = step.get("with")
+    if not str(step.get("uses", "")).startswith(CHECKOUT_ACTION) or not isinstance(
+        options, dict
+    ):
+        return False
+    token = "".join(str(options.get("token", "")).split())
+    return (
+        token not in {"", *WORKFLOW_TOKENS}
+        and str(options.get("persist-credentials", True)).lower() != "false"
+        and not options.keys() & {"repository", "submodules"}
+    )
+
+
+def check_checkout_token(ctx: LintContext) -> list[CheckResult]:
+    """Check that no checkout stores a token for a push that does not use it.
+
+    `actions/checkout` stores the `token:` it gets, and every later step of the
+    job can read it. The commands that {data}`PULL_REQUEST_PUSH_RE` matches push
+    with `GH_TOKEN` instead, so a job with no other push needs no `token:`. A
+    job that also pushes on its own, which {data}`OWN_PUSH_RE` matches, is left
+    alone.
+    """
+    checked = 0
+    stored: list[str] = []
+    for path, job_id, job in iter_jobs(ctx.workflows):
+        scripts = [str(step.get("run", "")) for step in steps_of(job)]
+        if not any(PULL_REQUEST_PUSH_RE.search(script) for script in scripts):
+            continue
+        if any(OWN_PUSH_RE.search(script) for script in scripts):
+            continue
+        checked += 1
+        if any(_stores_own_token(step) for step in steps_of(job)):
+            stored.append(f"{path.name}:{job_id}")
+
+    if not checked:
+        return [
+            CheckResult(
+                None, "Checkout token check: skipped (no job to check for a token)."
+            )
+        ]
+    if not stored:
+        return [
+            CheckResult(
+                True, "No job that pushes with GH_TOKEN stores a token in its checkout."
+            )
+        ]
+    return [
+        CheckResult(
+            False,
+            f"{where}: the checkout stores its `token:`, which every step of the job"
+            " can read. The job pushes its pull request branch with `GH_TOKEN`, so"
+            " drop the `token:`.",
+        )
+        for where in stored
+    ]
 
 
 class UpstreamLane(NamedTuple):

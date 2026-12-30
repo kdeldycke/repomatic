@@ -47,6 +47,7 @@ from repomatic.github.workflow_sync import (
     GENERATED_CALLER_JOBS,
     cooldown_env_block,
 )
+from repomatic.lint_repo.workflows import PULL_REQUEST_PUSH_RE
 from repomatic.matrix.axes import (
     KNOWN_RUNNERS,
     TEST_PYTHON_FULL,
@@ -672,12 +673,6 @@ def test_jobs_that_use_no_cache_get_no_cache_token() -> None:
     # Guard the sweep against silently checking nothing.
     assert checked >= 10
 
-
-PULL_REQUEST_PUSH_RE = re.compile(
-    r"\brepomatic\b.*\s(?:pr-sync|--pr-sync|bump-version)\b", re.DOTALL
-)
-"""A `run:` that pushes a pull request branch, through `pr-sync`,
-`sync-deps --pr-sync` or `bump-version`."""
 
 PUSH_TOKEN = "${{ secrets.REPOMATIC_PAT || github.token }}"
 """The `GH_TOKEN` of a step that pushes a pull request branch."""

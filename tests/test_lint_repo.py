@@ -147,6 +147,7 @@ from repomatic.lint_repo.workflows import (
     PullRequestPin,
     ReleaseGate,
     axis_repository,
+    check_checkout_token,
     check_metadata_keys,
     check_path_filter_case,
     check_path_filter_matches,
@@ -4228,6 +4229,82 @@ def test_workflow_dispatch_settled_in_this_repository():
     """
     results = check_workflow_dispatch(LintContext())
     assert [r.message for r in results if r.passed is False] == []
+
+
+# --- Checkout token checks ---
+
+
+PAT_OPTION = "token: ${{ secrets.REPOMATIC_PAT || github.token }}"
+"""The checkout option that stores the PAT."""
+
+
+def _harvest_job(script: str, *options: str) -> str:
+    """A one-job workflow that checks out with *options*, then runs *script*."""
+    checkout = "      - uses: actions/checkout@v7\n"
+    if options:
+        checkout += "        with:\n"
+        checkout += "".join(f"          {option}\n" for option in options)
+    return (
+        "---\non: workflow_dispatch\njobs:\n  harvest:\n    steps:\n"
+        f"{checkout}      - run: uvx 'repomatic==9.0.0' {script}\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "script",
+    (
+        "pr-sync --branch harvest",
+        "sync-deps --pr-sync",
+        "bump-version --part minor",
+    ),
+)
+def test_checkout_token_stored_for_no_push(script):
+    """A stored PAT is flagged in a job whose only push takes `GH_TOKEN`."""
+    ctx = _workflows(orchard=_harvest_job(script, PAT_OPTION))
+    (result,) = check_checkout_token(ctx)
+    assert result.passed is False
+    assert result.message.startswith("orchard.yaml:harvest: ")
+
+
+@pytest.mark.parametrize(
+    "options",
+    (
+        pytest.param((), id="no-option"),
+        pytest.param(("fetch-depth: 0",), id="no-token"),
+        pytest.param(("token: ${{ github.token }}",), id="job-token"),
+        pytest.param(("token: ${{secrets.GITHUB_TOKEN}}",), id="job-token-secret"),
+        pytest.param((PAT_OPTION, "persist-credentials: false"), id="not-stored"),
+        pytest.param((PAT_OPTION, "repository: plum/orchard"), id="other-repository"),
+        pytest.param((PAT_OPTION, "submodules: true"), id="submodules"),
+    ),
+)
+def test_checkout_token_accepts(options):
+    """A checkout that stores no other token, or needs one to fetch, passes."""
+    ctx = _workflows(orchard=_harvest_job("pr-sync --branch harvest", *options))
+    (result,) = check_checkout_token(ctx)
+    assert result.passed is True
+
+
+@pytest.mark.parametrize(
+    "script",
+    (
+        pytest.param("show-metadata", id="no-push"),
+        pytest.param("git-tag --tag v1.0.0", id="tag-push"),
+        pytest.param("pr-sync --branch harvest && git push origin plum", id="own-push"),
+        pytest.param("pr-sync --branch harvest && git -C x push", id="own-push-option"),
+    ),
+)
+def test_checkout_token_leaves_out_other_jobs(script):
+    """A job that pushes with its checkout's token, or never pushes, is not judged."""
+    ctx = _workflows(orchard=_harvest_job(script, PAT_OPTION))
+    (result,) = check_checkout_token(ctx)
+    assert result.passed is None
+
+
+def test_checkout_token_settled_in_this_repository():
+    """This repository's own workflows hold the rule they are checked against."""
+    (result,) = check_checkout_token(LintContext())
+    assert result.passed is True, result.message
 
 
 # --- Workflow path filter checks ---

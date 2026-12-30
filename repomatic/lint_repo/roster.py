@@ -90,6 +90,7 @@ from .tool_config import (
     check_superseded_dependabot_updates,
 )
 from .workflows import (
+    check_checkout_token,
     check_metadata_keys,
     check_path_filter_case,
     check_path_filter_matches,
@@ -657,6 +658,19 @@ REPO_CHECKS: tuple[RepoCheck, ...] = (
             " aborts the run at startup once a nested job requests a scope that"
             " token lacks. Also warns when a job checks out the repository"
             " with no `contents` scope, which a private repository refuses"
+        ),
+    ),
+    RepoCheck(
+        "checkout-token",
+        check_checkout_token,
+        summary="Jobs that push only through pr-sync store no token in their checkout",
+        description=(
+            "Warns when a job passes a `token:` to `actions/checkout`, but pushes"
+            " only through `pr-sync`, `sync-deps --pr-sync` or `bump-version`. These"
+            " commands push with `GH_TOKEN`, and every step of the job can read the"
+            " token its checkout stored. Leaves alone a job that also runs"
+            " `git push` or `git-tag`, and a checkout of another repository or of"
+            " submodules"
         ),
     ),
     RepoCheck(

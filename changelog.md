@@ -6,6 +6,7 @@
 > This version is **not released yet** and is under active development.
 
 - Add the `format-javascript` job, which formats JavaScript files with Biome through the new `repomatic run --paths` option.
+- Add the `checkout-token` check to `lint-repo`, which warns when a job that pushes only through `pr-sync` passes a `token:` to its checkout.
 - Add three bundled skills: `audit-repo-issues` scouts the issues of another repository, `pr-triage` audits open pull requests, and `wrapup-session` closes a session.
 - Add to the `sphinx-docs` agent the rules that make a `{todo}` reach the `todolist` page.
 - Add `sphinx_sitemap` to the canonical extension list of the `sphinx-docs` agent.
