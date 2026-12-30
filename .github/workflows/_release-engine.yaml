@@ -202,7 +202,8 @@ jobs:
         env:
           MAIN_ENTRY_POINT: ${{ matrix.main_entry_point }}
           # Nuitka names its build folders after the project when no positional
-          # main program names them.
+          # main program names them. Nuitka `4.4` wrongly warns that the option
+          # has no effect without `--project`: https://github.com/Nuitka/Nuitka/issues/4242
           PROJECT_NAME: ${{ fromJSON(inputs.metadata).package_name }}
           BIN_NAME: ${{ matrix.bin_name }}
         shell: bash

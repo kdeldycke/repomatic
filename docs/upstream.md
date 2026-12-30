@@ -282,6 +282,12 @@ Pull requests and issues still pending upstream.
   When `sync-tool-versions` moves the `mdformat-web` pin past `0.2.0`, run the reproducer from [hukkin/mdformat-web#8](https://github.com/hukkin/mdformat-web/issues/8) through `repomatic run mdformat`. Then update this entry to match the result.
   ```
 
+- [`Nuitka#4242` - `--project-name` warns that it has no effect without `--project`, but `--main-entry-point` requires it](https://github.com/Nuitka/Nuitka/issues/4242): every binary build on the `4.4` releases prints the warning. The fix is on Nuitka `develop`, due in `4.5`.
+
+  ```{todo}
+  When the Nuitka pin reaches `4.5`, check that the canary build prints no `--project-name` warning. Then delete the link to this issue from the `PROJECT_NAME` comment of `_release-engine.yaml`, and move this entry to [](upstream.md#upstreamed-from-repomatic).
+  ```
+
 - [`Nuitka#4235` - Every C file misses `ccache` after a Nuitka release change on Linux](https://github.com/Nuitka/Nuitka/issues/4235): the first Linux build of each target after the Nuitka pin moves misses every file. See [Compile caching](nuitka.md#compile-caching).
 
 - [`py-walk#11` - `py-walk` maintenance status](https://github.com/pacha/py-walk/issues/11): `sly`, the only dependency of `py-walk`, is retired, and `py-walk` has had no commit since 2024-10-26. repomatic reads its ignore files through `py-walk`: see [`repomatic.file_inventory`](repomatic.file_inventory.md).
