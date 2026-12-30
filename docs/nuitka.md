@@ -154,7 +154,7 @@ Nuitka `4.3` fixed five other reports, and repomatic dropped the workaround for 
 Neither shim has a deadline. [Nuitka#3909](https://github.com/Nuitka/Nuitka/issues/3909) shipped in `4.2` and retired nothing, because the fix reaches `--project` builds only. For [Nuitka#3997](https://github.com/Nuitka/Nuitka/issues/3997), Nuitka `develop` now checks each pinned download against a SHA256 digest it ships, the macOS ccache archive included. The check is due in `4.5`.
 
 ```{todo}
-When the Nuitka pin reaches `4.5`, decide whether macOS keeps `--disable-cache=ccache`. The ccache download is then verified, but it is still an x86-64 build, which runs under Rosetta on arm64, and the macOS targets build only on the weekly run, a dispatch or a release. Then rewrite the reasons here, in [](#supply-chain-posture), in the macOS paragraph of [](#compile-caching), in {attr}`~repomatic.release.binary.BuildTarget.nuitka_flags` and in the `Nuitka#3997` entry of [](upstream.md#nuitka-binary-builds).
+When the Nuitka pin reaches `4.5`, decide whether macOS keeps `--disable-cache=ccache`. The ccache download is then verified, but it is still an x86-64 build, which runs under Rosetta on arm64, and the macOS targets build only on the weekly run, a dispatch or a release. Then rewrite the reasons here, in [](nuitka.md#supply-chain-posture), in the macOS paragraph of [](nuitka.md#compile-caching), in {attr}`~repomatic.release.binary.BuildTarget.nuitka_flags` and in the `Nuitka#3997` entry of [](upstream.md#nuitka-binary-builds).
 ```
 
 ## Troubleshooting
