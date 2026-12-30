@@ -69,7 +69,9 @@ HTML_HANDLING: Final = "auto-trailing-slash"
 
 The stock value, spelled out so the behaviour does not move when Cloudflare
 renames a default: a `308` from Pages becomes a `307` here, and legacy links
-land one hop further in either way.
+land one hop further in either way. On a `dirhtml` tree, `/page.html` redirects
+to the `/page/` that holds its `index.html`, at any depth, so `--deploy` adds no
+rule to `_redirects` for the old links.
 """
 
 NOT_FOUND_HANDLING: Final = "404-page"
@@ -463,14 +465,6 @@ def run_cloudflare_workers(
     :raises ValueError: For {attr}`WorkersMode.NEST`, which works on a built
         tree and not on the Worker: see {func}`run_nest`. For a deploy with no
         *directory*.
-
-    ```{todo}
-    When the first `dirhtml` site moves, check that a legacy `/page.html`
-    link lands on `/page/`. If it answers `404`, `--deploy` must add the
-    rules `/index.html / 301`, `/*/index.html /:splat/ 301` and
-    `/*.html /:splat/ 301`, in that order, to the built `_redirects` through
-    the `_merge_redirects` helper of {mod}`repomatic.cloudflare.r2`.
-    ```
     """
     if mode is WorkersMode.CREATE:
         return _create_if_missing(worker)
