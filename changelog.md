@@ -18,6 +18,8 @@
 - Add to the `babysit-ci` skill that a job no runner acquired takes a new run with `gh workflow run`, not a rerun with `--failed`.
 - Add to the `babysit-ci` skill that a CI fix starts from the job's exact error message and starting state.
 - Add to the `repomatic-changelog` skill the rules that give a feature one bullet with its parts, and group the entries that only add documentation by area.
+- Add to the `repomatic-ship` skill that its gate runs ShellCheck once the pin moved, which CI does only when a push changes a shell file.
+- Add to the `repomatic-ship` skill that a defect older than the cycle is release work when the cycle promises the behavior it breaks.
 - Add to the `file-bug-report` skill that a report tests the other explanations of its observations before it names one.
 - Add to the `file-bug-report` skill that a reproducer runs as the draft prints it, through the entry point that the report names.
 - Add to the `file-bug-report` skill that a fact sheet quotes the project's AI rules, and names the sources that are private.
