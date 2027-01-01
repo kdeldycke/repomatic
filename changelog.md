@@ -1,9 +1,11 @@
 # Changelog
 
-## [`9.1.0.dev0` (unreleased)](https://github.com/kdeldycke/repomatic/compare/v9.0.0...main)
+## [`9.1.1.dev0` (unreleased)](https://github.com/kdeldycke/repomatic/compare/v9.1.0...main)
 
 > [!WARNING]
 > This version is **not released yet** and is under active development.
+
+## [`9.1.0` (2027-01-01)](https://github.com/kdeldycke/repomatic/compare/v9.0.0...v9.1.0)
 
 - Add the `format-javascript` job, which formats JavaScript files with Biome through the new `repomatic run --paths` option.
 - Add the `checkout-token` check to `lint-repo`, which warns when a job that pushes only through `pr-sync` passes a `token:` to its checkout.
