@@ -185,7 +185,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PREFIX: nuitka-${{ matrix.target }}-
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml prune-caches --prefix "$PREFIX"
       - name: Build binary
         id: build-binary
@@ -208,7 +208,7 @@ jobs:
           BIN_NAME: ${{ matrix.bin_name }}
         shell: bash
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml run nuitka --
           --project-name="${PROJECT_NAME}"
           --main-entry-point="${MAIN_ENTRY_POINT}"
@@ -240,7 +240,7 @@ jobs:
           BIN_NAME: ${{ matrix.bin_name }}
         shell: bash
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml verify-binary --target "${TARGET}" --binary "${BIN_NAME}"
       # On a non-release run, exercise the freshly-built binary in place: the
       # standalone test-binaries job only runs for release commits, so canary
@@ -286,7 +286,7 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest-binary.outputs.bundle-path }}
         shell: bash
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pack-attestation --bundle "${BUNDLE_PATH}" --verify
       - name: Upload attestation bundle
         # Globbed rather than named, so the filename stays the CLI's to decide.
@@ -413,7 +413,7 @@ jobs:
           CURRENT_VERSION: ${{ matrix.current_version }}
           COMMIT: ${{ matrix.commit }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml git-tag
           --tag "v${CURRENT_VERSION}"
           --commit "${COMMIT}"
@@ -467,7 +467,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml sync-dev-release --live --delete
       - name: Create GitHub release draft
         # Idempotent: skips if release already exists (e.g. workflow re-run). The notes are the changelog section of
@@ -478,7 +478,7 @@ jobs:
           CURRENT_VERSION: ${{ matrix.current_version }}
           COMMIT: ${{ matrix.commit }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml create-release
           --version "${CURRENT_VERSION}" --commit "${COMMIT}"
           --assets release_artifact --skip-existing
@@ -535,7 +535,7 @@ jobs:
       - name: Bundle as tarball
         # Named after the manpages_asset_name metadata key. See repomatic/release/manpages.py.
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pack-manpages
       # Same provenance chain as the compiled binaries and the extra-assets job.
       - name: Generate tarball attestation
@@ -548,7 +548,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUNDLE_PATH: ${{ steps.attest-manpages.outputs.bundle-path }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pack-attestation --bundle "${BUNDLE_PATH}" --verify
       - name: Attach to release draft
         # pack-attestation names the bundle after the tarball it attests, and attaches both, so neither filename is
@@ -558,7 +558,7 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest-manpages.outputs.bundle-path }}
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pack-attestation
           --bundle "${BUNDLE_PATH}" --upload-to "v${CURRENT_VERSION}"
 
@@ -624,7 +624,7 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest-assets.outputs.bundle-path }}
           PACKAGE_NAME: ${{ fromJSON(inputs.metadata).package_name }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pack-attestation
           --bundle "${BUNDLE_PATH}" --dir release-assets --name "${PACKAGE_NAME}-extra-assets"
           --require-declared --verify
@@ -638,7 +638,7 @@ jobs:
           BUNDLE_PATH: ${{ steps.attest-assets.outputs.bundle-path }}
           PACKAGE_NAME: ${{ fromJSON(inputs.metadata).package_name }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pack-attestation
           --bundle "${BUNDLE_PATH}" --dir release-assets --name "${PACKAGE_NAME}-extra-assets"
           --upload-to "v${CURRENT_VERSION}"
@@ -718,7 +718,7 @@ jobs:
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
           CURRENT_VERSION: ${{ matrix.current_version }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pack-binaries
           --version "${CURRENT_VERSION}" --dir ./compile-assets --upload-to "v${CURRENT_VERSION}"
       - name: Publish release
@@ -728,7 +728,7 @@ jobs:
           CURRENT_VERSION: ${{ matrix.current_version }}
           REPO: ${{ github.repository }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml run gh --
           release edit "v${CURRENT_VERSION}" --draft=false --repo "${REPO}"
 
@@ -799,7 +799,7 @@ jobs:
           VIRUSTOTAL_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
           CURRENT_VERSION: ${{ matrix.current_version }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml scan-virustotal
           --tag "v${CURRENT_VERSION}"
           --download
@@ -818,7 +818,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml sync-binaries
           --repo "${{ github.repository }}"
           --page docs/binaries.md
@@ -834,7 +834,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.REPOMATIC_PAT || github.token }}
         run: >
-          uv --no-progress run --frozen -- repomatic
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0'
           --config .cli-config/pyproject.toml pr-sync --template scan-virustotal
           --add-path docs/binaries.md
           --add-path docs/assets/binaries.csv
@@ -883,5 +883,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: >
-          uv --no-progress run --frozen -- repomatic sync-dev-release --live
+          uvx --no-progress --exclude-newer-package repomatic=P0D 'repomatic==9.1.0' sync-dev-release --live
           --upload-assets release_assets
