@@ -14,7 +14,7 @@
         font-family: 'Fira Code', 'Cascadia Code', Menlo, Consolas, monospace;
     }
     .matrix-grid-screen-r1 { fill: #878887 }
-    .matrix-grid-screen-r2 { fill: #eeeeec;font-weight: bold }
+    .matrix-grid-screen-r2 { fill: #c5c8c6;font-weight: bold }
     .matrix-grid-screen-r3 { fill: #06989a;font-weight: bold }
     .matrix-grid-screen-r4 { fill: #c5c8c6 }
 </style>
